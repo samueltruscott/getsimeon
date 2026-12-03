@@ -4,7 +4,7 @@ The code in this repository is under the AGPL-3.0. The brand is not:
 
 - the name **Simeon** for a study app, and **getsimeon.com**
 - Simeon the squirrel, as he's drawn here: his sprites, run cycle and icons (`src/simeon_frames.json`, `src/simeon_run.json`,
-  `assets/`)
+  `assets/`), and the logo with his name (`.github/`)
 - the product films and the homepage
 
 Simeon began as [Pixel Squirrel](https://opengameart.org/content/pixel-squirrel) by

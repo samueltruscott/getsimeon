@@ -1056,9 +1056,11 @@ GitHub and the app both show a hand-wrapped line as broken. Each release's notes
 **The open source.** The apps' source is at github.com/samueltruscott/getsimeon, under the AGPL-3.0, updated with each release.
 `tools/opensource/make_public.py` makes it in `public-draft/` from the last commit: the clean copy (`make_distributable.py`) and
 `desktop/`, with the files in `tools/opensource/files/` on top, and it stops on a plan, a key or a personal detail.
+The logo at the top of its README is `tools/opensource/make_logo.py`'s, one for GitHub's light mode and one for dark.
 `tools/opensource/publish.py` pushes its files as one commit on top of what's there, with GitHub's no-reply address; `release.sh`
 runs it just before it makes the release. The website, its server, the extension and the brand aren't in it. Issues and pull
-requests are off: bugs go to bug@getsimeon.com.
+requests are off: bugs go to bug@getsimeon.com. The homepage says so under Yours and links it in the footer (Source
+code), and help's `open-source` article says what's there and what isn't.
 
 **All updates.** Simeon → All Updates… (under Check for Updates), and All updates beside Check now in Settings → General: every
 entry of the Simeon folder's `CHANGELOG.md`, newest first, searchable, with the installed tag's entry pinned first as "v2026.10.20.3 (Installed)", notes and all, while nothing is

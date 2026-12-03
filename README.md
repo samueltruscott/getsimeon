@@ -1,4 +1,9 @@
-# Simeon
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/simeon-dark.png">
+    <img src=".github/simeon-light.png" alt="Simeon" width="611">
+  </picture>
+</h1>
 
 Simeon is a study partner. It turns a Canvas course into a plan you can follow to the exam:
 - a day-by-day plan up to the exam date
