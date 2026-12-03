@@ -1,6 +1,6 @@
 # How Simeon gets a course from Canvas
 
-Simeon never scrapes Canvas's web pages and never sees a password. It reads a course through
+Simeon never scrapes Canvas's web pages and never sees a password. He reads a course through
 **Canvas's own REST API** (`/api/v1/…`), from inside a signed-in Canvas tab, as the student. The
 result is one zip, `Simeon - <course>.zip`: the course as Markdown notes plus its files, with
 `course.json` describing it as data. Everything a plan is built from starts there.
