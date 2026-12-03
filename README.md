@@ -15,11 +15,11 @@ Simeon is the squirrel. He runs across the loading screen, sits above your plans
 along the bottom of the window when you've been still for a while.
 
 **Most students don't need this repository.** Install Simeon from [getsimeon.com](https://getsimeon.com):
-he's free, and he updates himself. The downloads are under
+it's free, and it updates itself. The downloads are under
 [Releases](https://github.com/samueltruscott/getsimeon/releases/latest), and the rest is the source, for anyone
-who wants to read it, check it, or build him themselves. The source is updated with each release.
+who wants to read it, check it, or build it themselves. The source is updated with each release.
 
-**He's open source, but not open to contributions.** Simeon is made by one person, so there are no issues or
+**The code is open source, but not open to contributions.** Simeon is made by one person, so there are no issues or
 pull requests here: see [CONTRIBUTING.md](CONTRIBUTING.md). Found a bug? Write to bug@getsimeon.com.
 
 ## Why the source is open
@@ -53,11 +53,11 @@ docs/                features.md: how each feature works
 Not in here: getsimeon.com and its server (the phone link's box, the counts, payments), the
 Chrome extension, and the brand (see [TRADEMARK.md](TRADEMARK.md)).
 
-## Building him
+## Building it
 
 ```bash
 python3 src/build_app.py --subjects none   # → Simeon.html, an empty Simeon
-node tests/test_empty.js                   # he works with no plans, and with the template
+node tests/test_empty.js                   # it works with no plans, and with the template
 cd local/mac-app && ./build.sh release     # the Mac app (Xcode command line tools; uv python install 3.13)
 cd desktop && npm install && npx tauri dev   # the Windows app, from source (Rust; see desktop/README.md)
 ```
