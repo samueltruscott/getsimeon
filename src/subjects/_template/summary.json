@@ -1,0 +1,47 @@
+{
+  "made": "2026-10-27",
+  "from": "plan",
+  "instructions": "Mostly the annuity questions: that's where I lose marks.",
+  "top": [
+    "Draw the timeline first, every time: it tells you t, and whether the first payment is today.",
+    "Present value, PV = C / (1 + r)<sup>t</sup>, is the whole of topic one; the annuity formula is built on it.",
+    "The annuity formula assumes the first payment comes in one period. If it's today, add it on undiscounted."
+  ],
+  "topics": [
+    {
+      "name": "Present value",
+      "tag": "pv",
+      "gist": "Moving one cash flow back to today, so amounts at different dates can be compared.",
+      "points": [
+        "Discount by (1 + r) once for every period the cash flow waits.",
+        "A higher rate, or a longer wait, makes the present value smaller.",
+        "Compare offers only once they're all at the same date: today is the easiest."
+      ],
+      "formulas": ["<div class='eq'>PV = C / (1 + r)<sup>t</sup></div>"],
+      "methods": [
+        {"type": "Which offer is worth more?", "how": "Discount each to today, then compare. 1,000 in two years at 5% is 1,000 / 1.05<sup>2</sup> = 907.03 today."}
+      ],
+      "traps": ["Counting the periods wrong: a cash flow at the end of year 2 waits 2 periods, not 3."],
+      "source": "Lecture 1, Seminar 1"
+    },
+    {
+      "name": "Annuities",
+      "tag": "annuity",
+      "gist": "The same payment every period for N periods, valued in one step instead of discounting each payment.",
+      "points": [
+        "The formula assumes the first payment comes in one period.",
+        "More payments, or a lower rate, make the annuity worth more."
+      ],
+      "formulas": ["<div class='eq'>PV = C/r × (1 − 1/(1 + r)<sup>N</sup>)</div>"],
+      "methods": [
+        {"type": "Value a stream of equal payments", "how": "Check when the first payment comes, then use the formula. 100 a year for 3 years at 10% is 100/0.1 × (1 − 1/1.1<sup>3</sup>) = 248.69."}
+      ],
+      "traps": ["Using the formula when the first payment is today: value the rest as an annuity, then add today's payment."],
+      "source": "Lecture 2, Seminar 2"
+    }
+  ],
+  "lastDay": [
+    "Read this once, slowly, then do the mock's annuity question again without looking.",
+    "Pack a calculator you know how to use, and stop studying by the evening."
+  ]
+}

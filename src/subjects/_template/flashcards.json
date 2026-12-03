@@ -1,0 +1,49 @@
+{
+  "made": "2026-09-21",
+  "from": "plan",
+  "instructions": "Definitions and the two formulas, both ways round.",
+  "topics": [
+    "Present value",
+    "Annuities"
+  ],
+  "cards": [
+    {
+      "id": "fc-001",
+      "topic": "Present value",
+      "front": "What does <b>discounting</b> a cash flow mean?",
+      "back": "Moving it back in time to today: divide it by (1 + r) once for every period it has to wait.",
+      "source": "Lecture 1"
+    },
+    {
+      "id": "fc-002",
+      "topic": "Present value",
+      "front": "Present value of C received in t years at rate r",
+      "back": "<div class='eq'>PV = C / (1 + r)<sup>t</sup></div>",
+      "source": "Lecture 1"
+    },
+    {
+      "id": "fc-003",
+      "topic": "Present value",
+      "front": "PV = C / (1 + r)<sup>t</sup> — what is this, and what is each letter?",
+      "back": "The present value of one cash flow: C the cash flow, r the rate per period, t the number of periods it waits.",
+      "source": "Lecture 1"
+    },
+    {
+      "id": "fc-004",
+      "topic": "Annuities",
+      "front": "What is an <b>annuity</b>?",
+      "back": "An equal payment every period for a fixed number of periods, the first one period from now.",
+      "source": "Lecture 2"
+    },
+    {
+      "id": "fc-005",
+      "topic": "Annuities",
+      "front": "Present value of an annuity paying C for n periods at rate r",
+      "back": "<div class='eq'>PV = (C / r) · (1 − 1 / (1 + r)<sup>n</sup>)</div>",
+      "source": "Lecture 2",
+      "tags": [
+        "formula"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+/* miniSimeon, on the side of your screen (minisimeon.js): the Mac's EdgeTab.swift, point for point. The window is
+   clear; everything in it is placed by minisimeon.js, in the window's pixels from its top left. */
+@font-face { font-family: "Jost"; src: url("fonts/jost.woff2") format("woff2"); font-weight: 400 700; font-display: block }
+
+:root {
+  /* the tab's colours (EdgeColours): pitch black at first; data-colour on #root picks another */
+  --bg: #000000; --text: #F5F2EA; --sec: #9A968E; --track: rgba(255,255,255,.16); --hover: rgba(255,255,255,.08); --ring: #D97757; --edge: 0;
+  --ui: Futura, "Jost", "Century Gothic", system-ui, sans-serif;
+  /* the app's own, for Auto (style.css's Light and Dark) */
+  --a-panel: #FFFFFF; --a-ink: #1F1E1D; --a-mut: #6B675F; --a-line: #E6E2D8; --acc-l: #C96442; --acc-d: #D97757; --fill: #C3522C;
+}
+:root[data-dark] { --a-panel: #30302E; --a-ink: #FAF9F5; --a-mut: #B0ADA4; --a-line: #3D3D3A }
+:root[data-dark][data-theme="midnight"] { --a-panel: #0D0D0D; --a-line: #1F1F1F }
+:root[data-accent="blue"] { --acc-l: #2F6BD6; --acc-d: #6B9CF0; --fill: #2F6BD6 }
+:root[data-accent="green"] { --acc-l: #2F8A52; --acc-d: #5FB57D; --fill: #2F8A52 }
+:root[data-accent="purple"] { --acc-l: #6D4FD8; --acc-d: #A78BFA; --fill: #6D4FD8 }
+:root[data-accent="pink"] { --acc-l: #C93D7F; --acc-d: #EE6FA8; --fill: #C93D7F }
+:root[data-accent="graphite"] { --acc-l: #5C5A55; --acc-d: #C4C1B8; --fill: #4D4B47 }
+:root[data-font="system"] { --ui: system-ui, "Segoe UI", -apple-system, sans-serif }
+:root[data-font="easy"] { --ui: Verdana, "Segoe UI", sans-serif }
+:root[data-font="serif"] { --ui: "New York", Georgia, "Times New Roman", serif }
+
+#root[data-colour="black"]    { --bg: #000000; --text: #F5F2EA; --sec: #9A968E; --track: rgba(255,255,255,.16); --hover: rgba(255,255,255,.08); --ring: var(--acc-d); --edge: 0 }
+#root[data-colour="white"]    { --bg: #FFFFFF; --text: #1F1E1D; --sec: #6B675F; --track: rgba(0,0,0,.09); --hover: rgba(0,0,0,.05); --ring: var(--acc-l); --edge: 1 }
+#root[data-colour="offwhite"] { --bg: #FAF9F5; --text: #1F1E1D; --sec: #6B675F; --track: rgba(0,0,0,.09); --hover: rgba(0,0,0,.05); --ring: var(--acc-l); --edge: 1 }
+#root[data-colour="grey"]     { --bg: #30302E; --text: #FAF9F5; --sec: #B0ADA4; --track: rgba(255,255,255,.14); --hover: rgba(255,255,255,.07); --ring: var(--acc-d); --edge: 0 }
+#root[data-colour="auto"]     { --bg: var(--a-panel); --text: var(--a-ink); --sec: var(--a-mut); --track: var(--a-line); --hover: color-mix(in srgb, var(--acc-l) 14%, transparent); --ring: var(--acc-l); --edge: 1 }
+:root[data-dark] #root[data-colour="auto"] { --ring: var(--acc-d); --hover: color-mix(in srgb, var(--acc-d) 14%, transparent) }
+#root[data-colour="orange"]   { --bg: #C3522C }
+#root[data-colour="blue"]     { --bg: #2F6BD6 }
+#root[data-colour="green"]    { --bg: #2F8A52 }
+#root[data-colour="purple"]   { --bg: #6D4FD8 }
+#root[data-colour="pink"]     { --bg: #C93D7F }
+#root[data-colour="graphite"] { --bg: #4D4B47 }
+#root[data-colour="orange"], #root[data-colour="blue"], #root[data-colour="green"], #root[data-colour="purple"],
+#root[data-colour="pink"], #root[data-colour="graphite"] {
+  --text: #FFFFFF; --sec: rgba(255,255,255,.8); --track: rgba(255,255,255,.25); --hover: rgba(255,255,255,.12); --ring: #FFFFFF; --edge: 0;
+}
+
+* { box-sizing: border-box }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden }
+body { font: 500 13px/1.3 var(--ui); -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; cursor: default }
+#win { position: absolute; left: 0; top: 0; width: 100%; height: 100% }
+#root { position: absolute; inset: 0; transition: opacity .2s ease-out, transform .12s ease-out }
+#root.away { display: none }
+#root.pressed { transform: scale(.94) }
+
+.surf { position: absolute; background: var(--bg); will-change: left, top, width, height }
+.surf.edge { box-shadow: inset 0 0 0 .5px var(--track), var(--shadow, none) }
+#surf2 { display: none }
+
+#face, #sprite, #hit, #card { position: absolute }
+#face, #sprite { pointer-events: none }
+#sprite { image-rendering: pixelated; transform-origin: 50% 50% }
+#face { display: flex; align-items: center; justify-content: center; color: var(--text) }
+#face svg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-90deg) }
+#face .num { display: flex; flex-direction: column; align-items: center; padding: 0 4px; line-height: 1.05; font-variant-numeric: tabular-nums }
+#face .num b { font-weight: 500 }
+#face .num span { color: var(--sec) }
+#face .dot { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: var(--ring); transform: translate(-50%, -50%) }
+#face .tick { width: 40%; height: 40% }
+#hit { cursor: pointer; outline: none }
+
+/* the open card */
+#card { color: var(--text); display: flex; flex-direction: column; padding: 14px 12px; opacity: 0; pointer-events: none }
+#card.on { pointer-events: auto }
+.head { display: flex; align-items: center; gap: 10px; height: 50px; padding-left: 6px; margin-bottom: 4px; flex: none }
+.head .room { flex: none; height: 30px }
+.head .words { flex: 1; min-width: 0 }
+.head .t { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.head .s { font-size: 11.5px; color: var(--sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px }
+.ib { all: unset; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--sec); cursor: pointer; flex: none }
+.ib:hover { background: var(--hover) }
+.goal { display: flex; align-items: center; gap: 12px; padding: 0 10px; height: 58px; margin-bottom: 6px; flex: none }
+.goal svg { flex: none; transform: rotate(-90deg) }
+.goal .t { font-size: 13px } .goal .s { font-size: 11.5px; color: var(--sec); margin-top: 2px }
+.list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px }
+.list::-webkit-scrollbar { width: 0 }
+.note { font-size: 12px; color: var(--sec); padding: 8px 10px }
+.row { all: unset; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; cursor: pointer; flex: none }
+.row:hover, .row:focus-visible { background: var(--hover) }
+.row .bub { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff }
+.row .mid { flex: 1; min-width: 0 }
+.row .top { display: flex; gap: 6px; align-items: baseline }
+.row .n { flex: 1; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.row .r, .row .l { font-size: 11.5px; color: var(--sec); font-variant-numeric: tabular-nums; white-space: nowrap }
+.row .l { overflow: hidden; text-overflow: ellipsis; margin-top: 3px }
+.row .bar { height: 3px; border-radius: 2px; background: var(--track); margin-top: 5px; overflow: hidden }
+.row .bar i { display: block; height: 100%; border-radius: 2px }
+.btns { display: flex; gap: 8px; padding: 8px 4px 0; flex: none; position: relative }
+.pill { all: unset; flex: 1; min-width: 0; height: 32px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--track); font-size: 12px;
+  text-align: center; line-height: 32px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; color: var(--text) }
+.pill:hover, .pill:focus-visible { background: var(--hover) }
+.pill.more { flex: none; width: 34px; display: grid; place-items: center }
+.menu { position: absolute; right: 16px; bottom: 54px; max-height: calc(100% - 62px); overflow-y: auto; min-width: 210px; padding: 5px; border-radius: 10px; background: var(--bg);
+  box-shadow: 0 0 0 .5px var(--track), 0 6px 20px rgba(0,0,0,.28); display: flex; flex-direction: column; z-index: 2 }
+.menu button { all: unset; padding: 5px 10px; border-radius: 6px; font-size: 12.5px; cursor: pointer; color: var(--text) }
+.menu button:hover, .menu button:focus-visible { background: var(--hover) }
+.menu hr { border: 0; height: 1px; background: var(--track); margin: 4px 6px }
+
+/* each part rises in a moment after the last (Rise) */
+.rise { opacity: 0; transform: translateY(8px); filter: blur(3px); transition: opacity .1s ease-out, transform .1s ease-out, filter .1s ease-out }
+#card.on .rise { opacity: 1; transform: none; filter: none;
+  transition: opacity .38s cubic-bezier(.2,.9,.25,1), transform .38s cubic-bezier(.2,.9,.25,1), filter .38s cubic-bezier(.2,.9,.25,1);
+  transition-delay: calc(.1s + var(--i, 0) * .035s) }
+@media (prefers-reduced-motion: reduce) {
+  .rise { transform: none; filter: none }
+  #card.on .rise { transition-delay: 0s }
+}
+
+/* opened in a plain browser, to look at: the viewport is the screen */
+body.preview { background: repeating-linear-gradient(135deg, #d9d6cf 0 14px, #e3e0d9 14px 28px) }
+body.preview #win { outline: 1px dashed rgba(0,0,0,.25) }

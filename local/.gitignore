@@ -1,0 +1,12 @@
+# Made on this Mac — rebuild them, don't commit them
+.venv/
+.cache/
+mac-app/.build/
+mac-app/build/
+
+# Built notebooks hold course material (slides, readings, exams) — never commit them
+out/
+
+# the engine's Python for inside the app — bundle-python.sh remakes it
+mac-app/.python/
+mac-app/.python-*/

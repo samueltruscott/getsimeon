@@ -1,2 +1,3 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Every text file keeps Unix line endings, on Windows too: the study page is built from these templates, and its
+# tests (and the build procedures) read them as written. Git still guesses which files are text.
+* text=auto eol=lf

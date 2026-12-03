@@ -1,0 +1,57 @@
+# Course Context Builder — configuration
+# Everything here is overridable on the CLI (e.g. --model, --output, --limit).
+
+models:
+  # Local Ollama models. Swap freely; the cache is keyed on the model name,
+  # so changing a model only re-runs work for that model.
+  text: qwen2.5:7b-instruct      # narrative/summaries/concepts (try llama3.2:3b for speed)
+  embed: nomic-embed-text        # embeddings for "related notes" links
+  text_options:
+    temperature: 0.2
+    num_ctx: 8192
+
+ollama_host: http://localhost:11434
+
+output_dir: ./out
+
+extract:
+  max_chars: 400000              # most text kept per file (as the course library); a longer one is cut at a page and says so
+
+enrich:
+  max_input_chars: 12000         # truncate item text fed to the LLM for summary/concepts
+
+concepts:
+  min_items: 2                   # a concept needs >= this many items to get its own note
+  max_concepts: 60               # cap the number of concept (MOC) notes
+  merge_similarity: 0.82         # merge concept names with cosine similarity >= this
+  separate_admin: true           # group exam/registration/logistics concepts apart from subject matter
+  # admin_keywords: [...]        # optional override of the admin-concept detector
+
+related:
+  top_k: 5                       # max related notes per note
+  min_similarity: 0.55           # cosine-similarity threshold for a "related" link
+
+vault:
+  # Bundle the kepano/obsidian-skills (Markdown, Bases, Canvas, CLI) into each
+  # vault's .claude/skills/ so any AI opening the vault understands the format.
+  include_obsidian_skills: true
+
+vision:
+  # OPTIONAL visual reading of lecture slides with a vision LLM. Off by default;
+  # enable here or with the CLI --vision flag. Only visually-rich PDF pages
+  # (diagrams / sparse text) are sent, so cost stays bounded. Pluggable backend:
+  # swap `model` for a tiny local VLM (moondream / llava), local Gemma 4
+  # (gemma4:e2b), or cloud Gemma 4 (gemma4:31b-cloud).
+  enabled: false
+  model: moondream
+  max_pages_per_file: 3
+  dpi: 110
+  min_text_chars: 240
+  keep_alive: 0
+  temperature: 0.2
+  prompt: >-
+    Describe this lecture slide for a study note: capture any diagrams, charts,
+    equations, figures, and handwritten annotations. Be concise and factual.
+
+# Pipeline stages to run, in order. Trim this (or use --stages) to iterate.
+stages: [ingest, extract, enrich, concepts, related, context, write]

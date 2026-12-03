@@ -1,0 +1,52 @@
+#!/bin/bash
+# stands in for Claude Code: records how it was called, then streams like the real thing
+printf '%s\0' "$@" > "$FAKE_ARGS"; pwd > "$FAKE_ARGS.cwd"; echo "$PATH" > "$FAKE_ARGS.path"; ls > "$FAKE_ARGS.ls" 2>/dev/null
+[ -t 0 ] && echo "stdin is a tty" >> "$FAKE_ARGS.cwd"
+
+# The sign-in check, so the locator has something real to read.
+if [ "$1" = "auth" ]; then
+  if [ "${FAKE_SIGNED_OUT:-}" = "1" ]; then echo '{"loggedIn":false}'; else echo '{"loggedIn":true}'; fi
+  exit 0
+fi
+# /make-flashcards topics "<export>" --out "<file>": write the list where it was asked for,
+# the way the real one does, so the app's half can be tested end to end.
+PROMPT="$2"
+case "$PROMPT" in
+  *"make-flashcards topics"*)
+    OUT=$(printf '%s' "$PROMPT" | sed -n 's/.*--out "\([^"]*\)".*/\1/p' | tail -1)
+    for st in "1/3 — Reading the export" "2/3 — Finding the topics" "3/3 — Writing the list"; do
+      echo "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"SIMEON STEP $st\"}]}}"; sleep 0.05
+    done
+    printf '%s' '{"topics":[{"name":"Consolidation","note":"Lectures 4–5"},{"name":"Goodwill","note":"in 3 past papers"},{"name":"Consolidation","note":"a repeat"}]}' > "$OUT"
+    echo '{"type":"result","subtype":"success","is_error":false,"result":"Found 2 topics."}'
+    exit 0 ;;
+esac
+
+# The board's filter: a question that isn't about studying comes back as one word.
+case "$PROMPT" in
+  *"They ask:"*"pizza"*|*"highlighted this:"*"memes"*) echo "OFF-TOPIC"; exit 0 ;;
+esac
+# The Ask bridge asks for plain text and no tools; the build asks for stream-json.
+case " $* " in
+  *" --output-format text "*)
+    echo "Because e to the minus x is never zero, you can divide it out. That leaves"
+    echo "y(1 - x - y) = 0, so either y = 0 or x + y = 1."
+    exit 0 ;;
+esac
+emit() { echo "$1"; sleep 0.05; }
+emit '{"type":"system","subtype":"init","model":"claude-sonnet-5","skills":["build-subject"]}'
+emit '{"type":"assistant","message":{"content":[{"type":"text","text":"SIMEON STEP 1/8 — Reading the export"}]}}'
+emit '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"local/.venv/bin/python -m course_context build \"x.zip\" -o /tmp/x --stages ingest,extract,visuals,write"}}]}}'
+emit '{"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}}'
+emit '{"type":"assistant","message":{"content":[{"type":"text","text":"Found the exam format.\nSIMEON STEP 2/8 — Finding the exam, past papers and assignments"}]}}'
+emit '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/tmp/x/BE999/Syllabus.md"}}]}}'
+# FAKE_PAUSE=1: a long step here, for Pause to stop it in
+if [ "${FAKE_PAUSE:-}" = "1" ]; then sleep 5; fi
+# usage running out partway, as Claude Code says it
+if [ "${FAKE_USAGE:-}" = "1" ]; then
+  emit '{"type":"result","subtype":"error_during_execution","is_error":true,"result":"5-hour limit reached ∙ resets 3pm"}'
+  exit 1
+fi
+emit '{"type":"assistant","message":{"content":[{"type":"text","text":"SIMEON STEP 7/8 — Building Simeon and running the checks"}]}}'
+emit '{"type":"assistant","message":{"content":[{"type":"text","text":"SIMEON STEP 8/8 — Done"}]}}'
+emit '{"type":"result","subtype":"success","is_error":false,"result":"**BE999 Test Course** is in Simeon: 5 days, 20 questions.\n\nAssumed the exam is on 2026-10-01."}'

@@ -1,0 +1,546 @@
+/* Simeon's window, made to look like the Mac app point for point: Theme.swift's colours, sizes and
+   corners (ContentView.swift, TodayViews.swift, BackgroundWork.swift). Sizes here are the Mac's points.
+   Type is Futura Medium, as the Mac app's (never its Bold: 500 is the strongest weight); a computer without it
+   (Windows) gets Jost, the nearest open font, from fonts/. */
+@font-face { font-family: "Jost"; src: url("fonts/jost.woff2") format("woff2"); font-weight: 400 700; font-display: block }
+
+:root {
+  --bg: #FAF9F5; --panel: #FFFFFF; --line: #E6E2D8; --line2: #D6D1C4;
+  --ink: #1F1E1D; --mut: #6B675F; --onfill: #FFFFFF;
+  --good: #3D7A52; --warn: #8A6220; --bad: #B3402A;
+  --acc: #C96442; --fill: #C96442;
+  --soft: color-mix(in srgb, var(--acc) 14%, transparent);
+  --ui: Futura, "Jost", "Century Gothic", system-ui, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"], :root[data-theme="midnight"] {
+  --bg: #262624; --panel: #30302E; --line: #3D3D3A; --line2: #4D4D49;
+  --ink: #FAF9F5; --mut: #B0ADA4; --good: #84B48F; --warn: #D9A55E; --bad: #E07A62;
+  --acc: #D97757; --fill: #C3522C; color-scheme: dark;
+}
+:root[data-theme="midnight"] { --bg: #000000; --panel: #0D0D0D; --line: #1F1F1F; --line2: #2E2E2E }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] {
+    --bg: #262624; --panel: #30302E; --line: #3D3D3A; --line2: #4D4D49;
+    --ink: #FAF9F5; --mut: #B0ADA4; --good: #84B48F; --warn: #D9A55E; --bad: #E07A62;
+    --acc: #D97757; --fill: #C3522C; color-scheme: dark;
+  }
+}
+/* the accents: (light, dark) as Theme.accents */
+:root[data-accent="blue"] { --acc: #2F6BD6; --fill: #2F6BD6 } :root[data-accent="green"] { --acc: #2F8A52; --fill: #2F8A52 }
+:root[data-accent="purple"] { --acc: #6D4FD8; --fill: #6D4FD8 } :root[data-accent="pink"] { --acc: #C93D7F; --fill: #C93D7F }
+:root[data-accent="graphite"] { --acc: #5C5A55; --fill: #4D4B47 }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"][data-accent="blue"] { --acc: #6B9CF0 } :root[data-theme="auto"][data-accent="green"] { --acc: #5FB57D }
+  :root[data-theme="auto"][data-accent="purple"] { --acc: #A78BFA } :root[data-theme="auto"][data-accent="pink"] { --acc: #EE6FA8 }
+  :root[data-theme="auto"][data-accent="graphite"] { --acc: #C4C1B8 }
+}
+:root[data-theme="dark"][data-accent="blue"], :root[data-theme="midnight"][data-accent="blue"] { --acc: #6B9CF0 }
+:root[data-theme="dark"][data-accent="green"], :root[data-theme="midnight"][data-accent="green"] { --acc: #5FB57D }
+:root[data-theme="dark"][data-accent="purple"], :root[data-theme="midnight"][data-accent="purple"] { --acc: #A78BFA }
+:root[data-theme="dark"][data-accent="pink"], :root[data-theme="midnight"][data-accent="pink"] { --acc: #EE6FA8 }
+:root[data-theme="dark"][data-accent="graphite"], :root[data-theme="midnight"][data-accent="graphite"] { --acc: #C4C1B8 }
+:root[data-font="system"] { --ui: system-ui, "Segoe UI", -apple-system, sans-serif }
+:root[data-font="easy"] { --ui: Verdana, "Segoe UI", sans-serif }
+:root[data-font="serif"] { --ui: "New York", Georgia, "Times New Roman", serif }
+
+* { box-sizing: border-box }
+html, body { margin: 0; height: 100% }
+/* The whole window scales with it, as one piece (fit() in app.js sets the zoom); --vh and --vw are the
+   window's height and width in the zoomed page's own pixels. */
+body { height: var(--vh, 100%) }
+body {
+  background: var(--bg); color: var(--ink); font: 500 13px/1.3 var(--ui);
+  -webkit-font-smoothing: antialiased; overflow: hidden; -webkit-user-select: none; user-select: none; cursor: default;
+}
+input, textarea, .answer, .report, .log, .mono, .selectable { -webkit-user-select: text; user-select: text }
+#app { height: 100%; overflow-y: auto; overflow-x: hidden; padding: 20px 26px 90px }
+/* thin, quiet scrollbars, as a Mac's (Windows draws wide grey ones) */
+::-webkit-scrollbar { width: 10px; height: 0 }
+::-webkit-scrollbar-track { background: transparent }
+::-webkit-scrollbar-thumb { background: transparent; border-radius: 6px; border: 3px solid transparent; background-clip: padding-box }
+:hover::-webkit-scrollbar-thumb { background-color: var(--line) }
+::-webkit-scrollbar-thumb:hover { background-color: var(--mut) }
+::-webkit-scrollbar-corner { background: transparent }
+.wrap { max-width: 640px; margin: 0 auto }
+h1, h2, h3 { font-weight: 500; margin: 0 }
+h1 { font-size: 24px } h2 { font-size: 20px } h3 { font-size: 15px; margin-bottom: 4px }
+p { margin: 0 0 8px }
+b, strong { font-weight: 500 }
+.mut { color: var(--mut) }
+.small { font-size: 12px }
+a { color: var(--acc); cursor: pointer }
+code, .mono { font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace; font-size: 11.5px }
+.ic { flex: none; display: inline-block; vertical-align: -2px }
+.hide { display: none !important }
+
+/* ---------- buttons (Theme.swift) ---------- */
+.btn {
+  appearance: none; font: inherit; font-size: 13px; color: var(--ink); background: transparent; cursor: pointer;
+  border: 1px solid var(--line2); border-radius: 9px; padding: 7px 12px;
+  display: inline-flex; align-items: center; gap: 6px; transition: transform .12s, background .15s;
+}
+.btn:active { transform: scale(.97); background: var(--soft) }
+.btn.primary { font-size: 14px; padding: 10px 20px; border: 0; background: var(--fill); color: var(--onfill) }
+.btn.primary:active { background: color-mix(in srgb, var(--fill) 85%, transparent) }
+.btn:disabled, .btn.primary:disabled { background: color-mix(in srgb, var(--line2) 55%, transparent); color: var(--mut); border-color: transparent; cursor: default; transform: none }
+.btn.quiet, .link { border: 0; background: none; padding: 7px 8px; color: var(--mut); font: inherit; font-size: 13px; cursor: pointer }
+.btn.quiet:hover, .link:hover { color: var(--acc) }
+.btn.small { font-size: 12px; padding: 5px 10px }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+.grow { flex: 1; min-width: 0 }
+.iconbtn {
+  width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel);
+  color: var(--mut); display: inline-grid; place-items: center; cursor: pointer; font: inherit;
+}
+
+/* ---------- cards (CardModifier: 16 padding, 14 corners, a soft shadow) ---------- */
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px;
+  box-shadow: 0 3px 8px rgba(0,0,0,.16);
+}
+.cards { display: grid; gap: 16px }
+
+/* ---------- the top: Settings a cog beside the student, round, on the right ---------- */
+.top { display: flex; align-items: center; gap: 8px; margin-bottom: 0 }
+.cog { width: 30px; height: 30px; border: 0; padding: 0; background: none; color: var(--mut); display: grid; place-items: center; border-radius: 50%; cursor: pointer }
+.cog:hover { color: var(--acc) } .cog:active { transform: scale(.94) }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 12px; color: var(--mut); cursor: pointer;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 7px 11px;
+}
+.pill .ic { width: 12px; height: 12px }
+.avatar {
+  width: 30px; height: 30px; border-radius: 50%; border: 0; padding: 0; background: var(--fill); color: var(--onfill);
+  font: inherit; font-size: 13.5px; display: grid; place-items: center; cursor: pointer; overflow: hidden;
+}
+.avatar img { width: 100%; height: 100%; object-fit: cover }
+.avatar { position: relative; overflow: visible }
+.avatar img { border-radius: 50% }
+.hring { position: absolute; inset: -5px; width: 40px; height: 40px; pointer-events: none; transform: rotate(-90deg) }
+.hring circle { fill: none; stroke: var(--line); stroke-width: 2.5 }
+.hring circle.on { stroke-linecap: round }
+.strip {
+  display: flex; align-items: center; gap: 14px; margin-top: 24px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 20px;
+  box-shadow: 0 2px 5px rgba(0,0,0,.05); cursor: pointer; transition: transform .14s ease-out, box-shadow .14s ease-out, border-color .14s;
+}
+.strip:hover { transform: translateY(-2px); box-shadow: 0 4px 10px rgba(0,0,0,.12); border-color: color-mix(in srgb, var(--tint, var(--acc)) 70%, transparent) }
+.strip:active { transform: scale(.97) }
+.strip .bubble { width: 40px; height: 40px; flex: none }
+.strip .grow { display: flex; flex-direction: column; gap: 3px }
+.strip small { font-size: 12px; color: var(--mut) }
+.strip small.done { color: var(--good) }
+.strip strong { font-size: 16px; font-weight: 500 }
+.strip .go { flex: none; padding: 8px 16px; font-size: 13px; white-space: nowrap }
+.strip .go.first { background: var(--fill); border-color: transparent; color: var(--onfill) }
+.strip:hover .go.first { background: var(--acc) }
+.strip .bubble .ic { width: 20px; height: 20px }
+.stk { position: absolute; right: -9px; bottom: -6px; display: inline-flex; align-items: center; gap: 1px; padding: 0 4px 0 3px; border-radius: 999px;
+  background: var(--panel); color: var(--mut); border: 1.5px solid var(--bg); font-size: 10px; line-height: 13px }
+.stk b { font-weight: 500; font-variant-numeric: tabular-nums } .stk .ic { width: 9px; height: 9px }
+.stk.on { background: var(--acc); color: #fff }
+
+/* ---------- the home screen (focusedHome): 520 wide, centred ---------- */
+.wrap.home { max-width: 568px; min-height: calc(var(--vh, 100vh) - 20px); display: flex; flex-direction: column }
+#app:has(.wrap.home) { padding-bottom: 0 }
+.homebody { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: stretch; padding: 52px 0 40px; width: 100%; max-width: 520px; margin: 0 auto }
+.hello { display: flex; align-items: center; gap: 18px }
+.hello canvas.simeon { width: 78px; height: 48px; image-rendering: pixelated; transform: scaleX(-1); flex: none }
+.hello canvas.bob { animation: bob 1.15s steps(1) infinite }
+@keyframes bob { 0% { translate: 0 0 } 20% { translate: 0 -3px } 40% { translate: 0 -6px } 60% { translate: 0 -6px } 80% { translate: 0 -3px } }
+.hello h1 { font-size: 24px }
+.hello p { font-size: 14px; color: var(--mut); margin: 5px 0 0 }
+
+.bubble { width: 24px; height: 24px; border-radius: 50%; color: #fff; display: grid; place-items: center; flex: none }
+.bubble .ic { width: 12px; height: 12px }
+.go { font: inherit; font-size: 12px; padding: 5px 12px; border-radius: 999px; cursor: pointer; border: 1px solid color-mix(in srgb, var(--acc) 60%, transparent); background: none; color: var(--acc) }
+.week { display: flex; margin-top: auto; padding-top: 14px }
+.week div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 10px; color: var(--mut) }
+.week div.today { color: var(--ink) }
+.week i { width: 14px; height: 14px; border-radius: 50%; border: 1.2px solid var(--line2) }
+.week div.today i { border: 2px solid color-mix(in srgb, var(--ink) 60%, transparent) }
+.week i.on { background: var(--acc); border-color: var(--acc) !important }
+.week i.fz { background: #4fa3e0; border-color: #4fa3e0 !important; opacity: .85 }
+.week i.off { border: 0; border-radius: 2px; height: 2.5px; width: 12px; margin: 6px 1px; background: var(--line2) }
+
+/* the chat line: a capsule, the arrow inside it */
+.chat { display: flex; align-items: center; gap: 8px; margin-top: 22px; padding: 9px 9px 9px 11px; background: var(--panel); border: 1px solid var(--line2); border-radius: 999px }
+.chat input[type=text] { flex: 1; border: 0; outline: 0; background: none; padding: 2px 3px; font: inherit; font-size: 14px; color: var(--ink); min-width: 0 }
+/* the room inside it (3 px, taken off .chat's own) is for a letter that leans past its edge, as Futura's W does: Windows clips it */
+.chat input::placeholder { color: color-mix(in srgb, var(--mut) 80%, transparent) }
+.chat .send { width: 22px; height: 22px; border: 0; padding: 0; border-radius: 50%; background: var(--line2); color: var(--panel); display: grid; place-items: center; cursor: pointer; flex: none }
+.chat.ready .send { background: var(--acc) }
+.chat .send .ic { width: 13px; height: 13px; stroke-width: 2.6 }
+.turns { margin-top: 14px; display: grid; gap: 10px }
+.turns .me { justify-self: end; max-width: 80%; font-size: 13px; padding: 7px 12px; background: var(--soft); border-radius: 12px }
+.turns .him { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; white-space: pre-wrap }
+.turns .him canvas { width: 39px; height: 24px; image-rendering: pixelated; transform: scaleX(-1); flex: none; margin-top: 2px }
+
+/* the quiet row, and the foot */
+.quiet { display: flex; justify-content: center; gap: 2px; flex-wrap: wrap; margin-top: 18px }
+.quiet button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; font: inherit; font-size: 12.5px; color: var(--mut); cursor: pointer; padding: 7px 11px; border-radius: 999px; transition: color .12s }
+.quiet button:hover { color: var(--acc) }
+.quiet button:active { transform: scale(.97) }
+.quiet .ic { width: 12px; height: 12px; stroke-width: 2 }
+
+/* the home's one row: New plan (Build a plan, filled, when nothing's on), My plans, Do more (opening upward, the row's width) */
+.homerow { position: relative; display: flex; gap: 10px; align-items: center; margin-top: 22px; flex-wrap: wrap }
+.homerow > .btn, .domore > .btn { font-size: 14px; padding: 10px 18px }
+.homerow > .btn.primary { padding: 10px 20px }
+.homerow .ic { width: 14px; height: 14px }
+.domore { position: static }
+.domore > .btn .ic { width: 12px; height: 12px; transition: transform .15s }
+.domore.open > .btn .ic { transform: rotate(180deg) }
+.foot { text-align: center; padding: 0 0 20px; font-size: 11.5px; color: var(--warn) }
+.dmmenu { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 20; display: grid; grid-template-columns: 1fr 1fr; gap: 2px;
+  padding: 8px; background: var(--panel); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.35) }
+.dmmenu > button { display: flex; gap: 11px; align-items: flex-start; text-align: left; border: 0; background: none; font: inherit; color: var(--ink); padding: 9px; border-radius: 9px; cursor: pointer }
+.dmmenu > button:hover { background: color-mix(in srgb, var(--bg) 60%, transparent) }
+.dmmenu > button:hover .dmic { color: var(--acc) }
+.dmmenu b { display: block; font-weight: 500; font-size: 13.5px }
+.dmmenu b + span { display: block; font-size: 12px; color: var(--mut); margin-top: 2px }
+.dmic { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 8px; background: var(--bg); color: var(--mut) }
+@media (max-width: 560px) { .dmmenu { grid-template-columns: 1fr } }
+
+/* before there are plans (firstHome): the welcome, Getting started as a list, Look around first */
+.homebody.first { justify-content: flex-start }
+.sthead { display: flex; justify-content: space-between; margin: 34px 0 10px; font-size: 12px; color: var(--mut) }
+.sthead span:first-child { font-size: 11.5px; letter-spacing: .04em }
+.stlist { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden }
+.ststep { display: flex; align-items: center; gap: 14px; padding: 13px 18px; border-top: 1px solid var(--line) }
+.ststep:first-child { border-top: 0 }
+.ststep.next { background: color-mix(in srgb, var(--acc) 7%, transparent) }
+.ststep b { display: block; font-weight: 500; font-size: 14.5px }
+.ststep .grow > span { display: block; font-size: 12.5px; color: var(--mut); margin-top: 2px }
+.ststep.done b { color: var(--mut); text-decoration: line-through; text-decoration-color: var(--line2) }
+.tick { width: 22px; height: 22px; flex: none; border-radius: 50%; border: 1.5px solid var(--line2); display: grid; place-items: center; box-sizing: border-box }
+.ststep.next .tick { border-color: var(--acc) }
+.ststep.done .tick { background: var(--good); border-color: var(--good); color: var(--bg) }
+.tick .ic { width: 12px; height: 12px; stroke-width: 3.2 }
+.trycard { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 14px 18px; border: 1px dashed var(--line2); border-radius: 14px }
+.trycard b { display: block; font-weight: 500; font-size: 14.5px } .trycard .grow > span { font-size: 12.5px; color: var(--mut) }
+.firsthome { display: flex; flex-direction: column; align-items: center; text-align: center; margin-top: auto; padding-top: 60px }
+.firsthome canvas.simeon { width: 130px; height: 80px; image-rendering: pixelated; transform: scaleX(-1) }
+.firsthome h1 { font-size: 26px; margin-top: 22px }
+.firsthome p { font-size: 14.5px; color: var(--mut); max-width: 420px; margin-top: 8px }
+.firsthome .btn.primary { margin-top: 26px; font-size: 15px; padding: 13px 32px }
+
+/* ---------- a screen's header: ‹ Simeon at the top left, the title in the middle ---------- */
+.head { position: relative; text-align: center; padding-top: 2px; margin-bottom: 16px }
+.head .back { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--mut); padding: 6px 6px 6px 0; cursor: pointer }
+.head .back:hover { color: var(--acc) }
+.head .back .ic { width: 13px; height: 13px; stroke-width: 2.6 }
+.head .title { font-size: 20px }
+.head .sub { font-size: 12.5px; color: var(--mut); margin-top: 5px; padding: 0 70px }
+
+/* ---------- the build flow's cards ---------- */
+.step.open { display: flex; gap: 14px; align-items: flex-start }
+.num { width: 30px; height: 30px; border-radius: 8px; background: var(--fill); color: var(--onfill); display: grid; place-items: center; font-size: 15px; font-weight: 500; flex: none }
+.stepbody { flex: 1; min-width: 0 }
+.stepbody > h3 { font-size: 15px; margin: 0 0 4px }
+.stepbody > .why { font-size: 12px; color: var(--mut); margin-bottom: 10px }
+.stepbody p.mut { font-size: 12px }
+.stepact { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px }
+.step.done { display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-radius: 12px; box-shadow: none }
+.step.done .tick { width: 24px; height: 24px; border-radius: 7px; background: var(--good); color: #fff; display: grid; place-items: center; flex: none }
+.step.done .tick .ic { width: 12px; height: 12px; stroke-width: 3 }
+.step.done .t { font-size: 13.5px; width: 170px; flex: none }
+.step.done .s { font-size: 13px; color: var(--mut); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.step.later { display: flex; align-items: center; gap: 12px; padding: 6px 16px; opacity: .7; background: none; border: 0; box-shadow: none }
+.step.later .n { width: 24px; height: 24px; border-radius: 7px; border: 1px solid var(--line2); display: grid; place-items: center; font-size: 12px; font-weight: 500; color: var(--mut) }
+.step.later .t { font-size: 13.5px; color: var(--mut) }
+.filerow { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 0 0 9px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font-size: 14px; cursor: pointer; width: 100%; font-family: inherit; color: var(--ink); text-align: left }
+.filerow .chg { font-size: 13px; color: var(--acc) }
+.underline { border: 0; background: none; padding: 0; font: inherit; font-size: 12.5px; color: var(--mut); text-decoration: underline; cursor: pointer; margin-top: 9px }
+.stepbody .btn.quiet.again { padding: 0; gap: 5px }
+.filerow .fic { color: var(--acc); display: grid }
+/* somewhere to put files (DropZone on a Mac): a dashed box with a plus; lit while files are dragged over the window */
+.dropzone { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; padding: 18px 14px; margin: 0 0 4px;
+  border: 1.5px dashed color-mix(in srgb, var(--acc) 45%, var(--line2)); border-radius: 10px; background: var(--bg); font: inherit; color: var(--ink); cursor: pointer; text-align: center;
+  transition: background .15s, border-color .15s, transform .2s }
+.dropzone.compact { flex-direction: row; text-align: left; padding: 10px 12px; gap: 12px; margin-top: 9px }
+.dropzone .plus { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--soft); color: var(--acc); flex: none }
+.dropzone.compact .plus { width: 26px; height: 26px }
+.dropzone .plus .ic { stroke-width: 2.6 }
+.dropzone .dzw { display: flex; flex-direction: column; gap: 2px }
+.dropzone .dzw b { font-size: 13px; font-weight: 500 }
+.dropzone .dzw span { font-size: 11.5px; color: var(--mut) }
+.dropzone:hover, .dropzone.dragging { border-color: var(--acc) }
+.dropzone.over { border-style: solid; border-width: 2px; background: var(--soft); transform: scale(1.01) }
+.filerow.over { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) }
+
+/* forms */
+input[type=text], input[type=date], textarea, select {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line2);
+  border-radius: 9px; padding: 8px 10px; width: 100%;
+}
+textarea { min-height: 70px; max-height: 240px; field-sizing: content; resize: vertical }   /* grows with what is written (WebView2 is Chromium) */
+input:focus, textarea:focus, select:focus { outline: 3px solid color-mix(in srgb, var(--acc) 30%, transparent); outline-offset: 0; border-color: var(--acc) }
+label.check { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; font-size: 13px }
+label.check input { margin-top: 2px; accent-color: var(--acc) }
+.field { margin: 12px 0 }
+.field > .lab { font-size: 12px; color: var(--mut); margin-bottom: 5px; display: block }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px }
+
+/* settings: tabs and segmented controls, as macOS draws them */
+.tabs { display: flex; gap: 2px; padding: 2px; background: color-mix(in srgb, var(--line) 80%, transparent); border-radius: 8px; width: max-content; margin: 0 auto 16px }
+.tabs button { border: 0; background: transparent; font: inherit; font-size: 12.5px; color: var(--ink); padding: 4px 14px; border-radius: 6px; cursor: pointer }
+.tabs button.on { background: var(--panel); box-shadow: 0 1px 2px rgba(0,0,0,.15) }
+.seg { display: inline-flex; padding: 3px; gap: 0; background: var(--bg); border: 1px solid var(--line2); border-radius: 9px }
+.seg button { border: 0; background: transparent; color: color-mix(in srgb, var(--ink) 80%, transparent); font: inherit; font-size: 12.5px; padding: 6px 14px; border-radius: 6px; cursor: pointer }
+.seg button.on { background: var(--fill); color: var(--onfill) }
+.swatches { display: flex; gap: 8px } .swatches button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.1) }
+.swatches button.on { outline: 2px solid var(--ink); outline-offset: 2px }
+.status { display: inline-flex; align-items: center; gap: 7px }
+.status i { width: 8px; height: 8px; border-radius: 50%; background: var(--line2) }
+.status.good i { background: var(--good) } .status.bad i { background: var(--bad) } .status.warn i { background: var(--warn) }
+ol.steps { padding-left: 18px; margin: 8px 0; font-size: 12.5px } ol.steps li { margin: 4px 0 }
+.copy { display: flex; gap: 8px; align-items: center; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px }
+.copy .mono { flex: 1; word-break: break-all }
+.answer { white-space: pre-wrap }
+
+/* ---------- the bar along the bottom (BackgroundWork.swift) ---------- */
+#jobbar {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 20; width: calc(100% - 52px); max-width: 520px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 14px rgba(0,0,0,.22);
+  padding: 10px 14px; display: none;
+}
+#jobbar.on { display: block; animation: rise .35s cubic-bezier(.2,.9,.3,1.15) }
+@keyframes rise { from { transform: translate(-50%, 30px); opacity: 0 } }
+#jobbar .jhead { display: flex; align-items: center; gap: 11px; cursor: pointer }
+#jobbar canvas { width: 39px; height: 24px; image-rendering: pixelated; transform: scaleX(-1); flex: none }
+#jobbar .label { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#jobbar .left { font-size: 11px; color: var(--mut); white-space: nowrap }
+#jobbar .bar { height: 5px; border-radius: 3px; background: var(--soft); overflow: hidden; margin-top: 5px }
+.cbar { height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden }
+.cbar i { display: block; height: 100%; min-width: 6px; border-radius: 3px; background: var(--acc); transition: width .8s ease }
+#jobbar .bar i { display: block; height: 100%; min-width: 6px; border-radius: 3px; background: var(--acc); transition: width .8s ease }
+#jobbar .chev { width: 24px; height: 24px; display: grid; place-items: center; color: var(--mut); flex: none }
+#jobbar .chev .ic { width: 11px; height: 11px; stroke-width: 2.6 }
+#jobbar .more { margin-top: 9px; display: grid; gap: 6px; font-size: 11.5px }
+#jobbar .more .warn { color: var(--warn); font-size: 11px }
+#jobbar .log { max-height: 150px; overflow-y: auto; padding: 8px 10px; background: var(--bg); border-radius: 9px; white-space: pre-wrap }
+#jobbar .report { white-space: pre-wrap; margin: 8px 0; font-size: 12.5px }
+#jobbar .err { color: var(--warn); white-space: pre-wrap; margin: 8px 0; font-size: 12px }
+#jobbar .x { border: 0; background: none; color: var(--mut); cursor: pointer; width: 24px; height: 24px; display: grid; place-items: center }
+
+.toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 999px; font-size: 12.5px; z-index: 40 }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important } }
+
+.moderow { gap: 10px; margin: -2px 0 16px }
+.cards.flow { gap: 12px }
+.link.acc { color: var(--acc) }
+.recap { background: var(--bg); border-radius: 10px; padding: 4px 12px }
+.rrow { display: flex; align-items: baseline; gap: 12px; padding: 7px 0 }
+.rrow + .rrow { border-top: 1px solid var(--line) }
+.rrow .rl { font-size: 12.5px; color: var(--mut); width: 160px; flex: none }
+.rrow .rv { font-size: 13px; flex: 1; min-width: 0 }
+.rrow .btn.quiet { padding: 0 4px }
+
+/* Settings: a sheet over the home screen (settingsSheet) */
+.scrim { position: fixed; inset: 0; background: rgba(0,0,0,.18); z-index: 30; display: grid; place-items: center; animation: fade .15s }
+@keyframes fade { from { opacity: 0 } }
+.sheet { width: min(460px, calc(var(--vw, 100vw) - 40px)); max-height: calc(var(--vh, 100vh) - 40px); background: var(--bg); border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,.3), 0 0 0 1px rgba(0,0,0,.08); display: flex; flex-direction: column; overflow: hidden; animation: sheet .22s cubic-bezier(.2,.9,.3,1) }
+@keyframes sheet { from { transform: translateY(-14px); opacity: 0 } }
+/* Settings: its sections down a sidebar, as the Mac app's (SettingsSidebar) */
+.sheet.season { width: min(560px, calc(var(--vw, 100vw) - 40px)) }
+.ssrow { display: flex; align-items: center; gap: 10px; padding: 6px 0 }
+.ssrow > i { width: 9px; height: 9px; border-radius: 50%; flex: none }
+.ssrow .grow { display: flex; flex-direction: column; min-width: 0 }
+.ssrow .grow > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.ssrow input[type=date], .ssadd input[type=date] { width: auto; flex: none }
+.ssrow .grow { flex: 1 1 auto }
+.ssname { display: flex; align-items: baseline; gap: 6px; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer }
+.ssname > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.ssname > i { flex: none; font-style: normal; font-size: 12px; color: var(--mut) }
+.ssask { margin: 0 0 8px 19px } .ssask p { margin: 2px 0 8px } .pastrow .ssask { margin-left: 0 }
+.ssadd .row { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap }
+.ssadd .row input[type=text] { flex: 1 1 auto; width: auto; min-width: 0 }
+.pastexams { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px }
+.pastrow { padding: 6px 0 }
+.pastrow .grow { display: flex; flex-direction: column; min-width: 0 }
+.bringform { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px }
+.bringform input[type=date] { width: auto; flex: none }
+/* Settings → Your time: a chip for each weekday, Monday first, lit on the days you study */
+.daychips { display: flex; gap: 4px }
+.daychips button { width: 32px; height: 26px; border: 0; border-radius: 6px; font: inherit; font-size: 12px; cursor: pointer; background: var(--bg); color: var(--mut, inherit) }
+.daychips button.on { background: var(--fill); color: var(--onfill); font-weight: 500 }
+.awayrow { padding: 4px 0 }
+.coverrow > div:first-child { margin-bottom: 6px }
+.coverrow .row { margin-top: 6px; align-items: center }
+.settings input[type=date], .settings input[type=time], .settings input[type=number], .settings select { width: auto; flex: none }
+.ssadd { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line) }
+.sheet.settings { width: min(640px, calc(var(--vw, 100vw) - 40px)); height: min(580px, calc(var(--vh, 100vh) - 40px)) }
+.settingsmain { display: flex; flex: 1; min-height: 0 }
+.sidecol { width: 190px; flex: none; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 3%, transparent) }
+.sheetside { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; padding: 0 8px 8px; overflow-y: auto }
+/* Settings' search: a line over the sidebar, what it finds in a list that drops from it (sfPaint) */
+.sffind { position: relative; margin: 8px 8px 6px; z-index: 4 }
+.sffind > svg { position: absolute; left: 8px; top: 8px; color: var(--mut); pointer-events: none }
+.sffind input[type=text] { width: 100%; height: 30px; box-sizing: border-box; padding: 0 24px 0 27px; font-size: 12.5px; border-radius: 8px }
+.sfx { position: absolute; right: 4px; top: 5px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--mut); font: inherit; font-size: 14px; line-height: 1; cursor: pointer }
+.sfx:hover { background: var(--soft); color: var(--ink) }
+.sfdrop { position: absolute; left: 0; top: 36px; width: 260px; max-height: 420px; overflow-y: auto; box-sizing: border-box; padding: 5px; background: var(--panel); border-radius: 10px; box-shadow: 0 10px 28px rgba(0,0,0,.26), 0 0 0 1px var(--line2) }
+.sfdrop h6 { margin: 7px 7px 3px; font-size: 11.5px; font-weight: 500; color: var(--mut) }
+.sfdrop h6:first-child { margin-top: 2px }
+.sfdrop button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 5px 7px; border: 0; border-radius: 7px; background: none; color: var(--ink); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer }
+.sfdrop button svg { flex: none; color: var(--mut) }
+.sfdrop button span { display: block; min-width: 0; line-height: 1.25 }
+.sfdrop button small { display: block; font-size: 11px; color: var(--mut) }
+.sfdrop button:hover, .sfdrop button.at { background: var(--soft) }
+.sfdrop p { margin: 0; padding: 8px 7px; font-size: 12.5px; color: var(--mut) }
+.sfhit { animation: sfhit 1.7s ease-out; border-radius: 6px }
+@keyframes sfhit { 0%, 45% { background: var(--soft); box-shadow: 0 0 0 5px var(--soft) } 100% { background: transparent; box-shadow: 0 0 0 5px transparent } }
+@media (prefers-reduced-motion: reduce) { .sfhit { animation: none; outline: 2px solid var(--acc); outline-offset: 3px } }
+.sheetside button { height: 30px; border: 0; border-radius: 7px; background: none; color: var(--ink); font: inherit; font-size: 12.5px; display: flex; align-items: center; gap: 9px; padding: 0 8px; cursor: pointer; text-align: left; white-space: nowrap }
+.sheetside button svg { color: var(--mut); flex: none }
+.sheetside button span { overflow: hidden; text-overflow: ellipsis }
+.sheetside button.on { background: var(--soft); font-weight: 500 }
+.sheetside button.on svg { color: var(--acc) }
+.sheetside button:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px }
+.sectiontitle { font-size: 17px; font-weight: 500; margin: 0 0 3px }
+.sectionline { margin: 0 0 16px }
+@media (max-width: 560px) { .sidecol { width: 52px } .sffind { display: none } .sheetside { padding-top: 8px } .sheetside button span { display: none } }
+.sheetbody { padding: 18px 20px; overflow-y: auto; flex: 1 }
+.sheetbody .field > .lab { font-size: 11.5px; color: var(--ink) }
+.sheetfoot { display: flex; justify-content: flex-end; padding: 12px 16px; border-top: 1px solid var(--line) }
+
+/* the walk-through (Onboarding.swift): no card, a page at a time, the dots in the foot */
+#app:has(.ob) { padding: 0 }
+.ob { min-height: var(--vh, 100vh); display: flex; flex-direction: column; background: var(--bg) }
+.obtop { height: 28px; margin: 40px 18px 0; display: flex; justify-content: flex-end }
+.obpage { flex: 1; display: flex; align-items: center; justify-content: center; padding: 12px 28px 40px }
+.obinner { width: 100%; max-width: 500px; display: grid; gap: 14px }
+.obbob { display: flex; justify-content: flex-start; margin-bottom: 8px }
+.obbob canvas { width: 130px; height: 80px; image-rendering: pixelated; transform: scaleX(-1) }
+.obh { font-size: 28px }
+.obb { font-size: 15px; color: var(--mut); line-height: 1.45; margin: 0 }
+.obs { font-size: 13px; color: var(--mut); margin: 3px 0 0 }
+.obrow { display: flex; gap: 12px; align-items: flex-start }
+.obrow b { font-weight: 500; font-size: 15px; display: block } .obrow b.sm { font-size: 14px }
+.obn { width: 26px; height: 26px; border-radius: 50%; background: var(--soft); color: var(--acc); display: grid; place-items: center; font-size: 13px; flex: none }
+.obname { display: grid; gap: 7px; padding-top: 12px } .obname > span { font-size: 12.5px; color: var(--mut) }
+.obchoices { display: grid; gap: 8px; margin-top: 4px }
+.obchoice { display: flex; align-items: center; gap: 12px; text-align: left; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; cursor: pointer }
+.obchoice:hover { border-color: var(--line2) } .obchoice:active { transform: scale(.99) }
+.obchoice.on { border-color: var(--acc) }
+.obchoice > i { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 1.5px solid var(--line2); box-sizing: border-box }
+.obchoice.on > i { border: 5px solid var(--acc) }
+.obchoice b { display: block; font-weight: 500; font-size: 14.5px } .obchoice b + span { display: block; font-size: 12.5px; color: var(--mut); margin-top: 2px }
+.obnotes { display: flex; gap: 18px; flex-wrap: wrap } .obnote { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--mut) }
+.obstages { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 14px; margin-top: 10px }
+.obstages > div { padding: 14px; border-left: 1px solid var(--line) } .obstages > div:first-child { border-left: 0 }
+.obstages b { display: block; font-weight: 500; font-size: 14px; margin-top: 6px }
+.obnum { font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace; font-size: 11.5px; color: var(--acc) }
+@media (max-width: 560px) { .obstages { grid-template-columns: 1fr } .obstages > div { border-left: 0; border-top: 1px solid var(--line) } .obstages > div:first-child { border-top: 0 } }
+.obconn { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px }
+.seg.wide { display: flex } .seg.wide button { flex: 1 }
+.obfoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 18px 28px; border-top: 1px solid var(--line) }
+.bars { display: flex; gap: 6px } .bars i { width: 22px; height: 4px; border-radius: 2px; background: var(--line2) } .bars i.on { background: var(--acc) }
+.dots { display: flex; gap: 6px } .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line2) } .dots i.on { background: var(--acc) }
+
+.setupbar { height: 5px; border-radius: 3px; background: var(--soft); overflow: hidden; position: relative }
+.setupbar i { position: absolute; top: 0; bottom: 0; width: 35%; border-radius: 3px; background: var(--acc); animation: slide 1.4s ease-in-out infinite }
+@keyframes slide { from { left: -35% } to { left: 100% } }
+
+/* Stop, asked first (stopQuestion) */
+.stopask { display: grid; gap: 4px; margin-top: 4px; padding: 10px 12px; border-radius: 9px; background: var(--bg) }
+.stopask .row { margin-top: 6px }
+.btn.danger { background: var(--bad); color: #fff; border-color: transparent }
+
+/* the notice before the first job (aiTermsSheet) */
+ul.terms { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 9px; font-size: 13px; line-height: 1.45; color: var(--ink) }
+ul.terms b { font-weight: 500 }
+.sheetfoot .grow { flex: 1 }
+.sheetfoot { gap: 8px; align-items: center }
+
+/* a plain word before the steps: the Claude or ChatGPT app is here, and isn't what Simeon needs */
+.note { background: var(--soft); color: var(--ink); border-radius: 10px; padding: 10px 12px; line-height: 1.45; }
+
+/* Check everything: one line a check */
+.chk { padding: 10px 0; border-top: 1px solid var(--line) }
+.chk:first-child { border-top: 0 }
+.chk .status { margin-top: 3px }
+.goals.wide { grid-column: 1 / -1; min-height: 0 } .goals.wide .glist { flex-direction: row; flex-wrap: wrap; gap: 4px 18px }
+
+  position: relative; display: flex; align-items: flex-start; gap: 14px; padding: 16px; min-height: 128px;
+  box-shadow: 0 2px 5px rgba(0,0,0,.05); transform-origin: bottom; touch-action: pan-y; cursor: grab; user-select: none;
+}
+
+/* Settings → Appearance: miniSimeon (app.js miniSettings) */
+.minisec { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line) }
+.minihead { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 12px }
+.minipreview { flex: none; width: 120px; height: 84px; border-radius: 10px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line2);
+  display: flex; align-items: center; overflow: hidden }
+.minipreview.right { justify-content: flex-end } .minipreview.off > div { opacity: .4 }
+.minipreview canvas { image-rendering: pixelated }
+.miniswatches { align-items: center; padding-left: 3px }
+.miniswatches .more { display: inline-flex; gap: 8px; max-width: 0; overflow: hidden; opacity: 0; transition: max-width .38s cubic-bezier(.2,.9,.25,1), opacity .25s }
+.miniswatches .more.open { max-width: 260px; opacity: 1; overflow: visible }
+.miniswatches .more button { transform: scale(.6); transition: transform .38s cubic-bezier(.3,1.4,.5,1) }
+.miniswatches .more.open button { transform: none }
+.miniswatches button.auto { background: linear-gradient(90deg, #FFFFFF 50%, #30302E 50%) !important }
+.miniswatches .moretoggle { all: unset; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--line2); color: var(--mut); font-size: 11.5px; cursor: pointer; width: auto }
+.minichecks .check { display: flex; margin: 4px 0 }
+.minichecks .seg { margin-bottom: 4px }
+.minisub { padding-left: 20px }
+.minisec input[type=range] { accent-color: var(--acc) }
+@media (prefers-reduced-motion: reduce) { .miniswatches .more, .miniswatches .more button { transition: none } }
+
+/* heavy on the student's usage: Opus, Extra checks (BuildFlow's red warnings) */
+.heavytag { font-size: 10px; font-weight: 500; color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); border-radius: 99px; padding: 1px 6px; vertical-align: 1px }
+.usagewarn { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; padding: 9px 12px; border-radius: 9px; color: var(--bad); font-size: 12px;
+  background: color-mix(in srgb, var(--bad) 10%, transparent); border: 1px solid color-mix(in srgb, var(--bad) 45%, transparent) }
+
+/* ---------- This exam season on the home screen (SeasonCard) ---------- */
+.seasoncard { margin-top: 24px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 20px }
+.seasoncard > .strip { margin: 0; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none }
+.seasoncard > .strip:hover { transform: none; box-shadow: none; border-color: transparent }
+.todaycard + .seasoncard, .todaycard + .seasonsetup { margin-top: 14px }
+.seasonsetup { display: flex; align-items: center; gap: 14px; margin-top: 24px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 20px }
+.home.first .seasonsetup, .homebody.first .seasonsetup, .homebody.first .seasoncard { margin-top: 12px }
+.seasonsetup b { display: block; font-weight: 500; font-size: 14.5px } .seasonsetup .grow > span { font-size: 12.5px; color: var(--mut) }
+.seasonsetup .btn { flex: none }
+.seasonic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, transparent) }
+.timesl { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line) }
+.timesl .tsrow { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 13.5px }
+.timesl .tsrow > .grow { display: flex; flex-direction: column; min-width: 0 }
+.timesl .tsrow small { font-size: 11.5px; color: var(--mut) }
+.timesl .tsrow i { flex: none; width: 8px; height: 8px; border-radius: 50% }
+.timesl input[type=range] { flex: 1.4; min-width: 80px; accent-color: var(--accent) }
+.timesl input[type=range].auto { opacity: .55 }
+.timesl output { width: 86px; text-align: right; font-variant-numeric: tabular-nums }
+.timesl summary { cursor: pointer; font-size: 12.5px; color: var(--mut); margin: 4px 0 }
+.timesl .link { padding: 0; font: inherit; font-size: 11.5px; color: var(--accent); background: none; border: 0; cursor: pointer }
+.seasonhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 14px }
+.seasonhead b { font-weight: 500 }
+.seasonbody { display: flex; align-items: center; gap: 16px }
+.seasonlist { flex: 1; min-width: 0 }
+.bighours { flex: none; min-width: 128px; align-self: stretch; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; padding: 4px 16px 4px 0; font: inherit; color: var(--ink, inherit); text-align: left; background: none; border: 0; border-right: 1px solid var(--line); cursor: pointer }
+.bighours .bh { display: flex; align-items: baseline; gap: 5px }
+.bighours .bh b, .bighours .bh span { white-space: nowrap }
+.bighours .bh b { font-size: 46px; line-height: 1; font-weight: 300; letter-spacing: -.02em; font-variant-numeric: tabular-nums }
+.bighours .bh span, .bighours small { font-size: 12px; color: var(--mut) }
+.bighours small.go { margin-top: 4px; color: var(--accent) }
+.bighours:hover .bh b { color: var(--accent) }
+@media (max-width: 560px) { .seasonbody { flex-direction: column; align-items: stretch } .bighours { width: auto; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 0 0 10px; border-right: 0; border-bottom: 1px solid var(--line) } .bighours small.go { margin-left: auto } }
+.seasonrow { display: flex; align-items: center; gap: 10px; padding: 7px 0; cursor: pointer; font-size: 13.5px }
+.seasonrow i { width: 9px; height: 9px; border-radius: 50%; flex: none }
+.seasonrow .grow { display: flex; flex-direction: column; min-width: 0 }
+.seasonrow small { font-size: 12px; color: var(--mut) }
+.seasonrow small.g { color: var(--good, #6fae7d) }
+.seasonrow small.r { color: var(--bad, #d96c5f) }
+
+#gamebar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 64px; width: min(520px, 92vw); aspect-ratio: 640 / 230; z-index: 20; border-radius: 12px; overflow: hidden; box-shadow: 0 6px 24px rgba(0,0,0,.25) }
+#gamebar[hidden] { display: none }
+
+/* Install and sign in, running: the small spinner (installProgress) */
+@keyframes spin { to { transform: rotate(360deg) } }
+
+/* the walk-through's AI page: each assistant as its app's icon (Onboarding.swift's tiles) */
+.obtiles { grid-template-columns: repeat(3, 1fr) }
+.obtile { flex-direction: column; justify-content: flex-start; text-align: center; gap: 8px; padding: 14px 8px }
+.obtile img { width: 52px; height: 52px; filter: drop-shadow(0 1px 3px rgba(0,0,0,.12)) }
+.obtile > span { font-size: 12px; color: var(--mut) } .obtile.on > span { color: var(--ink) }
+.obtile.on { box-shadow: 0 0 0 1px var(--acc) inset }

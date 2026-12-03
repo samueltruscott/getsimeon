@@ -1,0 +1,10 @@
+{
+  "_": "What the website's demo shows a first-time visitor. The demo's plan isn't in this repository.",
+  "demo": [],
+  "hosts": [
+    "getsimeon.com",
+    "www.getsimeon.com"
+  ],
+  "show": [],
+  "canvas": "/site/demo/canvas.json"
+}
