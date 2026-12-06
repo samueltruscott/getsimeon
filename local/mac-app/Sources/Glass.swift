@@ -2,10 +2,11 @@ import SwiftUI
 import AppKit
 
 /// Liquid Glass, on a Mac that has it (macOS 26 and later): Simeon's cards, buttons and bars are glass, over a soft
-/// backdrop in his own colours. Settings → How Simeon looks → Finish chooses: Glass, which he starts on, or Matte,
-/// everything drawn flat as it always was. On an older Mac there's only Matte, and no choice to show.
+/// backdrop in his own colours. Settings → How Simeon looks → Finish chooses: Glass, which he starts on; Grey glass, the
+/// same glass over a backdrop with no colour in it, smoky and neutral, only the buttons that matter keeping the accent;
+/// or Matte, everything drawn flat as it always was. On an older Mac there's only Matte, and no choice to show.
 enum Look {
-    /// The setting: "glass" (or nothing saved yet), or "matte".
+    /// The setting: "glass" (or nothing saved yet), "grey" or "matte".
     static let key = "look"
     /// This Mac can draw glass at all.
     nonisolated static var available: Bool {
@@ -13,6 +14,10 @@ enum Look {
         return false
     }
     nonisolated static var glass: Bool { available && UserDefaults.standard.string(forKey: key) != "matte" }
+    /// Glass with the colour taken out: grey glows behind it, a grey tint on it.
+    nonisolated static var grey: Bool { glass && UserDefaults.standard.string(forKey: key) == "grey" }
+    /// What a panel with no tint of its own is tinted with: nothing on Glass, a smoky grey on Grey glass.
+    static func tint(_ own: Color?) -> Color? { own ?? (grey ? Color.gray.opacity(0.16) : nil) }
 }
 
 private struct OnGlassKey: EnvironmentKey { static let defaultValue = false }
@@ -40,7 +45,7 @@ struct Panel<S: Shape>: ViewModifier {
                 content.background(tint ?? Theme.lift, in: shape)
             } else {
                 content
-                    .glassEffect(Glass.regular.tint(tint).interactive(interactive), in: shape)
+                    .glassEffect(Glass.regular.tint(Look.tint(tint)).interactive(interactive), in: shape)
                     .environment(\.onGlass, true)
             }
         } else {
@@ -61,7 +66,7 @@ struct GlassOnly<S: Shape>: ViewModifier {
             if onGlass && tint == nil {
                 content.background(Theme.lift, in: shape)
             } else {
-                content.glassEffect(Glass.regular.tint(tint).interactive(interactive), in: shape)
+                content.glassEffect(Glass.regular.tint(Look.tint(tint)).interactive(interactive), in: shape)
             }
         } else {
             content
@@ -92,12 +97,29 @@ extension View {
 }
 
 /// What the glass floats over: Simeon's background, with his accent glowing softly from one corner and gold from
-/// the other, so there's something for the glass to bend. Still, never moving. Flat, it's the plain background.
+/// the other, so there's something for the glass to bend. Still, never moving. On Grey glass the glows are light and
+/// shade, no colour: still uneven, so the glass still has something to bend. Flat, it's the plain background.
 struct Backdrop: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if Look.glass {
+        if Look.grey {
+            let dark = scheme == .dark, night = Theme.midnight && dark
+            let light = Color.white.opacity(night ? 0.07 : dark ? 0.10 : 0.55), shade = Color.black.opacity(night ? 0.35 : dark ? 0.28 : 0.10)
+            GeometryReader { g in
+                let far = max(g.size.width, g.size.height)
+                ZStack {
+                    Theme.bg
+                    RadialGradient(colors: [light, light.opacity(0.35), .clear],
+                                   center: UnitPoint(x: 0.08, y: 0.02), startRadius: 0, endRadius: far * 0.85)
+                    RadialGradient(colors: [shade, .clear],
+                                   center: UnitPoint(x: 1.0, y: 0.95), startRadius: 0, endRadius: far * 0.7)
+                    RadialGradient(colors: [Color.gray.opacity(dark ? 0.10 : 0.12), .clear],
+                                   center: UnitPoint(x: 0.25, y: 1.05), startRadius: 0, endRadius: far * 0.45)
+                }
+            }
+            .ignoresSafeArea()
+        } else if Look.glass {
             let dark = scheme == .dark, night = Theme.midnight && dark
             let a = night ? 0.26 : dark ? 0.34 : 0.22, b = night ? 0.12 : dark ? 0.16 : 0.16
             GeometryReader { g in

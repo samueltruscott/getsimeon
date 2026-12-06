@@ -29,7 +29,11 @@ enum ShotHook {
         for t in [1.0, 3.0, 6.0] {
             DispatchQueue.main.asyncAfter(deadline: .now() + t) {
                 NSApp.activate(ignoringOtherApps: true)
-                NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+                // at the window's own size (620 × 720), not one macOS restored from an earlier run: the shots stay one shape
+                if let w = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) {
+                    w.setContentSize(NSSize(width: 620, height: 720))
+                    w.makeKeyAndOrderFront(nil)
+                }
             }
         }
         Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { _ in

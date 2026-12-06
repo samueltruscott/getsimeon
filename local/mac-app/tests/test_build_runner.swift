@@ -918,6 +918,15 @@ do {
     ok("an update is handed the last report, to look again at what was missing", u.contains("Still no 2021 paper") && u.contains("look again"))
     let s = Reports.short("## Report\n\nOne\nTwo\n---\nThree\nFour\nFive\nSix\nSeven", lines: 5)
     ok("the window shows its first few lines that say something", s.text == "Report\nOne\nTwo\nThree\nFour" && s.more, s.text)
+    let ls = Reports.lines("SIMEON STEP 7/7 — Done\n\n## What's in it\nYour plan covers Sessions 1–5.\n**Still missing:** company law.\nAssumptions: English, at 13:55.\n- one point\n2. two\n---\nAt 13:55 the exam: noon.")
+    ok("a report in paragraphs: no step line, a heading, labels apart, points in a list",
+       ls == [Reports.Line(kind: .heading, label: nil, text: "What's in it"),
+              Reports.Line(kind: .text, label: nil, text: "Your plan covers Sessions 1–5."),
+              Reports.Line(kind: .text, label: "Still missing:", text: "company law."),
+              Reports.Line(kind: .text, label: "Assumptions:", text: "English, at 13:55."),
+              Reports.Line(kind: .bullet("•"), label: nil, text: "one point"),
+              Reports.Line(kind: .bullet("2."), label: nil, text: "two"),
+              Reports.Line(kind: .text, label: nil, text: "At 13:55 the exam: noon.")], "\(ls)")
     ok("every job is asked for a short report", BuildRunner.prompt(source: "/x.zip", examDate: nil, notes: "", assistant: .claude, simeonRoot: repo)
        .contains("at most six lines"))
     try? fm.removeItem(atPath: root)
@@ -967,10 +976,10 @@ do {
     let easy = UpdateStep.steps(advanced: false)
     var u = Flow<UpdateStep>(start: .plan)
     u.next(in: easy); u.next(in: easy); u.next(in: easy); u.next(in: easy)
-    ok("an update: which plan, the latest export, anything to know, your aim, then the overview", easy == [.plan, .latest, .know, .aim, .overview] && u.open == .overview)
+    ok("Change a plan: which plan, what to cover, anything to know, the latest export, then the overview", easy == [.plan, .aim, .know, .latest, .overview] && u.open == .overview)
     u.change(to: .latest, in: easy); u.next(in: easy)
     ok("…Change and Continue come back to the overview", u.open == .overview)
-    ok("…and Advanced adds the model before the overview", UpdateStep.steps(advanced: true) == [.plan, .latest, .know, .aim, .model, .overview])
+    ok("…and Advanced adds the model before the overview", UpdateStep.steps(advanced: true) == [.plan, .aim, .know, .latest, .model, .overview])
     var c = Flow<CardsStep>(start: .plan)
     ok("flashcards: plan, what from, topics, anything else, then the overview", CardsStep.all == [.plan, .from, .topics, .extra, .overview]
        && c.state(of: .topics, in: CardsStep.all) == .waiting)

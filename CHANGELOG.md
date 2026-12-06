@@ -3,6 +3,14 @@
 What changed in each release of Simeon, newest first: the notes as published on GitHub (samueltruscott/getsimeon).
 From v2026.10.13.5 on, each release's notes; before that, Simeon wasn't released on GitHub yet, so the weeks before are summed up at the end.
 
+## v2026.12.06 (6 December 2026)
+
+**Update a plan in one press.** Update a plan now has two halves. Each plan has its own row saying when it last came from Canvas. Press **Update** and Simeon gets that course again, reads only what's new or changed, and adds it, and your progress stays. **Change** is for everything else, a step at a time: what to cover, anything to know, and your own files.
+
+**Grey glass.** Under Settings → How Simeon looks → Finish there's now a third choice, Grey glass. It's the same glass with no colour in it, smoky and grey, and only the filled buttons keep your accent. In the app and on your study page.
+
+**A report that's easy to read.** The report after a build or an update now has space between its lines, and its key points ("Still missing:", "Assumptions:" and anything in bold) show in your accent colour. A stray "SIMEON STEP" line no longer appears in it.
+
 ## v2026.12.03.2 (3 December 2026)
 
 **Fixed: the little calendar.** Once your exam season is in your calendar, the button that says so on your study page shows its icon at full size again. It had been squashed to about half.

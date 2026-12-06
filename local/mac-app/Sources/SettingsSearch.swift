@@ -94,13 +94,13 @@ enum SettingsSearch {
         return out + studyRows
     }
 
-    /// Finish (Glass or Matte) is there only on a Mac with glass, macOS 26 and later (Glass.swift): after Appearance.
+    /// Finish (Glass, Grey glass or Matte) is there only on a Mac with glass, macOS 26 and later (Glass.swift): after Appearance.
     private static var rows: [SettingFind] {
         var out = fixedRows
         if #available(macOS 26.0, *), let i = out.firstIndex(where: { $0.id == "appearance.theme" }) {
             out.insert(.init(id: "finish", tab: .appearance, label: tr("Finish", "Yta", "Afwerking"),
-                             words: tr("glass matte liquid flat look old classic", "glas matt flytande platt utseende gamla klassisk",
-                                       "glas mat vloeibaar vlak uiterlijk oude klassiek")), at: i + 1)
+                             words: tr("glass grey gray matte liquid flat look old classic", "glas grått grå matt flytande platt utseende gamla klassisk",
+                                       "glas grijs mat vloeibaar vlak uiterlijk oude klassiek")), at: i + 1)
         }
         return out
     }

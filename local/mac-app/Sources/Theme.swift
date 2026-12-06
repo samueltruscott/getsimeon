@@ -331,3 +331,67 @@ struct Explain: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 }
+
+/// What Claude Code or Codex reported at the end of a job, laid out to read (Reports.lines): a gap
+/// between paragraphs, headings and a line's opening label ("Still missing:") emphasised, points in
+/// a list hung on their marker. Emphasis is the study page's: in Simeon's font, which never goes bold,
+/// it's the accent colour; the other fonts have a real bold.
+struct ReportText: View {
+    let report: String
+    var size: CGFloat = 12.5
+    var limit: Int? = nil                 // the first few paragraphs only
+
+    private var plainFont: Bool { ["system", "serif", "easy"].contains(UserDefaults.standard.string(forKey: "font") ?? "") }
+
+    var body: some View {
+        let all = Reports.lines(report)
+        VStack(alignment: .leading, spacing: 9) {
+            ForEach(Array((limit.map { Array(all.prefix($0)) } ?? all).enumerated()), id: \.offset) { i, l in
+                row(l).padding(.top, l.kind == .heading && i > 0 ? 5 : 0)
+            }
+        }
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func row(_ l: Reports.Line) -> some View {
+        switch l.kind {
+        case .heading:
+            emphasised(Text(l.text)).font(Theme.font(size + 1, .semibold))
+                .fixedSize(horizontal: false, vertical: true)
+        case .bullet(let mark):
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Text(mark).font(Theme.font(size)).foregroundStyle(Theme.secondary)
+                paragraph(l)
+            }
+            .padding(.leading, 4)
+        case .text:
+            paragraph(l)
+        }
+    }
+
+    private func paragraph(_ l: Reports.Line) -> some View {
+        var t = Text("")
+        if let label = l.label { t = emphasised(Text(label + " ")) }
+        return (t + inline(l.text))
+            .font(Theme.font(size)).foregroundStyle(Theme.text)
+            .lineSpacing(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func emphasised(_ t: Text) -> Text {
+        plainFont ? t.fontWeight(.semibold).foregroundColor(Theme.text) : t.foregroundColor(Theme.accent)
+    }
+
+    /// The line's own Markdown: **bold**, *italic*, `code`, with **bold** emphasised as above.
+    private func inline(_ s: String) -> Text {
+        let opts = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        var a = (try? AttributedString(markdown: s, options: opts)) ?? AttributedString(s)
+        for run in a.runs where run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true {
+            if plainFont { continue }
+            a[run.range].inlinePresentationIntent = nil
+            a[run.range].swiftUI.foregroundColor = Theme.accent
+        }
+        return Text(a)
+    }
+}

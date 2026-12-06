@@ -824,6 +824,13 @@ async fn canvas_open(app: tauri::AppHandle, host: String) -> Result<String, Stri
     canvas::open(&app, &host)
 }
 
+/// Every plan's versions and its Canvas record at once, for Update a plan's rows.
+#[tauri::command]
+async fn plan_histories() -> Result<Value, String> {
+    let root = root()?;
+    tauri::async_runtime::spawn_blocking(move || versions::all(&root)).await.map_err(|e| e.to_string())?
+}
+
 /// A question for mapper.js in the Canvas window: the courses, or export one.
 #[tauri::command]
 async fn canvas_ask(app: tauri::AppHandle, msg: Value) -> Result<Value, String> {
@@ -1220,6 +1227,7 @@ pub fn run() {
             import_dismiss,
             canvas_open,
             canvas_ask,
+            plan_histories,
             canvas_message,
             come_forward,
             login_item,

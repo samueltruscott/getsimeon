@@ -169,7 +169,10 @@ files, two of one name kept as "name 2", copies over a month old cleared); folde
 
 **Reports.** Every job ends with a short report (at most six lines); the window shows its
 first lines, and keeps the whole of it with the plan, as `reports.md` in the plan's folder
-(`Reports.swift`). The next **Update a plan** of that plan is handed the last one, to look
+(`Reports.swift`). It's laid out to read (`ReportText` in `Theme.swift`, from `Reports.lines`): a gap between
+paragraphs, a heading or a line's opening label ("Still missing:", "Assumptions:") and its **bold** emphasised as the
+study page does (the accent colour in Simeon's font, which never goes bold; a real bold in the others), points in a
+list hung on their marker, and the build's own "SIMEON STEP" line left out, on screen and in `reports.md`. The next **Update a plan** of that plan is handed the last one, to look
 again at whatever it said was missing or assumed. The build screen lists them under its steps, **Reports on plans you've made**
 (`earlierReports`, from `Reports.kept`: every plan's last report, newest first), each with a green tick, its last report a click
 away, Open the plan, and its `reports.md` in Finder. A finished build doesn't linger into the next: choosing another course clears
@@ -180,12 +183,33 @@ away; another plan picked to update clears that update's report. The ready card 
 
 **Updating a plan.** Canvas keeps changing after a plan is built: new lectures, a past
 paper, a moved exam. **`/update-subject <id> <newer export>`**
-(`.claude/skills/update-subject/SKILL.md`, or **Update a plan** in the Mac app):
+(`.claude/skills/update-subject/SKILL.md`, or **Update a plan** in the apps):
 - compares the newer export with the plan's `source.json`
 - reads only what's new or changed, and adds it to the plan
 - keeps every `id`, so the student's progress stays
 
-Step 2, **The latest from Canvas**, has a **Skip**: an update with no new export is only the student's own files,
+**Update and Change** (since December 2026). Update a plan has two halves, a switch at its top (`updateTabs`, both apps).
+**Update** is one press, built around Canvas: a row per plan (`quickUpdateList`/`quickRow` on the Mac, `quickUpdateView` on
+Windows; the plan This exam season's Update picked comes first), with **Update** and **Change** beside its name and, under it,
+when it last came from Canvas. Pressing Update (`quickUpdate`) takes the plan's saved aim and words as
+they are, opens Canvas on the plan's own course (`source.json`'s `canvas`) and gets it at once (`CanvasExporter.auto` on the
+Mac, `S.canvas.auto` in `loadCourses` on Windows: no Get this course to press; the Mac's sheet is only a spinner, Getting the
+latest from Canvas…, unless Canvas wants a sign-in), and when the export is in (`updateOnArrival`) the update starts by itself,
+after the AI terms if they're still to be asked. A plan with no record of its course opens the course list once; the export
+records it. **Anything to know? (optional)**, a link under each row, opens the box for words and Your own files; closed, nothing
+waits on it, and pressing Update on another plan forgets what was typed for the first. **Change** is the step-by-step cards as
+before, reordered: Which plan, What to cover (the aim), Anything to know, The latest from Canvas (optional), Overview
+(`UpdateStep`, `steps(f)`); Change on a row opens them at What to cover. `simeon://update?aim=` (a new aim on the page) and
+`simeon://library` open Change; a plain `simeon://update?plan=` opens Update with that row first, one press away: a link never
+starts an update by itself.
+
+**Nothing is looked up on Canvas before Update is pressed.** For a while (December 2026) the rows said what had changed on
+Canvas since each export, asked out of sight (`SIMEON_CHANGES`); it was taken out because Canvas's sign-in lasts only until
+the app quits, and SSE's sign-in page waits for a click, so after a restart every line said to sign in. A row now says only
+when the plan last came from Canvas (`source.json`'s `made`), or that it isn't linked to a course yet. The Canvas window's
+sign-in line no longer says it's only once.
+
+Change's **The latest from Canvas** has a **Skip**: an update with no new export is only the student's own files,
 what they say under Anything to know, or a changed aim. The prompt says `No new export` (`Versions.noExportLine`,
 `jobs::NO_EXPORT_LINE`), the skill's **No new export** section skips the diff, and the version is recorded with no
 `--source`, so `source.json` stays the export the plan last saw. Update my plan waits until there's something to do;
@@ -510,9 +534,10 @@ buttons, the way back, the gear, the work bar and Settings' sidebar are glass (`
 and in every sheet. A filled button is glass tinted with the accent (`.pill()`, `PrimaryButtonStyle`); anything
 inside a glass card is a tint on that glass, never glass on glass (the `onGlass` environment value says where you
 are). Corners are rounder there (`Theme.radius`), fields and drop zones are wells (`Theme.inset`), and switches and
-checkboxes take the accent. **Glass or Matte** is the student's choice: Settings → How Simeon looks → Finish (the
-`look` setting: glass, which a Mac starts on, or matte, everything flat as it was before glass), found in Settings'
-search as `finish`, and the window redraws when it changes. It shows only where there's glass to choose
+checkboxes take the accent. **Glass, Grey glass or Matte** is the student's choice: Settings → How Simeon looks → Finish (the
+`look` setting: glass, which a Mac starts on; grey, the same glass over a backdrop of light and shade with no colour in
+it and a smoky grey tint on every panel without a tint of its own (`Look.grey`, `Look.tint`), so only the filled buttons
+keep the accent; or matte, everything flat as it was before glass), found in Settings' search as `finish`, and the window redraws when it changes. It shows only where there's glass to choose
 (`Look.available`): on macOS 14 and 15 `Look.glass` is false, everything is flat, and there's no Finish.
 **The study page and the phone page are on glass too**, in any browser (`body.glass`, the styles under "On glass" in
 `build_app.py`): the same backdrop (`--backdrop`, fixed behind the page, the home screen and the boot screen), a card
@@ -528,7 +553,8 @@ board moves and zooms with it, so it's nearly solid (`--g-solid`) rather than fr
 canvas, take `--line-solid` (a translucent hairline under the links' own alpha all but vanished). Ask Simeon is frosted
 as a floating panel, a panel of its own clear of the window's edge when docked, and a card as a page; the tour's card
 and the ask about a selection are frosted with a rim, and on glass the tour's card has no arrow. A
-phone's sheets stay solid, only rounder. It's the same choice: `S.ap.look` (glass unless matte), Finish in Settings →
+phone's sheets stay solid, only rounder. Grey glass is `body.glass.grey`: the same rules, the glows (`--glow-a`, `--glow-b`)
+white and black instead of the accent and gold. It's the same choice: `S.ap.look` (glass unless matte; grey adds `grey`), Finish in Settings →
 How Simeon looks and in Options (which is where a phone has it), sent with the other prefs (`look` in `Prefs.keys`),
 so the page and the Mac app change together; a Mac without glass keeps the page's choice and sends it back, the
 Windows app leaves it alone, and a phone has its own. Matte removes `body.glass` and every rule with it. A computer
@@ -1056,11 +1082,14 @@ GitHub and the app both show a hand-wrapped line as broken. Each release's notes
 **The open source.** The apps' source is at github.com/samueltruscott/getsimeon, under the AGPL-3.0, updated with each release.
 `tools/opensource/make_public.py` makes it in `public-draft/` from the last commit: the clean copy (`make_distributable.py`) and
 `desktop/`, with the files in `tools/opensource/files/` on top, and it stops on a plan, a key or a personal detail.
+A new folder is private until it's listed: only what's on `PUBLIC` in `src/make_distributable.py` goes in the released zip or the
+open source (the Windows app's folders are `ADD` in `make_public.py`), and a run says what it kept private for not being there.
+A new folder the app needs has to be added to it; `tests/test_public.py` checks the list.
 The logo at the top of its README is `tools/opensource/make_logo.py`'s, one for GitHub's light mode and one for dark.
 `tools/opensource/publish.py` pushes its files as one commit on top of what's there, with GitHub's no-reply address; `release.sh`
 runs it just before it makes the release. The website, its server, the extension and the brand aren't in it. Issues and pull
-requests are off: bugs go to bug@getsimeon.com. The homepage says so under Yours and links it in the footer (Source
-code), and help's `open-source` article says what's there and what isn't.
+requests are off: bugs go to bug@getsimeon.com. The homepage says so under Yours, links it in the footer (Source
+code), and under Install Simeon suggests giving your AI the link to check it for anything malicious; help's `open-source` article says what's there and what isn't.
 
 **All updates.** Simeon → All Updates… (under Check for Updates), and All updates beside Check now in Settings → General: every
 entry of the Simeon folder's `CHANGELOG.md`, newest first, searchable, with the installed tag's entry pinned first as "v2026.10.20.3 (Installed)", notes and all, while nothing is

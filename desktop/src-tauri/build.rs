@@ -53,6 +53,7 @@ fn main() {
         "import_dismiss",
         "canvas_open",
         "canvas_ask",
+        "plan_histories",
         "canvas_message",
         "login_item",
         "set_login_item",

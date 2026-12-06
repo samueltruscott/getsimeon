@@ -73,7 +73,9 @@ enum Reports {
     /// Kept: added to the plan's reports.md, under what it was and when.
     @discardableResult
     static func save(_ report: String, kind: String, in folder: URL, at: Date = Date()) -> URL? {
-        let text = report.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = report.split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { $0.range(of: #"^[*_#>\s]*SIMEON STEP \d+/\d+"#, options: .regularExpression) == nil }
+            .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm"; f.locale = Locale(identifier: "en_US_POSIX")
         let url = folder.appendingPathComponent(file)
@@ -122,8 +124,47 @@ enum Reports {
     static func short(_ report: String, lines: Int = 5) -> (text: String, more: Bool) {
         let all = report.split(separator: "\n", omittingEmptySubsequences: true)
             .map { $0.trimmingCharacters(in: .whitespaces).drop(while: { $0 == "#" }).trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && !$0.allSatisfy { "-=*#_".contains($0) } }
+            .filter { !$0.isEmpty && !$0.allSatisfy { "-=*#_".contains($0) } && !$0.hasPrefix("SIMEON STEP ") }
         return (all.prefix(lines).joined(separator: "\n"), all.count > lines)
+    }
+
+    /// One paragraph of a report, as the window lays it out: a heading, a point in a list, or a line of
+    /// its own; a line that opens on a short label ("Still missing:", "Assumptions:") has it apart, to stand out.
+    struct Line: Equatable {
+        enum Kind: Equatable { case heading, bullet(String), text }
+        let kind: Kind
+        let label: String?
+        let text: String
+    }
+
+    /// The report in paragraphs, without what isn't for the student: the build's own step lines,
+    /// rules, and empty lines (the window spaces the paragraphs itself).
+    static func lines(_ report: String) -> [Line] {
+        report.split(separator: "\n", omittingEmptySubsequences: true).compactMap { raw in
+            var s = raw.trimmingCharacters(in: .whitespaces)
+            if s.isEmpty || s.allSatisfy({ "-=*#_".contains($0) }) { return nil }
+            if s.range(of: #"^[*_#>\s]*SIMEON STEP \d+/\d+"#, options: .regularExpression) != nil { return nil }
+            if s.hasPrefix("#") {
+                s = s.drop(while: { $0 == "#" }).trimmingCharacters(in: .whitespaces)
+                if s.hasPrefix("**") && s.hasSuffix("**") && s.count > 4 { s = String(s.dropFirst(2).dropLast(2)) }
+                return s.isEmpty ? nil : Line(kind: .heading, label: nil, text: s)
+            }
+            var kind = Line.Kind.text
+            if let r = s.range(of: #"^([-*•]|\d{1,2}[.)])\s+"#, options: .regularExpression) {
+                let mark = s[r].trimmingCharacters(in: .whitespaces)
+                kind = .bullet("-*•".contains(mark) ? "•" : mark)
+                s = String(s[r.upperBound...])
+            }
+            // "Still missing: …" or "**Assumptions:** …": a label of up to four words, no figures (not "13:55")
+            if let r = s.range(of: #"^(\*\*)?[\p{L}][\p{L} '’/&-]{1,30}:(\*\*)?\s+"#, options: .regularExpression) {
+                let label = s[r].replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces)
+                let rest = String(s[r.upperBound...]).trimmingCharacters(in: .whitespaces)
+                if label.split(separator: " ").count <= 4 && !rest.isEmpty {
+                    return Line(kind: kind, label: label, text: rest)
+                }
+            }
+            return Line(kind: kind, label: nil, text: s)
+        }
     }
 
     /// What every build, update and deck is asked for at the end, for the window to show.

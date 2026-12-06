@@ -134,7 +134,11 @@ pub fn plan_id(folder: &Path) -> String {
 
 /// Kept: added to the plan's reports.md, under what it was and when.
 pub fn save_report(report: &str, kind: &str, folder: &Path) {
-    let text = report.trim();
+    // without the build's own "SIMEON STEP n/m" lines, as Reports.save
+    let step = Regex::new(r"^[*_#>\s]*SIMEON STEP \d+/\d+").unwrap();
+    let kept: Vec<&str> = report.lines().filter(|l| !step.is_match(l)).collect();
+    let joined = kept.join("\n");
+    let text = joined.trim();
     if text.is_empty() {
         return;
     }

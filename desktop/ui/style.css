@@ -320,7 +320,13 @@ ol.steps { padding-left: 18px; margin: 8px 0; font-size: 12.5px } ol.steps li { 
 #jobbar .more { margin-top: 9px; display: grid; gap: 6px; font-size: 11.5px }
 #jobbar .more .warn { color: var(--warn); font-size: 11px }
 #jobbar .log { max-height: 150px; overflow-y: auto; padding: 8px 10px; background: var(--bg); border-radius: 9px; white-space: pre-wrap }
-#jobbar .report { white-space: pre-wrap; margin: 8px 0; font-size: 12.5px }
+#jobbar .report { margin: 8px 0; font-size: 12.5px; line-height: 1.45 }
+#jobbar .report .rp, #jobbar .report .rh { margin: 0 0 7px }
+#jobbar .report .rh { font-size: 13.5px; color: var(--acc); margin-top: 10px }
+#jobbar .report .rh:first-child { margin-top: 0 }
+#jobbar .report b { color: var(--acc) }
+#jobbar .report .rb { display: flex; gap: 7px; padding-left: 4px }
+#jobbar .report .rm { color: var(--mut); flex: none }
 #jobbar .err { color: var(--warn); white-space: pre-wrap; margin: 8px 0; font-size: 12px }
 #jobbar .x { border: 0; background: none; color: var(--mut); cursor: pointer; width: 24px; height: 24px; display: grid; place-items: center }
 

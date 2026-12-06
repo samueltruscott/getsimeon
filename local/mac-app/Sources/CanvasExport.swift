@@ -33,8 +33,8 @@ struct CanvasCourse: Identifiable, Equatable {
 ///
 /// Canvas will only answer someone who is signed in, which is the whole reason the
 /// export lived in Chrome: the extension inherited the session you already had. A web
-/// view has a session of its own, kept on disk between launches, so you sign in once
-/// here and it behaves the same way. Everything past that point is mapper.js — the
+/// view has a session of its own, so you sign in here and it behaves the same way (Canvas's
+/// sign-in lasts until the app quits, so usually once a session). Everything past that point is mapper.js — the
 /// same code the extension runs, loaded from extension/ and not modified.
 @MainActor
 final class CanvasExporter: NSObject, ObservableObject {
@@ -51,6 +51,8 @@ final class CanvasExporter: NSObject, ObservableObject {
     @Published private(set) var courses: [CanvasCourse] = []
     @Published private(set) var progress = ""
     @Published var pick = ""
+    /// Update a plan's one press: the plan's own course is got as soon as Canvas lists it, with no Get this course to press.
+    var auto = false
 
     let host: String
     private(set) var webView: WKWebView!
@@ -169,8 +171,10 @@ final class CanvasExporter: NSObject, ObservableObject {
                          exam: $0["exam"] as? String ?? "")
         }
         // the course asked for (the one a plan came from), when it's still on the list
-        if pick.isEmpty || !courses.contains(where: { $0.id == pick }) { pick = courses.first?.id ?? "" }
+        let found = !pick.isEmpty && courses.contains(where: { $0.id == pick })
+        if !found { pick = courses.first?.id ?? "" }
         phase = courses.isEmpty ? .failed(tr("No current courses on \(host).", "Inga pågående kurser på \(host).", "Geen lopende cursussen op \(host).")) : .ready
+        if auto && found { auto = false; await export() }
     }
 
     func export() async {
@@ -436,11 +440,11 @@ final class CanvasJob: ObservableObject {
 
     /// The sheet, for a new course (or the one a plan came from). While an export is
     /// running it's that one; a fresh one otherwise.
-    func open(host: String, course: String?, for t: Target) {
+    func open(host: String, course: String?, for t: Target, auto: Bool = false) {
         if exporting { return }
         exporter?.cancel()
         let ex = CanvasExporter(host: host)
-        if let course { ex.pick = course }
+        if let course { ex.pick = course; ex.auto = auto }
         exporter = ex
         target = t
         self.course = course
@@ -525,14 +529,15 @@ struct CanvasSheet: View {
                     .allowsHitTesting(false).accessibilityHidden(true)
                 centred {
                     ProgressView().controlSize(.small)
-                    Text(tr("Opening Canvas…", "Öppnar Canvas…", "Canvas openen…"))
+                    Text(ex.auto ? tr("Getting the latest from Canvas…", "Hämtar det senaste från Canvas…", "Het nieuwste uit Canvas ophalen…")
+                                 : tr("Opening Canvas…", "Öppnar Canvas…", "Canvas openen…"))
                         .font(Theme.font(12.5)).foregroundStyle(Theme.secondary)
                 }
             }
         case .signIn:
             VStack(alignment: .leading, spacing: 0) {
-                Text(tr("Sign in to Canvas. You only do this once — the app remembers it.",
-                        "Logga in på Canvas. Du gör det bara en gång – appen kommer ihåg det.", "Log in bij Canvas. Dit doe je maar één keer — de app onthoudt het."))
+                Text(tr("Sign in to Canvas, and Simeon carries on by himself.",
+                        "Logga in på Canvas, så fortsätter Simeon av sig själv.", "Log in bij Canvas, dan gaat Simeon vanzelf verder."))
                     .font(Theme.font(12.5)).foregroundStyle(Theme.secondary)
                     .padding(.horizontal, 20).padding(.vertical, 10)
                 CanvasWebView(webView: ex.webView)

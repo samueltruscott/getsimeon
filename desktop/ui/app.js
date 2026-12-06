@@ -28,6 +28,23 @@ function tr(en, sv, nl) { return LANG === "sv" ? sv : LANG === "nl" ? nl : en }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])) }
 /** **bold**, and a newline as a line: for what an assistant says (escaped first). */
 function rich(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>") }
+/** A job's report in paragraphs, as the Mac app's ReportText lays it out (Reports.lines): no "SIMEON STEP"
+ *  line or rules, a heading, a line's opening label ("Still missing:") emphasised, points in a list. */
+function reportLines(text) {
+  return String(text || "").split("\n").map(l => l.trim())
+    .filter(l => l && !/^[-=*#_]+$/.test(l) && !/^[*_#>\s]*SIMEON STEP \d+\/\d+/.test(l));
+}
+function reportHTML(lines) {
+  return lines.map(l => {
+    if (/^#/.test(l)) return `<div class="rh">${rich(l.replace(/^#+\s*/, "").replace(/^\*\*(.+)\*\*$/, "$1"))}</div>`;
+    let mark = "", m = l.match(/^([-*•]|\d{1,2}[.)])\s+/);
+    if (m) { mark = /^[-*•]$/.test(m[1]) ? "•" : m[1]; l = l.slice(m[0].length) }
+    let label = "", k = l.match(/^(\*\*)?(\p{L}[\p{L} '’\/&-]{1,30}:)(\*\*)?\s+/u);
+    if (k && k[2].split(" ").length <= 4 && l.length > k[0].length) { label = `<b>${esc(k[2])}</b> `; l = l.slice(k[0].length) }
+    const p = label + rich(l);
+    return mark ? `<div class="rp rb"><span class="rm">${esc(mark)}</span><span>${p}</span></div>` : `<div class="rp">${p}</div>`;
+  }).join("");
+}
 function toast(msg) {
   const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t);
   setTimeout(() => t.remove(), 2600);
@@ -120,9 +137,9 @@ simeon.on("canvas", e => {
   if (e.phase === "signin" && c.phase === "opening") c.phase = "signin"
   if (e.phase === "opening" && c.phase === "signin") c.phase = "opening"   // signed in: Canvas out of sight while the courses come
   if (e.phase === "exporting") { c.phase = "exporting"; if (e.text && e.text !== c.text) c.heard = Date.now(); c.text = e.text || c.text }
-  if (e.phase === "failed") { c.phase = "failed"; c.text = e.text || ""; S.buildOnArrival = false }
-  if (e.phase === "done") { c.phase = "done"; c.path = e.path; c.exam = pickedExam(); if (S.buildOnArrival) return buildOnArrival() }
-  if (S.screen === "canvas") render();
+  if (e.phase === "failed") { c.phase = "failed"; c.text = e.text || ""; S.buildOnArrival = false; if (S.updWait) { S.updWait = ""; S.updErr = c.text } }
+  if (e.phase === "done") { c.phase = "done"; c.path = e.path; c.exam = pickedExam(); if (S.buildOnArrival) return buildOnArrival(); if (S.updWait) return updateOnArrival() }
+  if (S.screen === "canvas" || (S.screen === "update" && !S.updChange)) render();
 });
 /** Straight from the walk-through: the course is in, so the plan starts.
     The AI terms are still asked first; not connected yet, it waits on the build screen for Build my plan. */
@@ -150,8 +167,11 @@ async function loadCourses() {
       await new Promise(res => setTimeout(res, 2500));
       if (mine !== askingCourses || c.courses.length || c.phase === "exporting" || c.phase === "done") return;
       c.phase = "failed"; c.text = (r && r.error) || tr("Canvas would not answer.", "Canvas svarade inte.", "Canvas gaf geen antwoord."); render(); return }
-    c.courses = r.courses || []; c.pick = c.pick && c.courses.some(x => x.id === c.pick) ? c.pick : (c.courses[0] || {}).id || "";
+    const found = !!c.pick && (r.courses || []).some(x => x.id === c.pick);
+    c.courses = r.courses || []; c.pick = found ? c.pick : (c.courses[0] || {}).id || "";
     c.phase = c.courses.length ? "ready" : "failed";
+    // Update's one press: the plan's own course is got at once, with no Get this course to press
+    if (c.auto && found) { c.auto = false; return act("canvasExport") }
     if (!c.courses.length) c.text = tr("No current courses here.", "Inga pågående kurser här.", "Geen lopende cursussen hier.");
   } catch (e) { c.phase = "signin"; c.text = "" }
   render();
@@ -172,7 +192,8 @@ simeon.on("link", url => {
   // simeon://build?name=<the exam's name>: so Build says which exam it was pressed for
   if (m[1] === "build") f.seasonExam = (q.get("name") || "").trim().slice(0, 80);
   // a new aim on the page, still to go into the plan
-  if (m[1] === "update" && plan && ["pass", "good", "top"].includes(q.get("aim"))) { f.aim = f.aimAsked = q.get("aim"); f.aimFor = plan; f.aimOpen = true }
+  if (m[1] === "update" && plan && ["pass", "good", "top"].includes(q.get("aim"))) { f.aim = f.aimAsked = q.get("aim"); f.aimFor = plan; f.aimOpen = true; S.updChange = true; f.at = f.reached = 1 }
+  else if (m[1] === "update") S.updChange = false;
   if (m[1] === "summary" && plan) { f.notes = focus; f.at = f.reached = 2 }
   go(m[1]);
 });
@@ -913,7 +934,8 @@ function newFlow(kind) {
 /** The steps in order, the Overview last (BuildStep, UpdateStep, CardsStep). Advanced adds pictures and the model. */
 function steps(f) {
   if (f.kind === "build") return f.advanced ? ["course", "exam", "focus", "aim", "files", "pictures", "model", "overview"] : ["course", "exam", "focus", "files", "overview"];   // your aim only in Advanced, as on the Mac
-  if (f.kind === "update") return f.advanced ? ["plan", "latest", "know", "aim", "model", "overview"] : ["plan", "latest", "know", "aim", "overview"];
+  // Change a plan (Update's one press is quickUpdateView): what to cover first, the latest from Canvas only if wanted
+  if (f.kind === "update") return f.advanced ? ["plan", "aim", "know", "latest", "model", "overview"] : ["plan", "aim", "know", "latest", "overview"];
   if (f.kind === "summary") return ["plan", "from", "focus", "overview"];
   return ["plan", "from", "topics", "extra", "overview"];
 }
@@ -1184,12 +1206,13 @@ function flowView() {
   const kind = S.screen;
   if (!S.flow || S.flow.kind !== kind) S.flow = newFlow(kind);
   const f = S.flow;
+  if (kind === "update" && !S.updChange && (S.plans || []).length) return quickUpdateView(f);
   if ((kind === "update" || kind === "cards" || kind === "summary") && !f.plan && (S.plans || []).length) f.plan = S.plans[0].id;
   const ss = steps(f);
   f.at = Math.min(f.at, ss.length - 1); f.reached = Math.min(f.reached, ss.length - 1);
-  const title = { build: tr("Build a study plan", "Bygg en studieplan", "Maak een studieplan"), update: tr("Update a plan", "Uppdatera en plan", "Een plan bijwerken"), cards: tr("Make flashcards", "Gör flashcards", "Flashcards maken"), summary: tr("Make a summary", "Gör en sammanfattning", "Maak een samenvatting") }[kind];
+  const title = { build: tr("Build a study plan", "Bygg en studieplan", "Maak een studieplan"), update: tr("Change a plan", "Ändra en plan", "Een plan wijzigen"), cards: tr("Make flashcards", "Gör flashcards", "Flashcards maken"), summary: tr("Make a summary", "Gör en sammanfattning", "Maak een samenvatting") }[kind];
   const sub = { build: tr("A few short steps from your Canvas course to a plan you can follow", "Några korta steg från din Canvas-kurs till en plan du kan följa", "Een paar korte stappen van je Canvas-cursus naar een plan dat je kunt volgen"),
-    update: tr("What's new on Canvas, added to a plan you already have", "Det som är nytt på Canvas, tillagt i en plan du redan har", "Wat er nieuw is op Canvas, toegevoegd aan een plan dat je al hebt"),
+    update: tr("What a plan covers, your own words and files, and anything else to change", "Vad en plan tar upp, dina egna ord och filer, och allt annat att ändra", "Wat een plan behandelt, je eigen woorden en bestanden, en alles wat je verder wilt wijzigen"),
     cards: tr("A deck for one of your plans, to study in Simeon or take to Anki", "En kortlek till en av dina planer, att plugga i Simeon eller ta till Anki", "Een stapel voor een van je plannen, om te leren in Simeon of mee te nemen naar Anki"),
     summary: tr("The whole course on a few pages, for the day before the exam", "Hela kursen på några sidor, för dagen före tentan", "De hele cursus op een paar pagina's, voor de dag voor het tentamen") }[kind];
   if (kind !== "build" && S.plans && !S.plans.length) {
@@ -1213,7 +1236,87 @@ function flowView() {
     return `<div class="card step open"><span class="num">${i + 1}</span><div class="stepbody"><h3>${stepTitle(f, s)}</h3><div class="why">${stepWhy(f, s)}</div>${body}</div></div>`;
   }).join("");
   const forExam = kind === "build" && f.seasonExam && !busy ? `<div class="card row" style="gap:8px;align-items:center"><span>🎓</span><b style="flex:1">${tr(`Let's build ${esc(f.seasonExam)}`, `Nu bygger vi ${esc(f.seasonExam)}`, `Laten we ${esc(f.seasonExam)} maken`)}</b></div>` : "";
-  return `<div class="wrap">${topBar(title, true, sub)}${connectNudge()}${mode}${forExam}<div class="cards flow">${blocks}</div></div>${S.aiTerms ? aiTermsSheet() : ""}`;
+  return `<div class="wrap">${topBar(title, true, sub)}${connectNudge()}${kind === "update" ? updateTabs() : ""}${mode}${forExam}<div class="cards flow">${blocks}</div></div>${S.aiTerms ? aiTermsSheet() : ""}`;
+}
+
+// ---------- Update, in one press; Change, step by step (the Mac's quickUpdateList)
+
+/** Update or Change: one press that brings a plan up to date with Canvas, or its settings, step by step. */
+function updateTabs() {
+  return `<div class="row moderow"><div class="seg" data-updtab><button data-v="0" class="${S.updChange ? "" : "on"}">${tr("Update", "Uppdatera", "Bijwerken")}</button><button data-v="1" class="${S.updChange ? "on" : ""}">${tr("Change", "Ändra", "Wijzigen")}</button></div>
+    <span class="small mut">${S.updChange ? tr("What it covers, your words and files, step by step.", "Vad den tar upp, dina ord och filer, steg för steg.", "Wat het behandelt, je woorden en bestanden, stap voor stap.")
+      : tr("The latest from Canvas, in one press. Your progress stays.", "Det senaste från Canvas, med ett tryck. Dina framsteg finns kvar.", "Het nieuwste uit Canvas, met één druk. Je voortgang blijft.")}</span></div>`;
+}
+
+/** Every plan's history (its Canvas course, the export it last came from), for the rows. */
+async function loadHists() {
+  if (S.histsBusy) return;
+  S.histsBusy = true;
+  try { S.hists = await call("plan_histories"); S.histsAt = Date.now() } catch (e) { S.hists = S.hists || {} }
+  S.histsBusy = false;
+  if (S.screen === "update") render();
+}
+/** When the plan last came from Canvas, said under its name (nothing is looked up: Canvas's sign-in doesn't last). */
+function canvasLine(id) {
+  const h = (S.hists || {})[id], c = (h && h.canvas) || {};
+  if (!h) return "";
+  if (!c.course_id) return tr("Not linked to a Canvas course yet: Update asks which one, once.", "Inte kopplad till en Canvas-kurs än: Uppdatera frågar vilken, en gång.", "Nog niet gekoppeld aan een Canvas-cursus: Bijwerken vraagt eenmalig welke.");
+  if (!c.made) return "";
+  const day = esc(shortDay(c.made));
+  return tr(`Last from Canvas on ${day}`, `Senast från Canvas ${day}`, `Laatst uit Canvas op ${day}`);
+}
+
+/** Update: a row per plan, the Canvas line under its name, Update and Change beside it. */
+function quickUpdateView(f) {
+  if (!S.histsAt || Date.now() - S.histsAt > 60000) loadHists();
+  const busy = !!(S.job && S.job.running) || !!S.updWait || S.canvas.phase === "exporting";
+  const ready = S.conn && S.conn.path && S.conn.signedIn !== false;
+  const plans = (S.plans || []).slice();
+  const i = plans.findIndex(p => p.id === f.plan); if (i > 0) plans.unshift(plans.splice(i, 1)[0]);
+  const rows = plans.map(p => {
+    const waiting = S.updWait === p.id, open = f.noteOpen === p.id;
+    const say = waiting ? (S.canvas.phase === "signin" ? tr("Sign in in the Canvas window: it carries on by itself.", "Logga in i Canvas-fönstret: det fortsätter av sig självt.", "Log in in het Canvas-venster: het gaat vanzelf verder.")
+      : S.canvas.phase === "exporting" ? esc(S.canvas.text || tr("Getting the latest from Canvas…", "Hämtar det senaste från Canvas…", "Het nieuwste uit Canvas ophalen…")) : tr("Getting the latest from Canvas…", "Hämtar det senaste från Canvas…", "Het nieuwste uit Canvas ophalen…")) : canvasLine(p.id);
+    return `<div class="card"><div class="row" style="align-items:center;gap:10px;flex-wrap:nowrap"><div class="grow" style="min-width:0"><b>${esc(p.name)}</b>${p.code ? ` <span class="mut small">· ${esc(p.code)}</span>` : ""}
+        <div class="small mut" style="margin-top:3px">${say}</div></div>
+      <button class="btn" data-act="changePlan" data-plan="${esc(p.id)}" ${busy ? "disabled" : ""}>${tr("Change", "Ändra", "Wijzigen")}</button>
+      <button class="btn primary" data-act="quickUpdate" data-plan="${esc(p.id)}" ${busy || !ready ? "disabled" : ""}>${icon("update", 13)}${waiting ? tr("Getting it…", "Hämtar…", "Ophalen…") : tr("Update", "Uppdatera", "Bijwerken")}</button></div>
+      ${open ? `<div style="margin-top:10px"><textarea data-bind="notes" placeholder="${tr("Anything the course doesn't say, e.g. \"the exam moved to 14 January\"", "Något som kursen inte säger, t.ex. \"tentan flyttades till 14 januari\"", "Alles wat de cursus niet zegt, bijv. \"het tentamen is verschoven naar 14 januari\"")}">${esc(f.notes)}</textarea>
+        <div style="margin-top:8px">${stepBody(f, "files")}</div></div>`
+      : `<a class="small" data-act="updNote" data-plan="${esc(p.id)}" style="display:inline-block;margin-top:8px">+ ${tr("Anything to know? (optional)", "Något att veta? (valfritt)", "Nog iets om te weten? (optioneel)")}</a>`}</div>`;
+  }).join("");
+  const err = S.updErr ? `<p class="small" style="color:var(--bad)">${esc(S.updErr)}</p>` : "";
+  return `<div class="wrap">${topBar(tr("Update a plan", "Uppdatera en plan", "Een plan bijwerken"), true, tr("What's new on Canvas, added to a plan you already have, in one press", "Det som är nytt på Canvas, tillagt i en plan du redan har, med ett tryck", "Wat er nieuw is op Canvas, met één druk toegevoegd aan een plan dat je al hebt"))}${connectNudge()}${updateTabs()}
+    <div class="cards">${rows}</div>${err}</div>${S.aiTerms ? aiTermsSheet() : ""}`;
+}
+
+/** Update's one press: the plan's own course pulled from Canvas (its window only to sign in, or to ask which course a plan
+ *  with no record of one is), then the update starts by itself. What to cover stays as it is. */
+async function quickUpdate(id) {
+  const f = S.flow;
+  if (f.noteOpen !== id) { f.notes = ""; f.ownFiles = []; f.ownFolders = {}; f.noteOpen = "" }
+  Object.assign(f, { plan: id, source: "", aim: "", aimSay: "", aimAsked: "" });
+  try { const g = await call("goal_preview", { aim: "", plan: id, examDate: "" }); if (g && g.saved) { f.aim = g.saved.aim || ""; f.aimSay = g.saved.say || "" } } catch (e) {}
+  S.updErr = ""; S.updWait = id;
+  const h = (S.hists || {})[id], c = (h && h.canvas) || {};
+  const host = c.host || (S.info.settings || {}).canvasHost || "sse.instructure.com";
+  if (!c.course_id) { S.canvas = { host, phase: "", courses: [], pick: "", text: "", path: "" }; return go("canvas") }
+  S.canvas = { host, phase: "opening", courses: [], pick: String(c.course_id), auto: true, text: "", path: "" };
+  render();
+  try { S.canvas.host = await simeon.call("canvas_open", { host }) } catch (e) { S.updWait = ""; S.updErr = String(e); S.canvas.phase = "failed"; render() }
+}
+
+/** The export Update waited for is in: on with the update (the AI terms are still asked first). */
+function updateOnArrival() {
+  const f = S.flow && S.flow.kind === "update" ? S.flow : null;
+  const id = S.updWait; S.updWait = "";
+  if (!f || f.plan !== id) return render();
+  f.source = S.canvas.path;
+  S.canvas = { host: S.canvas.host, phase: "", courses: [], pick: "", text: "", path: "" };
+  S.updChange = false; S.screen = "update";
+  const ready = S.conn && S.conn.path && S.conn.signedIn !== false;
+  if (!ready || (S.job && S.job.running)) return render();
+  if (needsTerms()) { S.aiTerms = "start"; render() } else startFlow();
 }
 
 /** An update with no new export needs something to do: the student's words, their files, or a new aim from the page. */
@@ -1527,9 +1630,9 @@ function renderJob() {
       ${showLog ? `<div class="log mono" style="margin-top:8px">${esc((j.log || []).slice(-80).join("\n"))}</div>` : ""}`;
   } else {
     const done = { build: tr("Your plan is ready", "Din plan är klar", "Je plan is klaar"), plan_update: tr("Your plan is up to date", "Din plan är uppdaterad", "Je plan is bijgewerkt"), cards: tr("Your flashcards are ready", "Dina flashcards är klara", "Je flashcards zijn klaar"), summary: tr("Your summary is ready", "Din sammanfattning är klar", "Je samenvatting is klaar") }[j.kind];
-    const lines = String(j.report || "").split("\n").map(l => l.replace(/^#+\s*/, "").trim()).filter(l => l && !/^[-=*#_]+$/.test(l));
+    const lines = reportLines(j.report);
     body = `<div class="jhead"><canvas class="simeon"></canvas><div class="label grow">${done}</div><button class="x" data-act="closebar" title="${tr("Close", "Stäng", "Sluiten")}">${icon("x", 11)}</button></div>
-      <div class="report">${rich(lines.slice(0, showLog ? 40 : 5).join("\n"))}${lines.length > 5 && !showLog ? ` <a data-act="log">${tr("More", "Mer", "Meer")}</a>` : ""}</div>
+      <div class="report">${reportHTML(lines.slice(0, showLog ? 40 : 5))}${lines.length > 5 && !showLog ? ` <a data-act="log">${tr("More", "Mer", "Meer")}</a>` : ""}</div>
       ${missingHTML()}
       <div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="openPlan">${j.kind === "cards" ? tr("Open my flashcards", "Öppna mina flashcards", "Open mijn flashcards") : j.kind === "summary" ? tr("Open my summary", "Öppna min sammanfattning", "Open mijn samenvatting") : tr("Open my study plan", "Öppna min studieplan", "Open mijn studieplan")}</button></div>`;
   }
@@ -2062,6 +2165,7 @@ function wire() {
   app.querySelectorAll("[data-tab]:not([data-go])").forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render() });
   app.querySelectorAll("[data-step]").forEach(b => b.onclick = () => { if (+b.dataset.step <= S.flow.reached) { S.flow.at = +b.dataset.step; render() } });
   // Advanced is hidden until Alt-click (⌥ on a Mac) on the switch, for the session: the model and the heavy options (the usage guard)
+  app.querySelectorAll("[data-updtab] button").forEach(b => b.onclick = () => { S.updChange = b.dataset.v === "1"; if (S.updChange && S.flow && S.flow.plan) S.flow.at = S.flow.reached = Math.max(S.flow.reached, 1); render() });
   app.querySelectorAll("[data-mode] button").forEach(b => b.onclick = e => { if (e.altKey) S.advancedOffered = true; S.flow.advanced = e.altKey || b.dataset.v === "1"; render() });
   // What to cover: one of three
   app.querySelectorAll("[data-aimseg] button").forEach(b => b.onclick = () => { S.flow.aim = b.dataset.v; render() });
@@ -2264,6 +2368,9 @@ async function act(a, el) {
     case "topicsAll": f.allTopics = true; f.topics = []; render(); break;
     case "topicsNone": { f.allTopics = false; f.topics = []; render(); break }
     case "start": if (needsTerms()) { S.aiTerms = "start"; render() } else startFlow(); break;
+    case "quickUpdate": quickUpdate(el.dataset.plan); break;
+    case "changePlan": f.plan = el.dataset.plan; S.updChange = true; f.at = f.reached = 1; render(); break;
+    case "updNote": if (f.noteOpen !== el.dataset.plan) { f.notes = ""; f.ownFiles = []; f.ownFolders = {} } f.noteOpen = f.plan = el.dataset.plan; render(); break;
     case "aiTermsYes": {
       const then = S.aiTerms;
       await call("set_setting", { key: "aiTermsAccepted", value: AI_TERMS });

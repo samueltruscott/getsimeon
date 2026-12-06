@@ -2639,6 +2639,16 @@ body.glass.midnight{
   --glow-a:color-mix(in srgb,var(--accent) 26%,transparent); --glow-a2:color-mix(in srgb,var(--accent) 9%,transparent);
   --glow-a3:color-mix(in srgb,var(--accent) 8%,transparent); --glow-b:color-mix(in srgb,var(--gold) 12%,transparent);
 }
+/* Grey glass (body.glass.grey): the same glass, its glows light and shade with no colour in them */
+body.glass.grey{
+  --glow-a:rgba(255,255,255,.10); --glow-a2:rgba(255,255,255,.035); --glow-a3:rgba(128,128,128,.10); --glow-b:rgba(0,0,0,.28);
+  --g-card:rgba(160,160,160,.08);
+}
+body.glass.grey.light{
+  --glow-a:rgba(255,255,255,.55); --glow-a2:rgba(255,255,255,.2); --glow-a3:rgba(128,128,128,.12); --glow-b:rgba(0,0,0,.10);
+  --g-card:rgba(250,250,250,.55);
+}
+body.glass.grey.midnight{--glow-a:rgba(255,255,255,.07); --glow-a2:rgba(255,255,255,.025); --glow-b:rgba(0,0,0,.35)}
 /* the backdrop: behind the page, and behind the home screen and the boot screen, which cover it */
 body.glass::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:var(--backdrop)}
 body.glass :is(#gate,#boot){background:var(--backdrop),var(--bg)}
@@ -2876,9 +2886,9 @@ __SQCSS__
           <button class="ib" id="themeBtn" title="Auto follows your computer's light or dark setting"
             data-sv-title="Auto följer datorns ljusa eller mörka läge" data-nl-title="Auto volgt de lichte of donkere modus van je computer">Auto</button></div>
         <div class="row"><span data-sv="Yta" data-nl="Afwerking">Finish</span>
-          <button class="ib" id="lookBtn" onclick="apSet('look', ap().look === 'matte' ? 'glass' : 'matte')"
-            title="Glass, or Matte: flat, as Simeon was before"
-            data-sv-title="Glas, eller Matt: platt, som Simeon var förut" data-nl-title="Glas, of Mat: vlak, zoals Simeon eerst was">Glass</button></div>
+          <button class="ib" id="lookBtn" onclick="apSet('look', {glass: 'grey', grey: 'matte', matte: 'glass'}[ap().look])"
+            title="Glass, Grey glass (no colour behind it), or Matte: flat, as Simeon was before"
+            data-sv-title="Glas, Grått glas (ingen färg bakom) eller Matt: platt, som Simeon var förut" data-nl-title="Glas, Grijs glas (geen kleur erachter) of Mat: vlak, zoals Simeon eerst was">Glass</button></div>
         <div class="row"><span data-sv="Beskrivningar" data-nl="Beschrijvingen">Descriptions</span>
           <button class="ib" id="wordsBtn" onclick="apSet('words', ap().words === 'short' ? 'full' : 'short')"
             title="Short keeps each page to a line and its button; Full shows every description"
@@ -4637,7 +4647,7 @@ applyTheme();
    it was last changed (at). With the theme, they're the Mac app's too: the page and the app
    send each other the newer (GET/POST /prefs, apSync), so changing it in one changes both. */
 const AP_ACCENTS = [["orange", "#d97757"], ["blue", "#2f6bd6"], ["green", "#2f8a52"], ["purple", "#6d4fd8"], ["pink", "#c93d7f"], ["graphite", "#5c5a55"]];
-const AP_FONTS = ["simeon", "system", "easy", "serif"], AP_SIZES = ["s", "m", "l", "xl"], AP_SPACES = ["normal", "relaxed"], AP_VOICES = ["kind", "cheeky"], AP_WORDS = ["short", "full"], AP_TIPS = ["on", "off"], AP_LOOKS = ["glass", "matte"];
+const AP_FONTS = ["simeon", "system", "easy", "serif"], AP_SIZES = ["s", "m", "l", "xl"], AP_SPACES = ["normal", "relaxed"], AP_VOICES = ["kind", "cheeky"], AP_WORDS = ["short", "full"], AP_TIPS = ["on", "off"], AP_LOOKS = ["glass", "grey", "matte"];
 function ap(){
   if(!S.ap || typeof S.ap !== "object") S.ap = {};
   const a = S.ap;
@@ -4650,8 +4660,8 @@ const cheeky = () => ap().voice === "cheeky";
 /* Descriptions, short or full (S.ap.words): short gives each screen one line and its button, with the
    longer words a click away (folded, or behind a More); full shows every description open, as before. */
 const brief = () => ap().words === "short";
-/* The finish (S.ap.look): glass, which Simeon starts on (body.glass, the styles under "On glass"), or matte, flat as he
-   was before. The Mac app's Finish is the same setting where the Mac has glass (macOS 26 and later), so it goes both ways. */
+/* The finish (S.ap.look): glass, which Simeon starts on (body.glass, the styles under "On glass"); grey, the same glass
+   over glows with no colour in them (body.glass.grey); or matte, flat as he was before. The Mac app's Finish is the same setting where the Mac has glass (macOS 26 and later), so it goes both ways. */
 /* Tips (S.ap.tips): off hides every how-to-use line (How to use this, How it works, a page's tip line),
    for a student who knows their way round. This page's alone: it isn't one of the Mac app's prefs. */
 function apApply(){
@@ -4664,8 +4674,9 @@ function apApply(){
   cl.toggle("brief", a.words === "short");
   cl.toggle("noTips", a.tips === "off");
   cl.toggle("glass", a.look !== "matte");
+  cl.toggle("grey", a.look === "grey");
   const lb = document.getElementById("lookBtn");
-  if(lb) lb.textContent = a.look === "matte" ? tr("Matte", "Matt", "Mat") : tr("Glass", "Glas", "Glas");
+  if(lb) lb.textContent = a.look === "matte" ? tr("Matte", "Matt", "Mat") : a.look === "grey" ? tr("Grey glass", "Grått glas", "Grijs glas") : tr("Glass", "Glas", "Glas");
   const tb = document.getElementById("tipsBtn");
   if(tb){ tb.textContent = a.tips === "off" ? tr("Off", "Av", "Uit") : tr("On", "På", "Aan"); tb.classList.toggle("on", a.tips !== "off"); }
   const wb = document.getElementById("wordsBtn");
@@ -4684,7 +4695,7 @@ function apCard(){
                  purple: tr("Purple", "Lila", "Paars"), pink: tr("Pink", "Rosa", "Roze"), graphite: tr("Graphite", "Grafit", "Grafiet")};
   return `<div class="card"><h3 style="margin-top:0">${tr("Appearance", "Utseende", "Weergave")}</h3>
     <div class="apRow"><b>${tr("Theme", "Tema", "Thema")}</b>${seg("theme", themeNow(), [["auto", "Auto"], ["light", tr("Light", "Ljust", "Licht")], ["dark", tr("Dark", "Mörkt", "Donker")], ["midnight", tr("Midnight", "Midnatt", "Middernacht")]])}</div>
-    <div class="apRow"><b>${tr("Finish", "Yta", "Afwerking")}</b>${seg("look", a.look, [["glass", tr("Glass", "Glas", "Glas")], ["matte", tr("Matte", "Matt", "Mat")]])}</div>
+    <div class="apRow"><b>${tr("Finish", "Yta", "Afwerking")}</b>${seg("look", a.look, [["glass", tr("Glass", "Glas", "Glas")], ["grey", tr("Grey glass", "Grått glas", "Grijs glas")], ["matte", tr("Matte", "Matt", "Mat")]])}</div>
     <div class="apRow"><b>${tr("Accent", "Accentfärg", "Accentkleur")}</b><span class="apSws">${AP_ACCENTS.map(([k, c]) =>
       `<button class="apSw${a.accent === k ? " on" : ""}" style="background:${c}" onclick="apSet('accent','${k}')" title="${names[k]}" aria-label="${names[k]}"></button>`).join("")}</span></div>
     <div class="apRow"><b>${tr("Font", "Typsnitt", "Lettertype")}</b>${seg("font", a.font, [["simeon", "Simeon"], ["system", tr("Plain", "Enkelt", "Eenvoudig")], ["easy", tr("Easy to read", "Lättläst", "Makkelijk leesbaar")], ["serif", tr("Serif", "Antikva", "Schreef")]])}</div>
@@ -11035,7 +11046,7 @@ function setAlso(){ return [
   [tr("On your iPad & phone", "På din iPad och i mobilen", "Op je iPad en telefoon"), tr("sync mobile link qr", "synka mobil länk qr", "synchroniseren mobiel koppeling qr")],
   [tr("If your laptop breaks", "Om datorn går sönder", "Als je laptop kapotgaat"), tr("recovery code restore new computer", "återställningskod ny dator", "herstelcode nieuwe computer")],
   [tr("Theme", "Tema", "Thema"), tr("dark mode night appearance", "mörkt läge natt utseende", "donkere modus nacht weergave")],
-  [tr("Finish", "Yta", "Afwerking"), tr("glass matte liquid flat look old classic", "glas matt flytande platt utseende gamla klassisk", "glas mat vloeibaar vlak uiterlijk oude klassiek")],
+  [tr("Finish", "Yta", "Afwerking"), tr("glass grey gray matte liquid flat look old classic", "glas grått grå matt flytande platt utseende gamla klassisk", "glas grijs mat vloeibaar vlak uiterlijk oude klassiek")],
   [tr("Accent", "Accentfärg", "Accentkleur"), tr("colour color", "färg", "kleur")],
   [tr("Text size", "Textstorlek", "Tekstgrootte"), tr("bigger smaller zoom", "större mindre zooma", "groter kleiner zoomen")],
   [tr("Your hours", "Dina timmar", "Je uren"), tr("goal time a day schedule", "mål tid om dagen schema", "doel tijd per dag schema")],

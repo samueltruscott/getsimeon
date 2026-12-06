@@ -85,10 +85,11 @@ extension Flow where Step == BuildStep {
 
 // MARK: - updating a plan, and making flashcards
 
-/// Which plan, the latest export, anything to know, your aim, then the overview. Advanced adds the model, as a build's does.
+/// Change a plan (Update a plan's second half; the one press is Update itself): which plan, what to cover, anything to
+/// know, the latest from Canvas if wanted, then the overview. Advanced adds the model, as a build's does.
 enum UpdateStep: String, CaseIterable {
-    case plan, latest, know, aim, model, overview
-    static func steps(advanced: Bool) -> [UpdateStep] { advanced ? allCases : [.plan, .latest, .know, .aim, .overview] }
+    case plan, aim, know, latest, model, overview
+    static func steps(advanced: Bool) -> [UpdateStep] { advanced ? allCases : [.plan, .aim, .know, .latest, .overview] }
     /// The latest from Canvas can be skipped too: an update with only the student's files, words or aim.
     var optional: Bool { self == .latest || self == .know || self == .aim }
 }

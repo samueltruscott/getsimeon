@@ -12,7 +12,7 @@ struct ContentView: View {
     @AppStorage("appearance") private var appearance = "auto"  // auto | light | dark | midnight
     // the rest of how Simeon looks and sounds, shared with the study page (Prefs, Today.swift)
     @AppStorage("accent") private var accent = "orange"
-    @AppStorage(Look.key) private var look = "glass"           // glass | matte (Glass.swift); glass only on macOS 26 and later
+    @AppStorage(Look.key) private var look = "glass"           // glass | grey | matte (Glass.swift); glass only on macOS 26 and later
     @AppStorage("font") private var fontChoice = "simeon"
     @AppStorage("textSize") private var textSize = "m"
     @AppStorage("voice") private var voice = "kind"
@@ -148,6 +148,9 @@ struct ContentView: View {
         : ShotHook.screen == "build-model" ? BuildFlow(open: .model, reached: .model)
         : ShotHook.screen == "build-aim" ? BuildFlow(open: .aim, reached: .aim) : BuildFlow()   // a build under way, for its picture: pressed from the Overview
     @State private var updateFlow = Flow<UpdateStep>(start: .plan)
+    @State private var updateChanging = false     // Change: the plan's settings, step by step; Update is one press
+    @State private var updateOnArrival = ""       // the plan whose one-press Update starts when its Canvas export arrives
+    @State private var updateNoteFor = ""         // the plan whose optional words and files are open on Update
     @State private var cardsFlow = Flow<CardsStep>(start: .plan)
     @State private var builtPlan: String?            // the plan the last build wrote, for Open my study plan
     @State private var pending: BuildCheckpoint? = BuildCheckpoint.load()   // a plan half-built, to continue
@@ -309,9 +312,12 @@ struct ContentView: View {
                         } else {
                             updateSource = path
                             if updateFlow.open == .latest { withAnimation(flowAnimation) { updateFlow.next(in: UpdateStep.steps(advanced: advanced)) } }
+                            // Update's one press: the export was what it waited for (the AI terms are still asked first)
+                            if !updateOnArrival.isEmpty { let p = updateOnArrival; updateOnArrival = ""
+                                if p == updatePlan && canUpdate { AITerms.ensure(who) { updatePlanNow() } } }
                         }
                     }
-                    canvasJob.onRunning = { running, ok in if running { work.begin(.export) } else { work.end(ok: ok); if !ok { buildOnArrival = false } } }
+                    canvasJob.onRunning = { running, ok in if running { work.begin(.export) } else { work.end(ok: ok); if !ok { buildOnArrival = false; updateOnArrival = "" } } }
                     updates.checkIfDue(simeonRoot: Updates.home)
                     updates.whatsNewAfterUpdate(simeonRoot: Updates.home) { r in if Updates.ask { whatsNew = r } }
                     // a fresh install sees the walk through; a copy with plans already doesn't
@@ -1395,7 +1401,7 @@ struct ContentView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     header
-                    if usesAssistant && !noPlansYet && !(updater.isRunning || updater.report != nil) { modeRow }
+                    if usesAssistant && !noPlansYet && !(updater.isRunning || updater.report != nil) { updateTabs }
 
                     if noPlansYet { noPlansCard(cards: false) } else {
                     if let p = pendingUpdate, p.canContinue(simeonRoot: simeonRoot), !updater.isRunning, updater.report == nil, updater.errorMessage == nil {
@@ -1408,10 +1414,13 @@ struct ContentView: View {
                                  onOpen: { openSimeon(hash: updatePlan.isEmpty ? nil : "#/\(updatePlan)/dash") },
                                  onStop: { updater.cancel() }, onPause: { updater.pause() },
                                  another: tr("Update another", "Uppdatera en till", "Werk er nog een bij"), onAnother: { updateRestart() })
-                    } else {
+                    } else if updateChanging || !usesAssistant {
+                        if usesAssistant { modeRow }
                         ForEach(Array(UpdateStep.steps(advanced: advanced).enumerated()), id: \.element) { i, st in
                             updateCard(st, number: i + 1).id(st)
                         }
+                    } else {
+                        quickUpdateList
                     }
                     }
                     if updater.report != nil && !gameOn, let m = missingAfter { missingCard(m) }
@@ -1429,6 +1438,8 @@ struct ContentView: View {
             }
             }
         }
+        // Update's Canvas window closed with nothing got: the one press isn't waiting any more
+        .onChange(of: canvasJob.showSheet) { _, shown in if !shown && !canvasJob.exporting { updateOnArrival = "" } }
         .onChange(of: updatePlan) { _, _ in
             updateSource = ""; restoreNote = nil
             // another plan chosen after an update: that update's report goes
@@ -1787,7 +1798,7 @@ struct ContentView: View {
         ZStack(alignment: .top) {
             VStack(spacing: 5) {
                 HStack(spacing: 8) {
-                    Text(onUpdate ? tr("Update a plan", "Uppdatera en plan", "Een plan bijwerken") : onCards ? tr("Make flashcards", "Gör flashcards", "Flashcards maken")
+                    Text(onUpdate ? (updateChanging ? tr("Change a plan", "Ändra en plan", "Een plan wijzigen") : tr("Update a plan", "Uppdatera en plan", "Een plan bijwerken")) : onCards ? tr("Make flashcards", "Gör flashcards", "Flashcards maken")
                          : onSummary ? tr("Make a summary", "Gör en sammanfattning", "Maak een samenvatting")
                          : usesAssistant ? tr("Build a study plan", "Bygg en studieplan", "Maak een studieplan") : tr("Build a notebook", "Bygg en anteckningsbok", "Maak een notitieboek"))
                         .font(Theme.font(20, .semibold))
@@ -1795,8 +1806,11 @@ struct ContentView: View {
                     if !onCards && !onSummary && !onUpdate { infoButton }
                 }
                 .padding(.top, 2)
-                Text(onUpdate ? tr("What's new on Canvas, added to a plan you already have",
-                                   "Det som är nytt på Canvas, tillagt i en plan du redan har", "Wat er nieuw is op Canvas, toegevoegd aan een plan dat je al hebt")
+                Text(onUpdate ? (updateChanging
+                                 ? tr("What a plan covers, your own words and files, and anything else to change",
+                                      "Vad en plan tar upp, dina egna ord och filer, och allt annat att ändra", "Wat een plan behandelt, je eigen woorden en bestanden, en alles wat je verder wilt wijzigen")
+                                 : tr("What's new on Canvas, added to a plan you already have, in one press",
+                                      "Det som är nytt på Canvas, tillagt i en plan du redan har, med ett tryck", "Wat er nieuw is op Canvas, met één druk toegevoegd aan een plan dat je al hebt"))
                      : onCards ? tr("A deck for one of your plans, to study in Simeon or take to Anki",
                                     "En kortlek till en av dina planer, att plugga i Simeon eller ta till Anki", "Een stapel voor een van je plannen, om te leren in Simeon of mee te nemen naar Anki")
                      : onSummary ? tr("The whole course on a few pages, for the day before the exam",
@@ -3017,9 +3031,135 @@ struct ContentView: View {
 
     private func updateRestart() {
         updater.report = nil; updater.errorMessage = nil; updater.logLines = []
-        updateSource = ""; updateNotes = ""; ownFiles = []
+        updateSource = ""; updateNotes = ""; ownFiles = []; updateNoteFor = ""; updateOnArrival = ""
         missingAfter = nil; savedReport = nil; reportFull = false
-        withAnimation(flowAnimation) { updateFlow = Flow(start: .plan) }
+        withAnimation(flowAnimation) { updateFlow = Flow(start: .plan); updateChanging = false }
+    }
+
+    // MARK: - Update, in one press; Change, step by step
+
+    /// Update or Change: one press that brings a plan up to date with Canvas, or the plan's settings, step by step.
+    private var updateTabs: some View {
+        HStack(spacing: 10) {
+            segTrack {
+                segButton(tr("Update", "Uppdatera", "Bijwerken"), selected: !updateChanging) { withAnimation(flowAnimation) { updateChanging = false } }
+                segButton(tr("Change", "Ändra", "Wijzigen"), selected: updateChanging) { changePlan(updatePlan) }
+            }
+            Text(updateChanging ? tr("What it covers, your words and files, step by step.", "Vad den tar upp, dina ord och filer, steg för steg.", "Wat het behandelt, je woorden en bestanden, stap voor stap.")
+                                : tr("The latest from Canvas, in one press. Your progress stays.", "Det senaste från Canvas, med ett tryck. Dina framsteg finns kvar.", "Het nieuwste uit Canvas, met één druk. Je voortgang blijft."))
+                .font(Theme.font(12)).foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// Change, for a plan: the step-by-step cards with the plan chosen, opened at what it covers.
+    private func changePlan(_ id: String) {
+        if !id.isEmpty && updatePlan != id { updatePlan = id }
+        updateOnArrival = ""
+        withAnimation(flowAnimation) {
+            updateChanging = true
+            updateFlow = Flow(start: .plan)
+            if planToUpdate != nil { updateFlow.next(in: UpdateStep.steps(advanced: advanced)) }
+        }
+    }
+
+    /// The plans, the one picked first (This exam season's Update picks one).
+    private var updateRows: [PlanInfo] {
+        guard let i = plans.firstIndex(where: { $0.id == updatePlan }), i > 0 else { return plans }
+        var p = plans; p.insert(p.remove(at: i), at: 0); return p
+    }
+
+    @ViewBuilder private var quickUpdateList: some View {
+        if loadingPlans && plans.isEmpty {
+            HStack(spacing: 8) { ProgressView().controlSize(.small); Text(tr("Reading the plans…", "Läser planerna…", "De plannen lezen…")).font(Theme.font(12)).foregroundStyle(Theme.secondary) }
+        } else if plans.isEmpty {
+            updatePicker
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(updateRows) { p in quickRow(p) }
+                if let err = updater.errorMessage { errorRow(err) }
+                if !claudeReady && !checkingClaude { notReadyButton }
+                if let note = restoreNote {
+                    Text(note).font(Theme.font(11.5)).foregroundStyle(Theme.good).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    /// One plan: its name, whether Canvas has changed since its export, Update, and Change.
+    private func quickRow(_ p: PlanInfo) -> some View {
+        let h = histories[p.id]
+        let open = updateNoteFor == p.id
+        let waiting = updateOnArrival == p.id
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(pickerName(p)).font(Theme.font(14, .semibold)).foregroundStyle(Theme.text)
+                        .lineLimit(1).truncationMode(.tail)
+                    canvasLine(p, h)
+                }
+                Spacer(minLength: 8)
+                Button(tr("Change", "Ändra", "Wijzigen")) { changePlan(p.id) }
+                    .buttonStyle(SoftButtonStyle()).disabled(busy)
+                Button { quickUpdate(p) } label: {
+                    if waiting { HStack(spacing: 6) { ProgressView().controlSize(.mini); Text(tr("Getting it…", "Hämtar…", "Ophalen…")) } }
+                    else { Label(tr("Update", "Uppdatera", "Bijwerken"), systemImage: "arrow.triangle.2.circlepath") }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(busy || !claudeReady)
+            }
+            if open {
+                VStack(alignment: .leading, spacing: 10) {
+                    TextField(tr("Anything the course doesn't say, e.g. \"the exam moved to 14 January\"", "Något som kursen inte säger, t.ex. \"tentan flyttades till 14 januari\"", "Alles wat de cursus niet zegt, bijv. \"het tentamen is verschoven naar 14 januari\""),
+                              text: $updateNotes, axis: .vertical)
+                        .simeonBox().disabled(busy)
+                    ownFilesRow
+                }
+                .transition(.opacity)
+            } else {
+                Button { withAnimation(flowAnimation) {
+                    if updateNoteFor != p.id { updateNotes = ""; ownFiles = [] }
+                    updateNoteFor = p.id
+                } } label: {
+                    Label(tr("Anything to know? (optional)", "Något att veta? (valfritt)", "Nog iets om te weten? (optioneel)"), systemImage: "plus")
+                        .font(Theme.font(12))
+                }
+                .buttonStyle(QuietButtonStyle()).disabled(busy)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 13)
+        .panel(radius: Look.glass ? 16 : 12)
+    }
+
+    /// When the plan last came from Canvas, said under its name (nothing is looked up: Canvas's sign-in doesn't last).
+    @ViewBuilder private func canvasLine(_ p: PlanInfo, _ h: PlanHistory?) -> some View {
+        Group {
+            if h?.canvasCourse == nil {
+                Text(tr("Not linked to a Canvas course yet: Update asks which one, once.", "Inte kopplad till en Canvas-kurs än: Uppdatera frågar vilken, en gång.", "Nog niet gekoppeld aan een Canvas-cursus: Bijwerken vraagt eenmalig welke."))
+            } else if let made = h?.made {
+                Text(tr("Last from Canvas on \(Self.niceDate(made))", "Senast från Canvas \(Self.niceDate(made))", "Laatst uit Canvas op \(Self.niceDate(made))"))
+            }
+        }
+        .font(Theme.font(12)).foregroundStyle(Theme.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Update's one press: the plan's own course pulled from Canvas (its window only if Canvas wants a sign-in, or to ask
+    /// which course a plan with no record of one is), then the update starts by itself. What to cover stays as it is.
+    private func quickUpdate(_ p: PlanInfo) {
+        guard !busy, claudeReady else { return }
+        if updateNoteFor != p.id { updateNotes = ""; ownFiles = []; updateNoteFor = "" }
+        if updatePlan != p.id { updatePlan = p.id }
+        updater.errorMessage = nil; restoreNote = nil
+        updateSource = ""; libraryOnly = false
+        budget = Goals.budget()
+        let saved = Goals.saved(budget, plan: p.id)
+        updateAim = saved?.aim ?? ""; updateAimSay = saved?.say ?? ""; updateAimFor = p.id; updateAimOpen = saved != nil
+        updateAimAsked = ("", "")
+        updateOnArrival = p.id
+        let h = histories[p.id]
+        canvasJob.open(host: h?.canvasHost ?? canvasHost, course: h?.canvasCourse, for: .update, auto: h?.canvasCourse != nil)
     }
 
     // MARK: - making flashcards, one card at a time
@@ -3898,10 +4038,7 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
             if shown {
-                Theme.md(k.text)       // Claude writes Markdown
-                    .font(Theme.font(12)).foregroundStyle(Theme.text)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                ReportText(report: k.text, size: 12)       // Claude writes Markdown
                 HStack(spacing: 10) {
                     Button(tr("Open the plan", "Öppna planen", "Open het plan")) { openSimeon(hash: "#/\(k.plan)/dash") }
                         .buttonStyle(SoftButtonStyle()).disabled(simeonPage == nil)
@@ -3919,15 +4056,11 @@ struct ContentView: View {
 
     /// The report's first lines, the whole of it a click away, and where it's kept
     private func reportBody(_ report: String) -> some View {
-        let short = Reports.short(report)
-        return VStack(alignment: .leading, spacing: 8) {
-            Theme.md(reportFull ? report : short.text)       // Claude writes Markdown
-                .font(Theme.font(12.5))
-                .foregroundStyle(Theme.text)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+        let more = Reports.lines(report).count > 5
+        return VStack(alignment: .leading, spacing: 10) {
+            ReportText(report: report, limit: reportFull ? nil : 5)       // Claude writes Markdown
             HStack(spacing: 10) {
-                if short.more {
+                if more {
                     Button(reportFull ? tr("Show less", "Visa mindre", "Minder tonen") : tr("Show the whole report", "Visa hela rapporten", "Toon het hele verslag")) {
                         withAnimation(.easeOut(duration: 0.15)) { reportFull.toggle() }
                     }
@@ -4389,10 +4522,11 @@ struct ContentView: View {
                                    ("midnight", tr("Midnight", "Midnatt", "Middernacht"))], touch: true)
             }
             .settingSpot("appearance.theme")
-            // glass or matte: only where there's glass to choose; the study page's Finish is the same setting (Prefs)
+            // glass, grey glass or matte: only where there's glass to choose; the study page's Finish is the same setting (Prefs)
             if Look.available {
-                SettingLine(tr("Finish", "Yta", "Afwerking"), info: tr("Glass, or flat as Simeon was before.", "Glas, eller platt som Simeon var förut.", "Glas, of vlak zoals Simeon eerst was.")) {
-                    segments($look, [("glass", tr("Glass", "Glas", "Glas")), ("matte", tr("Matte", "Matt", "Mat"))], touch: true)
+                SettingLine(tr("Finish", "Yta", "Afwerking"), info: tr("Glass; grey glass, with no colour behind it; or flat, as Simeon was before.", "Glas; grått glas, utan färg bakom; eller platt, som Simeon var förut.", "Glas; grijs glas, zonder kleur erachter; of vlak, zoals Simeon eerst was.")) {
+                    segments($look, [("glass", tr("Glass", "Glas", "Glas")), ("grey", tr("Grey glass", "Grått glas", "Grijs glas")),
+                                     ("matte", tr("Matte", "Matt", "Mat"))], touch: true)
                 }
                 .settingSpot("finish")
             }
@@ -4720,6 +4854,9 @@ struct ContentView: View {
             if BuildGoal.aims.contains(aim) && !plan.isEmpty {
                 updateAimAsked = (plan, aim); updateAim = aim; updateAimFor = plan; updateAimOpen = true
                 updateAimSay = Goals.saved(Goals.budget(), plan: plan)?.say ?? ""
+                changePlan(plan)              // a new aim is a change: Change, with the plan and its aim filled in
+            } else {
+                updateChanging = false        // Update, that plan's row first
             }
             openUpdate()
         }
@@ -4730,6 +4867,7 @@ struct ContentView: View {
         if host == "library" && !busy {
             if !plan.isEmpty { updatePlan = plan }
             libraryOnly = true
+            changePlan(plan.isEmpty ? updatePlan : plan)
             openUpdate()
         }
         // simeon://cards?plan=<id> — the Flashcards page of a plan with no deck yet

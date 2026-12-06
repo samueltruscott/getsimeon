@@ -65,6 +65,7 @@
     "allow-import-dismiss",
     "allow-canvas-open",
     "allow-canvas-ask",
+    "allow-plan-histories",
     "autostart:allow-is-enabled",
     "allow-login-item",
     "allow-set-login-item",

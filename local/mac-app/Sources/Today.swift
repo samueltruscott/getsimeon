@@ -563,7 +563,7 @@ enum Prefs {
     nonisolated static let allowed: [String: [String]] = [
         "theme": ["auto", "light", "dark", "midnight"], "accent": ["orange", "blue", "green", "purple", "pink", "graphite"],
         "font": ["simeon", "system", "easy", "serif"], "size": ["s", "m", "l", "xl"], "space": ["normal", "relaxed"], "voice": ["kind", "cheeky"],
-        "words": ["short", "full"], "look": ["glass", "matte"],
+        "words": ["short", "full"], "look": ["glass", "grey", "matte"],
         "tips": ["on", "off"], "pom": (5...90).map(String.init), "brk": (1...30).map(String.init), "squirrel": ["on", "off"],
         "sqWait": ["10", "20", "60", "120", "300", "900"], "moti": ["on", "off"]]
 

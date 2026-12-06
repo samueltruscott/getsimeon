@@ -20,6 +20,15 @@ pub fn history(root: &Path, plan: &str) -> Result<Value, String> {
     Ok(all.get(plan).cloned().unwrap_or(Value::Null))
 }
 
+/// Every plan's history at once (`versions.py list --json`), by plan id.
+pub fn all(root: &Path) -> Result<Value, String> {
+    let r = engine::run(root, "src/versions.py", &["list", "--json"], Duration::from_secs(60));
+    if !r.ok {
+        return Err(why(&r.err, "Couldn't read the plans' versions."));
+    }
+    serde_json::from_str(r.out.trim()).map_err(|e| e.to_string())
+}
+
 /// Save the plan as it is, before the assistant touches it, so there's a copy to go back to whatever it does.
 pub fn snapshot(root: &Path, plan: &str) -> Result<(), String> {
     let r = engine::run(root, "src/versions.py", &["snapshot", plan], Duration::from_secs(120));
