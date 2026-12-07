@@ -1,7 +1,10 @@
 // Backups to the Mac app, the page's half: a stand-in app on /health and /backup, and the
 // page run twice — once as a browser whose data was cleared, once as one with its own.
+// Its checks name BE502's questions, so it runs on the page tests/app_fixture.py builds (today's src/
+// with BE401, BE502, BE601 and BE601 W from git), not on this Mac's own Simeon.html.
 const fs = require('fs');
-const html = fs.readFileSync(require('path').join(__dirname, '..', 'Simeon.html'), 'utf8');
+const page = process.env.SIMEON_HTML || require('child_process').execFileSync('python3', [require('path').join(__dirname, 'app_fixture.py')], {encoding: 'utf8'}).trim();
+const html = fs.readFileSync(page, 'utf8');
 const js = html.match(/<script>\n([\s\S]*)<\/script>/)[1];
 let fails = 0, passes = 0;
 const ok = (l, c, d) => { c ? passes++ : fails++; console.log(`  ${c ? 'PASS' : 'FAIL'}  ${l}${d ? '  → ' + d : ''}`); };
@@ -18,7 +21,9 @@ const dayCopies = {};                           // the app's copy for each day
 
 let appUp = true;                               // whether the Simeon app is open and answering
 let fetches = 0;                                // requests the page made (the app's look out of sight makes none)
+let booted = 0;                                 // which boot is the latest: an earlier page's timers don't count against it
 function boot(saved, appBackup, win){
+  const me = ++booted;
   const store = {}; if(saved) store[saved.key] = JSON.stringify(saved.state);
   const posts = [];
   // the app's copy: what it was given last, and when
@@ -37,7 +42,7 @@ function boot(saved, appBackup, win){
     confirm: () => sayYes, alert(){}, requestAnimationFrame: () => 0, cancelAnimationFrame(){},
     setInterval: () => 0,
     fetch: async (url, o) => {
-      fetches++;
+      if(me === booted) fetches++;
       const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
       if(!/127\.0\.0\.1:8765/.test(url)) throw new Error('no network in the test: ' + url);
       if(!appUp) throw new Error('the app is shut');

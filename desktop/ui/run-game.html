@@ -115,6 +115,11 @@ const mirror = rows => rows.map(r => [...r].reverse().join(""));
 const padStill = f => mirror([...Array(RUN.oy)].map(() => "".padEnd(RUN.w, "."))
   .concat(f.map(r => ".".repeat(RUN.ox) + r.padEnd(RUN.w - RUN.ox, "."))));
 const SIM_RUN = RUN.frames.map(f => sprite(mirror(f)));
+// what can catch him is his body, head and legs, never his tail: brushing a clock with the tip of it
+// would leave you unsure whether that one was to jump or to run under. (In his own frames the tail
+// is the fur, B, from column 17 back; the legs and belly there still count.)
+const TAIL_COL = 17;
+SIM_RUN.forEach((s, n) => { s.hit = sprite(mirror(RUN.frames[n].map(r => [...r].map((c, i) => i >= TAIL_COL && c === "B" ? "." : c).join("")))).cells; });
 const SIM_IDLE = [sprite(padStill(STILL.idleA)), sprite(padStill(STILL.idleB))];
 function draw(ctx, sp, x, y, p) {
   const key = p.q;
@@ -290,13 +295,14 @@ function spawn(now) {
   const name = pool[Math.floor(Math.random() * pool.length)], k = KINDS[name], f = k.frames[0];
   const h = f.h * S;
   let y = GROUND - h + 1;
-  if (k.fly) y = GROUND - h - [22, 22, 46, 72][Math.floor(Math.random() * 4)];
+  // low enough that he must jump, or high enough to clear all of him, tail too: never in between
+  if (k.fly) y = GROUND - h - [22, 22, 58, 74][Math.floor(Math.random() * 4)];
   obs.push({name, k, x: W + 10, y, y0: y, w: f.w * S, h, born: now});   // the frame's own time: performance.now() is ahead of it, and a negative age has no frame
 }
 
 function hits(spr, sx, sy, o, of) {
   if (sx + spr.w * S < o.x || o.x + o.w < sx || sy + spr.h * S < o.y || o.y + o.h < sy) return false;
-  for (const [i, j] of spr.cells) {
+  for (const [i, j] of spr.hit || spr.cells) {
     const rx = sx + i * S + 1, ry = sy + j * S + 1, r2 = rx + S - 2, b2 = ry + S - 2;
     const c0 = Math.floor((rx - o.x) / S), c1 = Math.floor((r2 - o.x) / S);
     const w0 = Math.floor((ry - o.y) / S), w1 = Math.floor((b2 - o.y) / S);

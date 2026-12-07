@@ -3,6 +3,12 @@
 What changed in each release of Simeon, newest first: the notes as published on GitHub (samueltruscott/getsimeon).
 From v2026.10.13.5 on, each release's notes; before that, Simeon wasn't released on GitHub yet, so the weeks before are summed up at the end.
 
+## v2026.12.07 (7 December 2026)
+
+**Fixed: your phone waiting for ever.** If your Mac's study page had no plans in it, linking your phone used to leave it stuck on "Bringing your plans over…". Your Mac no longer sends an empty list, and your phone now says it hasn't been given any plans yet and asks you to open Simeon on your Mac.
+
+**Fixed: Simeon runs on Windows.** The game you play while a plan builds is now the same on Windows as on a Mac. A clock can't catch you by the tip of Simeon's tail any more, and every flying one is either a clear jump or goes right over him.
+
 ## v2026.12.06 (6 December 2026)
 
 **Update a plan in one press.** Update a plan now has two halves. Each plan has its own row saying when it last came from Canvas. Press **Update** and Simeon gets that course again, reads only what's new or changed, and adds it, and your progress stays. **Change** is for everything else, a step at a time: what to cover, anything to know, and your own files.

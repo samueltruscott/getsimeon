@@ -3528,8 +3528,11 @@ async function linkSync(){
       // renamed plan showed its built name on a phone that's new. These go first, so the phone never hears of plans not there yet
       const plans = JSON.stringify({ v: 1, courses: DATA.courses, look: S.look || {}, order: S.order || [], orderAt: S.orderAt || "", hidden: S.hidden || [], hiddenAt: S.hiddenAt || "" });
       plansV = await sha(plans);
+      // a page with no plans (an empty build, or one opened before its plans were put in) never sends an empty list: the phone
+      // would keep the plans it was last sent, not sit on "Bringing your plans over…" with nothing coming
+      if(!DATA.courses.length) plansV = S.phone.plans || (r && r.plansV) || "";
       // an empty box (a new store, or one that expired) gets the plans again, as it gets the progress
-      if(plansV !== S.phone.plans || !remote){ await linkFetch("PUT", "plans", await seal(JSON.parse(plans))); S.phone.plans = plansV; }
+      else if(plansV !== S.phone.plans || !remote){ await linkFetch("PUT", "plans", await seal(JSON.parse(plans))); S.phone.plans = plansV; }
       if(!remote) S.phone.me = "";
       await profileOut();
       meV = S.phone.me || "";
@@ -4050,6 +4053,9 @@ async function phoneBoot(){
   }catch(e){ if(!have) LINK.err = /key|open|nyckel/i.test(e.message) ? e.message
     : tr("Couldn't reach getsimeon.com — connect once to bring your plans over.", "Kunde inte nå getsimeon.com – anslut en gång för att hämta dina planer.", "Kon getsimeon.com niet bereiken — maak één keer verbinding om je plannen over te halen."); }
   await linkSync();
+  // the link works, but what the Mac shared has no plans in it: say so, rather than "Bringing your plans over…" for ever
+  if(!DATA.courses.length && linkOK() && !LINK.err) LINK.err = tr("Your Mac hasn't shared any plans yet. Open Simeon on your Mac, with your plans in it, and this fills in.",
+    "Din Mac har inte delat några planer än. Öppna Simeon på din Mac, med dina planer i, så fylls det här i.", "Je Mac heeft nog geen plannen gedeeld. Open Simeon op je Mac, met je plannen erin, en dit vult zich.");
   if(!DATA.courses.length) render();
 }
 
