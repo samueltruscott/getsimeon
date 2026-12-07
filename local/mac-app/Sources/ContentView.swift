@@ -352,10 +352,11 @@ struct ContentView: View {
         // the menu bar: the same doors as the window's own
         .onReceive(NotificationCenter.default.publisher(for: MenuAction.note)) { n in
             switch MenuAction(rawValue: n.object as? String ?? "") {
-            case .settings, .miniSimeon:
+            case .settings, .miniSimeon, .connection:
                 NSApp.activate(ignoringOtherApps: true)
                 EdgeTab.showMain()       // tucked away by miniSimeon (EdgeTab.swift), too
                 if MenuAction(rawValue: n.object as? String ?? "") == .miniSimeon { settingsTab = SettingsTab.desktop.rawValue }
+                if MenuAction(rawValue: n.object as? String ?? "") == .connection { settingsTab = "connection" }   // the page's Fix
                 showSettings = false
                 DispatchQueue.main.async { showSettings = true }
             case .checkUpdates: updates.check(simeonRoot: Updates.home); showUpdate = true

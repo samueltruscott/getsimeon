@@ -131,6 +131,8 @@ simeon.on("mini-open-settings", () => { go("settings", { tab: "desktop" }); requ
   const el = app.querySelector("[data-minisection]"), b = app.querySelector(".sheetbody");
   if (el && b) b.scrollTop += el.getBoundingClientRect().top - b.getBoundingClientRect().top - 8;
 }) });
+// the study page's Fix (server.rs /fix/act): one check's fix, here, at Settings → AI connection to watch it
+simeon.on("fix-act", a => { go("settings", { tab: "connection" }); act({ python: "setupPython", git: "installGit" }[a] || a) });
 simeon.on("canvas", e => {
   const c = S.canvas;
   if (e.phase === "ready" && !c.courses.length && c.phase !== "exporting") loadCourses()

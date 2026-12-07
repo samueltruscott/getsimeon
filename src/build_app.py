@@ -2563,6 +2563,11 @@ mark.amk.unseen{animation:amkPulse 1.6s ease-in-out infinite}
 #askBub .askM.demo a{color:var(--accent-ink)}
 #askBub .askAgain{margin-left:6px;background:none;border:0;font:inherit;font-size:12.5px;
   color:var(--accent-ink);text-decoration:underline;cursor:pointer;padding:0}
+/* Fix, beside a question that failed (fixBtn) */
+.fixBox{display:inline}
+.fixGo{margin-left:6px;background:var(--accent);color:#fff;border:0;border-radius:7px;font:inherit;font-size:12px;font-weight:600;padding:2px 9px;cursor:pointer}
+.fixNote{display:block;margin-top:5px;color:var(--ink);font-size:12.5px;line-height:1.45}
+.fixNote .fixGo{margin:4px 6px 0 0}
 /* the reply line: the same as the line a first question is typed on */
 #askBub .askRow{display:flex;align-items:center;gap:6px;margin-top:4px}
 #askBub .askFt{flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding:5px 5px 5px 11px;
@@ -11775,6 +11780,7 @@ function askProbe(){
       ASK.about = !!(j && j.ok && j.about);
       ASK.think = !!(j && j.ok && j.think);                 // what they think so far, first in the prompt
       ASK.reference = !!(j && j.ok && j.reference);         // Reference the course: an app that can look in a plan's course library
+      ASK.fix = !!(j && j.ok && j.fix);                     // Fix, beside a question that failed: the app's Check everything
       const deskWas = ASK.desk;
       ASK.desk = !!(j && j.ok && j.desk);                   // the Desk's files kept in the plan's folder, and documents made PDFs (Desk.swift)
       ASK.deskDocs = j && Array.isArray(j.deskDocs) ? j.deskDocs : [];
@@ -12790,18 +12796,18 @@ function askReply(){
 
 function askAsk(t, question, i){
   const m = t.msgs[i];
-  m.err = "";
+  m.err = ""; delete m.fix;
   if(onDemo() && !ASK.up){ m.demo = true; askDraw(); return; }
   ASK.busy = true; ASK.asking = t.id;
   askDraw();
   const prior = t.msgs.slice(0, i).map(p => ({q: p.q || "", a: p.a || ""})).filter(p => p.a);
   fetch(ASK_URL+"/ask", {method:"POST", headers:{"Content-Type":"application/json","X-Simeon": PAGE_KEY},
                          body: JSON.stringify(askPayload(question, t, prior))})
-    .then(r => r.json().then(j => ({ok:r.ok, j})))
-    .then(({ok, j}) => {
+    .then(r => r.json().then(j => ({ok:r.ok, st:r.status, j})))
+    .then(({ok, st, j}) => {
       if(ok && j && j.offTopic) m.a = bdOff();       // not about studying: the same line as the board
       else if(ok && j && j.answer) m.a = String(j.answer);
-      else m.err = (j && j.error) || tr("Simeon could not answer that.", "Simeon kunde inte svara på det.", "Simeon kon daar geen antwoord op geven.");
+      else { m.err = (j && j.error) || tr("Simeon could not answer that.", "Simeon kunde inte svara på det.", "Simeon kon daar geen antwoord op geven."); m.fix = st >= 500; }
     })
     .catch(() => { m.err = tr("Simeon isn’t listening. Is the Simeon Mac app open?", "Simeon lyssnar inte. Är Simeons Mac-app öppen?", "Simeon luistert niet. Is de Simeon-app voor Mac open?"); })
     .then(() => {
@@ -12820,6 +12826,55 @@ function askAgain(i){
   const t = askById(ASK.open);
   if(!t || !t.msgs[i] || ASK.busy) return;
   askAsk(t, t.msgs[i].q || t.text, i);
+}
+
+/* ---- Fix, beside a question that failed ----
+   The app's Check everything (Settings → AI connection), run from here: every part checked in turn. All
+   fine: the question is asked again by itself. Something wrong: what, and a button that does the fix in the
+   app. One run at a time, shown in every Fix on the page (each .fixBox is painted from FIX). */
+const FIX = {busy: false, bad: null, err: "", retry: ""};
+function fixBtn(retry){
+  if(!ASK.fix || PHONE) return "";
+  return `<span class="fixBox" data-retry="${esc(retry)}">${fixInner()}</span>`;
+}
+function fixInner(){
+  if(FIX.busy) return `<span class="fixNote">${tr("Checking every part… it asks a real test question, so it can take a minute.", "Kontrollerar varje del… det ställer en riktig testfråga, så det kan ta en minut.", "Elk onderdeel controleren… er wordt een echte testvraag gesteld, dus het kan een minuut duren.")}</span>`;
+  const go = label => `<button class="fixGo" type="button" onclick="fixRun(this)">${label}</button>`;
+  if(FIX.bad) return `<span class="fixNote"><b>${esc(FIX.bad.title)}</b>${FIX.bad.fix ? ": " + esc(FIX.bad.fix) : ""}
+      ${FIX.bad.action ? `<button class="fixGo" type="button" onclick="fixAct('${esc(FIX.bad.action)}')">${esc(FIX.bad.label || tr("Fix it", "Fixa det", "Oplossen"))}</button>` : ""}
+      ${go(tr("Check again", "Kontrollera igen", "Opnieuw controleren"))}</span>`;
+  if(FIX.err) return `<span class="fixNote">${esc(FIX.err)} ${go(tr("Fix", "Fixa", "Oplossen"))}</span>`;
+  return go(tr("Fix", "Fixa", "Oplossen"));
+}
+function fixPaint(){ document.querySelectorAll(".fixBox").forEach(b => { b.innerHTML = fixInner(); }); }
+async function fixRun(el){
+  if(FIX.busy) return;
+  const box = el && el.closest(".fixBox");
+  if(box && box.dataset.retry) FIX.retry = box.dataset.retry;
+  Object.assign(FIX, {busy: true, bad: null, err: ""}); fixPaint();
+  let j = null;
+  try{
+    const r = await fetch(ASK_URL + "/fix", {method: "POST", headers: {"Content-Type": "application/json", "X-Simeon": PAGE_KEY}, body: "{}"});
+    j = await r.json().catch(() => null);
+  }catch(e){}
+  FIX.busy = false;
+  if(!j || !Array.isArray(j.checks)) FIX.err = tr("Simeon isn't listening. Is the Simeon app open?", "Simeon lyssnar inte. Är Simeon-appen öppen?", "Simeon luistert niet. Is de Simeon-app open?");
+  else if(j.ok){
+    const retry = FIX.retry; FIX.retry = "";
+    toast(tr("Everything works now: asking again", "Allt fungerar nu: frågar igen", "Alles werkt nu: opnieuw vragen"));
+    fixPaint();
+    // only a question's own Ask again / Try again, as fixBtn was given it
+    const m = retry.match(/^(askAgain|bdRetry|cvRetry)\((?:'([^']+)',)?(\d+)\)$/);
+    if(m){ const f = {askAgain, bdRetry, cvRetry}[m[1]]; m[2] ? f(m[2], +m[3]) : f(+m[3]); }
+    return;
+  }
+  else FIX.bad = j.checks.find(c => c.ok === false) || null;
+  fixPaint();
+}
+function fixAct(action){
+  fetch(ASK_URL + "/fix/act", {method: "POST", headers: {"Content-Type": "application/json", "X-Simeon": PAGE_KEY}, body: JSON.stringify({action})})
+    .then(() => toast(tr("Over in the Simeon app. When it's done, press Check again.", "Fortsätt i Simeon-appen. När det är klart, tryck på Kontrollera igen.", "Verder in de Simeon-app. Als het klaar is, kies Opnieuw controleren.")))
+    .catch(() => {});
 }
 
 /* ---- the bubble ---- */
@@ -12857,7 +12912,7 @@ function askDraw(){
         <a href="/sv#download">Skaffa Simeon</a>`, `<b>Dit is een demo</b>, dus Simeon kan hier niet antwoorden. In je eigen Simeon antwoordt hij hier, over de zin die je markeerde, met je eigen Claude of ChatGPT.
         <a href="/nl#download">Download Simeon</a>`)}</div>`;
     else if(m.err) his = `<div class="askM bad">${esc(m.err)}
-        <button class="askAgain" type="button" onclick="askAgain(${i})">${tr("Ask again", "Fråga igen", "Opnieuw vragen")}</button></div>`;
+        <button class="askAgain" type="button" onclick="askAgain(${i})">${tr("Ask again", "Fråga igen", "Opnieuw vragen")}</button>${m.fix ? fixBtn(`askAgain(${i})`) : ""}</div>`;
     else his = `<div class="askM sim wait"><i>${tr("Simeon is thinking…", "Simeon tänker…", "Simeon denkt na…")}</i></div>`;
     return said + his;
   }).join("");
@@ -13693,7 +13748,7 @@ function bdCard(ch){
     ${ch.t.map((m, i) => `<div class="bdQ">${esc(m.q)}${chatFileNames(m)}</div>${
       m.off ? `<div class="bdA off">${esc(bdOff())}</div>`
       : m.a ? `<div class="bdA">${bdRich(m.a, null, ch.demo ? null : {ch: ch.id, i})}</div>${refSources(m)}`
-      : m.err ? `<div class="bdErr">${esc(m.err)} <button class="ib" onclick="bdRetry('${ch.id}',${i})">${tr("Try again", "Försök igen", "Probeer opnieuw")}</button></div>`
+      : m.err ? `<div class="bdErr">${esc(m.err)} <button class="ib" onclick="bdRetry('${ch.id}',${i})">${tr("Try again", "Försök igen", "Probeer opnieuw")}</button>${m.fix ? fixBtn(`bdRetry('${ch.id}',${i})`) : ""}</div>`
       : `<div class="bdA wait">${refWait(m)}<i>.</i><i>.</i><i>.</i></div>`}`).join("")}
     ${open ? `<form class="bdMore" onsubmit="bdFollow(event,'${ch.id}')">
         <input maxlength="6000" autocomplete="off" placeholder="${tr("Follow up…", "Följdfråga…", "Vervolgvraag…")}" aria-label="${tr("Follow up", "Följdfråga", "Vervolgvraag")}"
@@ -14074,7 +14129,7 @@ function bdRetry(id, i){
 }
 function bdRun(cid, ch, i){
   const m = ch.t[i];
-  m.a = ""; m.err = ""; delete m.off;
+  m.a = ""; m.err = ""; delete m.off; delete m.fix;
   BD.busy++;
   bdRepaint(cid, ch); bdPaintBox(); chatRefresh(true);
   const prior = ch.t.slice(0, i).filter(p => p.a && !p.off).map(p => ({q: p.q, a: p.a}));
@@ -14086,12 +14141,12 @@ function bdRun(cid, ch, i){
   delete m.src;
   fetch(ASK_URL + "/chat", {method: "POST", headers: {"Content-Type": "application/json", "X-Simeon": PAGE_KEY},
                             body: JSON.stringify(body)})
-    .then(r => r.json().then(j => ({ok: r.ok, j})))
-    .then(({ok, j}) => {
+    .then(r => r.json().then(j => ({ok: r.ok, st: r.status, j})))
+    .then(({ok, st, j}) => {
       if(ok) delete CHAT.out[key];
       if(ok && j && j.offTopic) m.off = true;
       else if(ok && j && j.answer){ m.a = String(j.answer).slice(0, 8000); refKeep(m, j.sources); delete m.verdict; testKeep(cid, ch, m); }
-      else m.err = (j && j.error) || tr("Simeon couldn't answer that.", "Simeon kunde inte svara på det.", "Simeon kon daar geen antwoord op geven.");
+      else { m.err = (j && j.error) || tr("Simeon couldn't answer that.", "Simeon kunde inte svara på det.", "Simeon kon daar geen antwoord op geven."); m.fix = st >= 500; }
     })
     .catch(() => { m.err = tr("Simeon isn't listening. Is the Simeon Mac app open?", "Simeon lyssnar inte. Är Simeons Mac-app öppen?", "Simeon luistert niet. Is de Simeon-app voor Mac open?"); ASK.up = false; })
     .then(() => { BD.busy = Math.max(0, BD.busy - 1); save(); bdRepaint(cid, ch); bdPaintBox(); chatRefresh(); });
@@ -14542,7 +14597,7 @@ function chatThreadHTML(ch){
     h += `<div class="cbQ"><span>${m.think ? `<small class="cbThink">${tr("You think:", "Du tror:", "Je denkt:")} ${esc(m.think)}</small>` : ""}${esc(m.q)}</span></div>${chatFileNames(m)}`;
     h += ch.demo && !m.a ? "" : m.off ? `<div class="cbA off">${esc(bdOff())}</div>`
       : m.a ? `<div class="cbA">${bdRich(m.a, null, ch.demo ? null : {ch: ch.id, i})}</div>${verdictCard(m)}${refSources(m)}`
-      : m.err ? `<div class="cbA err">${esc(m.err)} <button class="ib" onclick="bdRetry('${ch.id}',${i})">${tr("Try again", "Försök igen", "Probeer opnieuw")}</button></div>`
+      : m.err ? `<div class="cbA err">${esc(m.err)} <button class="ib" onclick="bdRetry('${ch.id}',${i})">${tr("Try again", "Försök igen", "Probeer opnieuw")}</button>${m.fix ? fixBtn(`bdRetry('${ch.id}',${i})`) : ""}</div>`
       : `<div class="cbA wait">${refWait(m)}<i>.</i><i>.</i><i>.</i></div>`;
   });
   if(ch.t.length >= chatMax(ch)) h += `<p class="chFull">${tr("That's this chat. Start a new one for the next question.", "Den här chatten är klar. Starta en ny för nästa fråga.", "Dit is deze chat. Begin een nieuwe voor de volgende vraag.")}
@@ -15915,7 +15970,7 @@ function cvCardHTML(c){
     : c.kind === "links" ? tr("In your plan · ", "I din plan · ", "In je plan · ") + pgl : pg;
   const turn = (m, i) => `${m.q ? `<div class="bdQ">${esc(m.q)}</div>` : ""}${
       m.off ? `<div class="bdA off">${esc(bdOff())}</div>`
-      : m.err ? `<div class="bdErr">${esc(m.err)} <button class="ib" onclick="cvRetry('${c.id}',${i})">${tr("Try again", "Försök igen", "Probeer opnieuw")}</button></div>`
+      : m.err ? `<div class="bdErr">${esc(m.err)} <button class="ib" onclick="cvRetry('${c.id}',${i})">${tr("Try again", "Försök igen", "Probeer opnieuw")}</button>${m.fix ? fixBtn(`cvRetry('${c.id}',${i})`) : ""}</div>`
       : m.a ? (c.kind === "cards" && i === 0 ? cvCardsHTML(c) : `<div class="bdA">${bdRich(m.a)}</div>`)
       : `<div class="bdA wait">${tr("Simeon is reading", "Simeon läser", "Simeon leest")}<i>.</i><i>.</i><i>.</i></div>`}`;
   return `<div class="cvCard${CV.from === c.id ? " from" : ""}" id="cv-${c.id}" data-id="${c.id}" style="left:${c.x}px;top:${c.y}px">
@@ -16579,7 +16634,7 @@ async function cvSnap(p, i){
 }
 async function cvRun(c, i){
   const m = c.t[i];
-  m.a = ""; m.err = ""; delete m.off;
+  m.a = ""; m.err = ""; delete m.off; delete m.fix;
   CV.busy++;
   cvPaintCard(c.id);
   try{
@@ -16592,7 +16647,7 @@ async function cvRun(c, i){
       m.a = String(j.answer).slice(0, 10000);
       if(c.kind === "cards" && i === 0) c.fc = cvParseCards(m.a);
     }
-    else m.err = (j && j.error) || tr("Simeon couldn't answer that.", "Simeon kunde inte svara på det.", "Simeon kon daar geen antwoord op geven.");
+    else { m.err = (j && j.error) || tr("Simeon couldn't answer that.", "Simeon kunde inte svara på det.", "Simeon kon daar geen antwoord op geven."); m.fix = r.status >= 500; }
   }catch(e){
     m.err = tr("Simeon isn't listening. Is the Simeon Mac app open?", "Simeon lyssnar inte. Är Simeons Mac-app öppen?", "Simeon luistert niet. Is de Simeon-app voor Mac open?"); ASK.up = false;
   }

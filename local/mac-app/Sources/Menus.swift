@@ -4,7 +4,7 @@ import SwiftUI
 /// The menu bar. Everything here does something the window already offers — the menus are
 /// the same doors, with keyboard shortcuts — so they ask the window to do it, by name.
 enum MenuAction: String {
-    case settings, miniSimeon, checkUpdates, changelog, build, update, cards, summary, openSimeon, gettingStarted
+    case settings, connection, miniSimeon, checkUpdates, changelog, build, update, cards, summary, openSimeon, gettingStarted
 
     static let note = Notification.Name("SimeonMenu")
     func post() { NotificationCenter.default.post(name: Self.note, object: rawValue) }

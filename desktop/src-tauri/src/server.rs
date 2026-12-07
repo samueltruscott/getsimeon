@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::time::Duration;
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 use tiny_http::{Header, Method, Request, Response, Server};
 
 pub fn port() -> u16 {
@@ -155,7 +155,7 @@ fn handle(mut req: Request) {
                 // not in this app yet: the page doesn't offer what isn't here (desktop/README.md, Phase 4)
                 "reminders": true, "backup": true, "turnOnReminders": false, "turnOffReminders": take_turn_off_reminders(),
                 "restore": true, "delete": root.is_some(),
-                "profile": true, "prefs": true, "time": true, "seasonShare": true, "remindShare": true, "restoreAsk": backups::ask().is_some(), "app": "desktop",
+                "profile": true, "prefs": true, "time": true, "seasonShare": true, "remindShare": true, "restoreAsk": backups::ask().is_some(), "app": "desktop", "fix": true,
                 "desk": root.is_some(), "deskDocs": desk::DOCUMENTS,
                 // the study page on disk, for a tab opened before it was last written to reload
                 "page": page_at(root.as_deref()), "pagePath": root.as_deref().map(|r| r.join("Simeon.html").display().to_string()),
@@ -335,6 +335,41 @@ fn handle(mut req: Request) {
             Err(e) => reply(req, 500, Some(json!({"error": e})), o),
         };
     }
+    // Fix, beside a question that failed: Settings → Connection's Check everything, run from the page.
+    // /fix/act does one check's fix in the app, brought forward at Settings → Connection to watch it.
+    if post && path.starts_with("/fix") {
+        if path.starts_with("/fix/act") {
+            let action = body.get("action").and_then(|v| v.as_str()).unwrap_or("");
+            if !["install", "signin", "python", "git", "help"].contains(&action) {
+                return reply(req, 400, Some(json!({"error": "No such fix."})), o);
+            }
+            if let Some(app) = APP.get() {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.unminimize();
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+            }
+            emit("fix-act", json!(action));
+            return reply(req, 200, Some(json!({"ok": true})), o);
+        }
+        let mut list = crate::checks::run_all();
+        let who = Assistant::chosen();
+        for c in list.iter_mut() {
+            let label = match c.get("action").and_then(|a| a.as_str()) {
+                Some("install") if who.local() => crate::lang::tr("Set up Ollama", "Installera Ollama", "Ollama instellen"),
+                Some("install") => crate::lang::tr("Install and sign in", "Installera och logga in", "Installeren en inloggen"),
+                Some("signin") => crate::lang::tr("Sign in", "Logga in", "Inloggen"),
+                Some("python") => crate::lang::tr("Set up Python", "Installera Python", "Python instellen"),
+                Some("git") => crate::lang::tr("Install Git", "Installera Git", "Git installeren"),
+                Some("help") => crate::lang::tr("Help", "Hjälp", "Help"),
+                _ => continue,
+            };
+            c["label"] = json!(label);
+        }
+        let ok = !list.iter().any(|c| c.get("ok") == Some(&json!(false)));
+        return reply(req, 200, Some(json!({"ok": ok, "checks": list})), o);
+    }
     let chat = path.starts_with("/chat");
     if !(post && (path.starts_with("/ask") || chat)) {
         return reply(req, 404, Some(json!({"error": "No such thing here."})), o);
@@ -412,7 +447,18 @@ fn ask(body: &Value, chat: bool) -> (u16, Value) {
     // a cheat sheet is pages of writing, not a reply: it may take a few minutes
     let limit = if kind == "cheatsheet" { Duration::from_secs(600) } else { TIMEOUT };
     let names: Vec<String> = files.iter().map(|p| file_name(p)).collect();
-    let answer = run(&bin, who, &prompt, &names, limit);
+    let mut answer = run(&bin, who, &prompt, &names, limit);
+    // Nothing back, or it wouldn't start: often a copy that was updated or moved since it was found. Found
+    // afresh (what Check everything does) and, if that's another copy or it gave nothing, asked once more.
+    if let Err(why) = &answer {
+        let empty = why.ends_with("gave nothing back.");
+        if empty || why.starts_with("Couldn't start") {
+            crate::proc::refresh();
+            if let Some(again) = who.find(true).filter(|b| empty || *b != bin) {
+                answer = run(&again, who, &prompt, &names, limit);
+            }
+        }
+    }
     forget(&files);
     match answer {
         Ok(text) => {

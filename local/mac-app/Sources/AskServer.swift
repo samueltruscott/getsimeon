@@ -185,7 +185,7 @@ final class AskServer: ObservableObject {
                              "reference": askEnabled && !simeonRoot.isEmpty,
                              "reminders": remindersEnabled, "backup": backupsEnabled,
                              "turnOnReminders": turnOn, "turnOffReminders": turnOff, "restore": true, "delete": !simeonRoot.isEmpty,
-                             "marks": ChatMarks.waiting, "profile": true, "prefs": true, "time": true, "seasonShare": true, "remindShare": true, "restoreAsk": RestoreAsk.current != nil, "devices": true, "calendarSync": true, "calendarOn": CalendarSync.on,
+                             "marks": ChatMarks.waiting, "profile": true, "prefs": true, "time": true, "seasonShare": true, "remindShare": true, "restoreAsk": RestoreAsk.current != nil, "devices": true, "calendarSync": true, "calendarOn": CalendarSync.on, "fix": true,
                              "desk": !simeonRoot.isEmpty, "deskDocs": Array(Desk.documents.keys).sorted()]
                              .merging(Self.pageOnDisk(simeonRoot)) { a, _ in a }, origin: origin)
             return
@@ -428,6 +428,31 @@ final class AskServer: ObservableObject {
             }
             return
         }
+        // Fix, beside a question that failed: Settings → Connection's Check everything, run from the page.
+        // /fix/act does one check's fix, with the app brought forward at Settings → Connection to watch it.
+        if method == "POST", path.hasPrefix("/fix") {
+            let who = assistant, custom = binPath
+            if path.hasPrefix("/fix/act") {
+                let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+                guard let a = Check.Fix(rawValue: json["action"] as? String ?? "") else {
+                    send(conn, 400, ["error": "No such fix."], origin: origin); return
+                }
+                if a == .install || a == .signIn {        // MenuAction.connection, by name (Menus.swift isn't in the tests' build)
+                    NotificationCenter.default.post(name: Notification.Name("SimeonMenu"), object: "connection")
+                }
+                Checks.act(a, who, customPath: custom)
+                send(conn, 200, ["ok": true], origin: origin)
+                return
+            }
+            let py = pythonPath, root = simeonRoot
+            Task.detached(priority: .userInitiated) {
+                let list = Checks.run(who, customPath: custom, python: py, simeonRoot: root)
+                await MainActor.run {
+                    self.send(conn, 200, ["ok": !list.contains { $0.ok == false }, "checks": list.map { $0.json(who) }], origin: origin)
+                }
+            }
+            return
+        }
         let chat = path.hasPrefix("/chat")      // the board: a question about the whole course
         guard method == "POST", path.hasPrefix("/ask") || chat else {
             send(conn, 404, ["error": "No such thing here."], origin: origin)
@@ -492,7 +517,14 @@ final class AskServer: ObservableObject {
             }
             // a cheat sheet is pages of writing, not a reply: it may take a few minutes
             let long = (json["kind"] as? String) == "cheatsheet"
-            let answer = Self.run(bin: bin, who: who, prompt: prompt, image: image, images: extra, limit: long ? 600 : Self.timeout)
+            var first = Self.run(bin: bin, who: who, prompt: prompt, image: image, images: extra, limit: long ? 600 : Self.timeout)
+            // Nothing back, or it wouldn't start: often a copy that was updated or moved since it was found. Found
+            // afresh (what Check everything does) and, if that's another copy or it gave nothing, asked once more.
+            if case .failure(let why) = first, Self.worthAgain(why),
+               let again = who.find(custom: custom, fresh: true), again != bin || why.hasSuffix("gave nothing back.") {
+                first = Self.run(bin: again, who: who, prompt: prompt, image: image, images: extra, limit: long ? 600 : Self.timeout)
+            }
+            let answer = first
             if let image { try? FileManager.default.removeItem(atPath: image) }
             forget()
             await MainActor.run {
@@ -1102,6 +1134,11 @@ final class AskServer: ObservableObject {
     }
 
     nonisolated enum Answer { case success(String), failure(String) }
+
+    /// A failure that asking again might mend: not one that only the student can (signed out, usage gone), nor a slow one.
+    nonisolated static func worthAgain(_ why: String) -> Bool {
+        why.hasSuffix("gave nothing back.") || why.hasPrefix("Couldn't start")
+    }
 
     /// One prompt in, the answer out, with no tools and nothing to read (the home screen's chat
     /// asks this way too).

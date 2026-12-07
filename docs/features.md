@@ -1013,6 +1013,12 @@ read them (build-subject step 1); `changes.py` ignores `course.json`'s `exported
 signed in (Ollama: running), the internet reaches the company, a real one-line test question answered, Simeon's Python, room on
 the disk, and on Windows Git for Claude Code; each failure says what to do with a button that does it. Where the assistant isn't
 found but the Claude or ChatGPT chat app is (`Assistant.chatApp`, `assistant::chat_app`), the install guide says they're different.
+The same checks run from the study page: a question that failed in the app (a 5xx: the Ask bubble, the board's chat, the Desk) gets
+a **Fix** beside its error (`fixBtn` in `build_app.py`), which POSTs `/fix` (`AskServer`, `server.rs`; `/health` says `fix`).
+All fine: the question is asked again by itself (only its own `askAgain`/`bdRetry`/`cvRetry`). Something wrong: the first failing
+check, its fix, and its button, which POSTs `/fix/act` and does it in the app, brought forward at Settings → AI connection.
+Before any of that, an ask that came back empty or wouldn't start finds the assistant afresh and asks once more
+(`AskServer.worthAgain`, and the same in `server.rs`'s `ask`): a copy updated or moved since it was found.
 A job that stops on a known problem (no internet, the service busy, disk full, Git missing, a file it couldn't open, Ollama not
 running) says what to do above what it said (`BuildRunner.fixFor`, `assistant::fix_for`). Codex's sandbox refusing a build before it has written anything ("This session is read-only, and policy rejected …", `Assistant.sandboxBlocked`; it happened on a Mac's first build, and the same job again went through) starts the job again by itself, once, on the Mac (`BuildRunner.wroteSince`: no subject folder changed since it started); on Windows a build runs without Codex's sandbox at all, as Claude Code does there. Everything a job's assistant says,
 its command first, goes to `job.log` beside the backups (`JobLog` in `BuildRunner.swift`, `jobs.rs`), started again with each

@@ -444,5 +444,38 @@ const rules = [
 ];
 rules.forEach(([label, re]) => ok(label, re.test(js)));
 
-console.log(`\n${passes} checks passed, ${fails} failed.`);
-process.exit(fails ? 1 : 0);
+// Fix, beside a question that failed: the app's Check everything, run from the page. A fake app answers /fix.
+(async () => {
+  console.log('\nFix, beside a failed question:');
+  let reply = null, sent = [], again = 0;
+  const boxes = [{ dataset: { retry: 'askAgain(0)' }, innerHTML: '' }];
+  const sb = { ...sandbox,
+    fetch: async (url, opts) => { sent.push([url, opts && opts.body]); return { ok: true, status: 200, json: async () => reply }; },
+    document: { ...sandbox.document, querySelectorAll: sel => (sel === '.fixBox' ? boxes : []) } };
+  const F = new Function(...Object.keys(sb), js + `
+    ;askAgain = () => { globalThis.__again(); };
+    return { ASK, FIX, fixBtn, fixRun, fixInner };`)(...Object.values(sb));
+  globalThis.__again = () => again++;
+  ok('no Fix from an app that has none', F.fixBtn('askAgain(0)') === '');
+  F.ASK.fix = true;
+  ok('Fix from an app that has it', /class="fixGo"/.test(F.fixBtn('askAgain(0)')) && /data-retry="askAgain\(0\)"/.test(F.fixBtn('askAgain(0)')));
+  const btn = { closest: () => boxes[0] };
+  reply = { ok: false, checks: [{ title: 'Claude Code is installed', ok: true }, { title: 'Signed in to Claude', ok: false, fix: 'Press Sign in.', action: 'signIn', label: 'Sign in' }] };
+  await F.fixRun(btn);
+  ok('it asks the app to check', sent.some(([u]) => /\/fix$/.test(u)));
+  ok('something wrong: the first thing, what to do, and its button', /Signed in to Claude/.test(boxes[0].innerHTML) && /fixAct\('signIn'\)/.test(boxes[0].innerHTML) && /Check again/.test(boxes[0].innerHTML), boxes[0].innerHTML);
+  ok('…and nothing asked again', again === 0);
+  reply = { ok: true, checks: [{ title: 'Claude Code answers a question', ok: true }] };
+  await F.fixRun(btn);
+  ok('all fine: the question is asked again by itself', again === 1);
+  ok('…and the Fix is back to a plain button', /class="fixGo"/.test(boxes[0].innerHTML) && !/Signed in/.test(boxes[0].innerHTML));
+  boxes[0].dataset.retry = 'alert(1)';
+  await F.fixRun(btn);
+  ok('only a retry of its own is ever run', again === 1);
+  reply = null;
+  await F.fixRun(btn);
+  ok('no app: says so', /listening/.test(boxes[0].innerHTML));
+
+  console.log(`\n${passes} checks passed, ${fails} failed.`);
+  process.exit(fails ? 1 : 0);
+})();

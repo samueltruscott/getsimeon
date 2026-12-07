@@ -3,6 +3,12 @@
 What changed in each release of Simeon, newest first: the notes as published on GitHub (samueltruscott/getsimeon).
 From v2026.10.13.5 on, each release's notes; before that, Simeon wasn't released on GitHub yet, so the weeks before are summed up at the end.
 
+## v2026.12.07.2 (7 December 2026)
+
+**A Fix button when Simeon can't answer.** If a question on your study page fails, in Ask Simeon, the chat or the Desk, there's now a **Fix** beside the error. Simeon checks every part of the connection, just like Check everything under Settings → AI connection. If it all works, he asks your question again by himself. If something doesn't, it tells you what, with a button that sorts it out in the Simeon app.
+
+**Fewer "gave nothing back" errors.** When your assistant gives back nothing, or won't start, Simeon now looks for it again and asks once more by himself before telling you something went wrong. That usually happens just after Claude Code or Codex updates itself.
+
 ## v2026.12.07 (7 December 2026)
 
 **Fixed: your phone waiting for ever.** If your Mac's study page had no plans in it, linking your phone used to leave it stuck on "Bringing your plans over…". Your Mac no longer sends an empty list, and your phone now says it hasn't been given any plans yet and asks you to open Simeon on your Mac.

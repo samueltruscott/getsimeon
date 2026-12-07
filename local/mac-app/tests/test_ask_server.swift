@@ -65,6 +65,14 @@ let health = await call("GET", "/health", origin: "null")
 ok("/health answers a local page", health.status == 200 && (health.json["ok"] as? Bool) == true)
 ok("…and says the page may call it",
    health.headers["access-control-allow-origin"] == "null")
+ok("…and that a failed question can have a Fix", (health.json["fix"] as? Bool) == true)
+let noFix = await call("POST", "/fix/act", origin: "null", body: ["action": "rm -rf"])
+ok("Fix does only the fixes it has", noFix.status == 400, "\(noFix.status)")
+let strangerFix = await call("POST", "/fix", origin: "null", body: [:], key: "not-the-key")
+ok("…and only for this Mac's own page", strangerFix.status == 403, "\(strangerFix.status)")
+ok("an empty answer, or one that wouldn't start, is asked again; signed out or slow isn't",
+   AskServer.worthAgain("Claude Code gave nothing back.") && AskServer.worthAgain("Couldn't start Claude Code: gone")
+   && !AskServer.worthAgain("Claude Code isn't signed in. Open the Simeon Mac app and sign in.") && !AskServer.worthAgain("Claude Code took too long."))
 
 let asked = await call("POST", "/ask", origin: "null", body: [
     "question": "Since e^-x > 0 always, the system is:",
