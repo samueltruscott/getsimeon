@@ -5,24 +5,38 @@ import Foundation
 /// assistant's tools need python3 and node from wherever they happen to be installed.
 enum Shell {
     static let path: String = {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        p.arguments = ["-lc", "echo $PATH"]
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = Pipe()
-        var path = ""
-        if (try? p.run()) != nil {
-            path = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            p.waitUntilExit()
-        }
+        let path = loginPath() ?? ""
         let extra = ["/usr/local/bin", "/opt/homebrew/bin", NSHomeDirectory() + "/.local/bin",
                      "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
         return (path.split(separator: ":").map(String.init) + extra)
             .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
             .joined(separator: ":")
     }()
+
+    /// What the login shell says PATH is, or nil. Its startup files can print, prompt or leave something running
+    /// (an ssh or gpg agent) that would hold a pipe open for ever, so, as `fromShell` does, the answer goes to a
+    /// file of its own, the shell has nothing to read or write, and it gets a few seconds.
+    static func loginPath(shell: String = "/bin/zsh", timeout: TimeInterval = 4) -> String? {
+        let fm = FileManager.default
+        let out = fm.temporaryDirectory.appendingPathComponent("simeon-path-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: out) }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: shell)
+        p.arguments = ["-lc", "printf '%s' \"$PATH\" > \"$SIMEON_PATH_OUT\""]
+        var env = ProcessInfo.processInfo.environment
+        env["SIMEON_PATH_OUT"] = out.path
+        p.environment = env
+        p.standardInput = FileHandle.nullDevice
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return nil }
+        let killer = DispatchWorkItem { if p.isRunning { kill(p.processIdentifier, SIGKILL) } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)
+        p.waitUntilExit()
+        killer.cancel()
+        let text = (try? String(contentsOf: out, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return text.isEmpty ? nil : text
+    }
 
     /// The PATH to run a program with: its own folder first. A version manager (nvm,
     /// Volta) keeps node beside claude, and a script that starts "env node" needs it.
@@ -104,8 +118,13 @@ enum Assistant: String, CaseIterable, Identifiable {
     nonisolated static func ollamaModels() -> [String]? {
         ollamaAll().map { $0.filter { $0.size <= ollamaBudget }.map(\.name) }
     }
-    /// Every model Ollama has here, with its size; nil when Ollama isn't running.
+    /// Every model Ollama has here, with its size; nil when Ollama isn't running. Simeon's own copies with a longer
+    /// context (`ollamaDerivedName`) are left out: they're the same model, never one to choose.
     nonisolated static func ollamaAll() -> [(name: String, size: Int64)]? {
+        ollamaTags().map { $0.filter { !ollamaIsDerived($0.name) } }
+    }
+    /// What /api/tags lists, Simeon's own copies included; embedding models left out. nil when Ollama isn't running.
+    nonisolated static func ollamaTags() -> [(name: String, size: Int64)]? {
         guard let url = URL(string: ollamaURL + "/api/tags") else { return nil }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3)
         req.httpMethod = "GET"
@@ -135,6 +154,166 @@ enum Assistant: String, CaseIterable, Identifiable {
         return have.first(where: { $0.hasPrefix("gpt-oss") }) ?? have.first
     }
 
+    // MARK: - Ollama: how much it reads at once
+
+    /// Ollama gives a model 4k tokens of context unless told otherwise (under 24 GB of graphics memory), and
+    /// silently drops the front of anything longer: the instructions first. Codex never says how much it wants.
+    /// So each job runs on a copy of the model with its context set (`ollamaDerivedName`, made once, no weights
+    /// copied) and Codex is told the same size. This is the size: the longest of 64k, 32k and 16k tokens the
+    /// model takes and whose cache fits in half of the memory left beside it (less 2 GiB for everything else);
+    /// else 8k. A pure function of what /api/tags and /api/show say, so it's tested; assistant::ollama_context
+    /// on Windows is the same, figure for figure.
+    nonisolated static func ollamaContext(modelSize: Int64, memory: Int64, info: [String: Any]) -> Int {
+        func num(_ k: String) -> Int64? {
+            if let a = info[k] as? [Any] { return a.compactMap { ($0 as? NSNumber)?.int64Value }.max() }
+            return (info[k] as? NSNumber)?.int64Value
+        }
+        let arch = info["general.architecture"] as? String ?? ""
+        let maxCtx = num(arch + ".context_length").flatMap { $0 > 0 ? $0 : nil } ?? 8192
+        var perTok: Int64 = 131_072
+        let headDim = num(arch + ".attention.key_length")
+            ?? { () -> Int64? in
+                guard let e = num(arch + ".embedding_length"), let h = num(arch + ".attention.head_count"), h > 0 else { return nil }
+                return e / h }()
+        if let blocks = num(arch + ".block_count"), let kv = num(arch + ".attention.head_count_kv"), let d = headDim,
+           blocks > 0, kv > 0, d > 0 {
+            perTok = 2 * blocks * kv * d * 2                                   // K and V, f16
+            if info[arch + ".attention.sliding_window"] != nil { perTok /= 2 }  // gpt-oss: half its layers look back 128
+        }
+        let gib: Int64 = 1_073_741_824
+        let spare = modelSize >= memory ? 0 : max(0, memory - modelSize - 2 * gib)
+        let budget = spare / 2
+        for c: Int64 in [65_536, 32_768, 16_384] where c <= maxCtx {
+            let (need, over) = c.multipliedReportingOverflow(by: perTok)
+            if !over && need <= budget { return Int(c) }
+        }
+        return Int(min(8192, maxCtx))
+    }
+
+    /// The copy of `base` with `ctx` tokens of context: `repo:tag-simeon16k` (tag "latest" when there's none).
+    nonisolated static func ollamaDerivedName(_ base: String, ctx: Int) -> String {
+        let parts = base.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        let repo = String(parts[0]), tag = parts.count > 1 && !parts[1].isEmpty ? String(parts[1]) : "latest"
+        return "\(repo):\(tag)-simeon\(ctx / 1024)k"
+    }
+    /// One of Simeon's copies (its tag has "-simeon" in it): never offered in a list of models.
+    nonisolated static func ollamaIsDerived(_ name: String) -> Bool {
+        guard let i = name.firstIndex(of: ":") else { return false }
+        return name[name.index(after: i)...].contains("-simeon")
+    }
+
+    /// What /api/show said of each model, and the copies made: asked once a run of the app.
+    private final class OllamaKept: @unchecked Sendable {
+        let lock = NSLock()
+        var show: [String: (thinks: Bool, info: [String: Any])] = [:]
+        var made: [String: String] = [:]
+    }
+    nonisolated private static let ollamaKept = OllamaKept()
+
+    /// /api/show for a model: whether it can think first (its capabilities), and its model_info. Kept once read.
+    nonisolated static func ollamaShow(_ model: String) -> (thinks: Bool, info: [String: Any]) {
+        ollamaKept.lock.lock()
+        if let s = ollamaKept.show[model] { ollamaKept.lock.unlock(); return s }
+        ollamaKept.lock.unlock()
+        guard let url = URL(string: ollamaURL + "/api/show") else { return (false, [:]) }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3)
+        req.httpMethod = "POST"
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["model": model])
+        let done = DispatchSemaphore(value: 0)
+        var got: (thinks: Bool, info: [String: Any])?
+        URLSession.shared.dataTask(with: req) { data, resp, _ in
+            if (resp as? HTTPURLResponse)?.statusCode == 200, let data,
+               let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+                got = ((o["capabilities"] as? [String])?.contains("thinking") ?? false, o["model_info"] as? [String: Any] ?? [:])
+            }
+            done.signal()
+        }.resume()
+        _ = done.wait(timeout: .now() + 4)
+        guard let got else { return (false, [:]) }          // not kept: asked again next time
+        ollamaKept.lock.lock(); ollamaKept.show[model] = got; ollamaKept.lock.unlock()
+        return got
+    }
+
+    /// The model a job runs on and the context it gets, without making anything: for the stepped build, which
+    /// asks Ollama itself (`--model`, `--ctx`). nil when no model fits this Mac.
+    nonisolated static func ollamaJobModel(chosen: String) -> (model: String, ctx: Int)? {
+        guard let all = ollamaAll(), let m = ollamaModel(chosen: chosen) else { return nil }
+        let size = all.first(where: { $0.name == m })?.size ?? Int64.max
+        return (m, ollamaContext(modelSize: size, memory: Int64(ProcessInfo.processInfo.physicalMemory), info: ollamaShow(m).info))
+    }
+
+    /// The copy of `base` with `ctx` tokens, made once (POST /api/create, no weights copied: a new manifest, made
+    /// in a moment) when /api/tags doesn't list it yet. Any failure: the base model, which runs as before.
+    nonisolated static func ollamaEnsureDerived(_ base: String, ctx: Int) -> String {
+        let name = ollamaDerivedName(base, ctx: ctx)
+        ollamaKept.lock.lock()
+        if let m = ollamaKept.made[name] { ollamaKept.lock.unlock(); return m }
+        ollamaKept.lock.unlock()
+        var use = base
+        if let tags = ollamaTags() {
+            if tags.contains(where: { $0.name == name }) { use = name }
+            else if let url = URL(string: ollamaURL + "/api/create") {
+                var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+                req.httpMethod = "POST"
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                req.httpBody = try? JSONSerialization.data(withJSONObject: [
+                    "model": name, "from": base, "parameters": ["num_ctx": ctx], "stream": false] as [String: Any])
+                let done = DispatchSemaphore(value: 0)
+                var ok = false
+                URLSession.shared.dataTask(with: req) { data, resp, _ in
+                    if (resp as? HTTPURLResponse)?.statusCode == 200, let data,
+                       let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+                        ok = (o["status"] as? String) == "success" && o["error"] == nil
+                    }
+                    done.signal()
+                }.resume()
+                _ = done.wait(timeout: .now() + 35)
+                if ok { use = name }
+            }
+        } else { return base }                            // Ollama not answering: nothing kept, tried again next time
+        // kept either way: a copy Ollama wouldn't make isn't asked for again until Simeon starts again
+        ollamaKept.lock.lock(); ollamaKept.made[name] = use; ollamaKept.lock.unlock()
+        return use
+    }
+
+    /// Codex's flags for a job on Ollama, from what's been worked out (so it's tested without Ollama): the model
+    /// (the copy with its context, or the base), told not to think when it can't, and the context Codex may fill,
+    /// summed up at three quarters of it. These come after a build's own 160k setting, so they win.
+    nonisolated static func ollamaFlags(model: String, ctx: Int, thinks: Bool) -> [String] {
+        var flags = ["--oss", "--local-provider", "ollama", "-m", model]
+        // Codex asks a model to think first; a small one that can't (Llama 3.2) refuses, so it's told not to
+        if !thinks { flags += ["-c", "model_reasoning_effort=\"none\""] }
+        flags += ["-c", "model_context_window=\(ctx)", "-c", "model_auto_compact_token_limit=\(ctx * 3 / 4)"]
+        // and one command's output kept to a quarter of that room, at most the usual 6k: a small room isn't filled by one
+        flags += ["-c", "tool_output_token_limit=\(min(codexOutputCap, ctx / 4))"]
+        return flags
+    }
+
+    // MARK: - Ollama: the honest warning
+
+    /// Small for building plans: a model under 12 GB on disk (about 20B parameters or fewer), or a computer with
+    /// less than 32 GB of memory. 31 GiB is the line, as a "32 GB" PC may say a little less (memory kept for its
+    /// graphics). Plans still build, with more left unchecked and much more slowly: it's said, never blocked.
+    /// assistant::ollama_small on Windows, the same.
+    nonisolated static func ollamaSmall(modelSize: Int64, memory: Int64) -> Bool {
+        modelSize < 12_000_000_000 || memory < 31 * 1_073_741_824
+    }
+    /// The memory as it's sold: 16 GiB is "16".
+    nonisolated static func memoryGB(_ memory: Int64) -> Int { Int((Double(memory) / 1_073_741_824).rounded()) }
+
+    /// The warning, for the model a job would run on, when it's small for plans; nil when it isn't, or there's
+    /// no model. Asks Ollama, so off the main thread.
+    nonisolated static func ollamaSmallWarning(chosen: String) -> String? {
+        guard let all = ollamaAll(), let m = ollamaModel(chosen: chosen) else { return nil }
+        let size = all.first(where: { $0.name == m })?.size ?? Int64.max
+        let mem = Int64(ProcessInfo.processInfo.physicalMemory)
+        guard ollamaSmall(modelSize: size, memory: mem) else { return nil }
+        let gb = memoryGB(mem)
+        return tr("\(m) on a Mac with \(gb) GB of memory is small for building plans. It works, but a plan built this way will have more parts Simeon couldn't check, and it takes much longer. A larger model on a computer with much more memory (32 GB or more) does better.",
+                  "\(m) på en Mac med \(gb) GB minne är i minsta laget för att bygga planer. Det fungerar, men en plan som byggs så får fler delar som Simeon inte kunde kontrollera, och det tar mycket längre tid. En större modell på en dator med mycket mer minne (32 GB eller mer) klarar det bättre.",
+                  "\(m) op een Mac met \(gb) GB geheugen is aan de kleine kant om plannen te maken. Het werkt, maar een plan dat zo gemaakt wordt, heeft meer onderdelen die Simeon niet kon controleren, en het duurt veel langer. Een groter model op een computer met veel meer geheugen (32 GB of meer) doet het beter.")
+    }
+
     /// Codex's own folder when it runs on Ollama: one of Simeon's, never signed in. A Codex signed in to ChatGPT
     /// talks to chatgpt.com even when its model is local (seen: 8 to 10 connections a question); one never signed
     /// in talks only to Ollama on this computer. So "nothing leaves this Mac" holds for every student.
@@ -144,32 +323,17 @@ enum Assistant: String, CaseIterable, Identifiable {
         return dir.path
     }
 
-    /// Codex's flags for running on Ollama, with the model.
+    /// Codex's flags for running on Ollama, with the model: worked out here (the model, its context, the copy
+    /// with that context), then `ollamaFlags(model:ctx:thinks:)`.
     nonisolated static func ollamaFlags(model: String) -> [String] {
         // no model that fits: one that can't exist, so Codex stops at once with a clear error, never a frozen Mac
-        guard let m = ollamaModel(chosen: model) else { return ["--oss", "--local-provider", "ollama", "-m", "no-model-fits-this-mac"] }
-        var flags = ["--oss", "--local-provider", "ollama", "-m", m]
-        // Codex asks a model to think first; a small one that can't (Llama 3.2) refuses, so it's told not to
-        if !ollamaThinks(m) { flags += ["-c", "model_reasoning_effort=\"none\""] }
-        return flags
+        guard let (m, ctx) = ollamaJobModel(chosen: model) else { return ["--oss", "--local-provider", "ollama", "-m", "no-model-fits-this-mac"] }
+        return ollamaFlags(model: ollamaEnsureDerived(m, ctx: ctx), ctx: ctx, thinks: ollamaThinks(m))
     }
 
-    /// Can this model think before answering (Ollama's own word for it, in /api/show's capabilities)?
-    nonisolated static func ollamaThinks(_ model: String) -> Bool {
-        guard let url = URL(string: ollamaURL + "/api/show") else { return false }
-        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3)
-        req.httpMethod = "POST"
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["model": model])
-        let done = DispatchSemaphore(value: 0)
-        var thinks = false
-        URLSession.shared.dataTask(with: req) { data, _, _ in
-            if let data, let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-               let caps = o["capabilities"] as? [String] { thinks = caps.contains("thinking") }
-            done.signal()
-        }.resume()
-        _ = done.wait(timeout: .now() + 4)
-        return thinks
-    }
+    /// Can this model think before answering (Ollama's own word for it, in /api/show's capabilities)? The base
+    /// model's: a copy says the same.
+    nonisolated static func ollamaThinks(_ model: String) -> Bool { ollamaShow(model).thinks }
 
     /// Installing it: `installCommand`, `openInstall` and the steps (InstallGuide.swift).
 
@@ -723,6 +887,30 @@ enum Assistant: String, CaseIterable, Identifiable {
     /// Codex prints what it is doing as plain text; Claude Code can stream it as JSON.
     var streamsJSON: Bool { self == .claude }
 
+    /// A plan built in small steps (`course_context build-steps`): Simeon's engine drives, and the model only answers
+    /// one small job at a time. Always on Ollama, whose models can't hold the whole procedure; on Codex only with the
+    /// hidden setting `steppedBuildCodex` (to try it); never on Claude Code. Off, a build is the one job it always was.
+    /// assistant::stepped_build on Windows (its store key `stepped_build_codex`).
+    static let steppedBuildCodexKey = "steppedBuildCodex"
+    func steppedBuild(_ d: UserDefaults = .standard) -> Bool {
+        switch self {
+        case .ollama: return true
+        case .codex: return d.bool(forKey: Self.steppedBuildCodexKey)
+        case .claude: return false
+        }
+    }
+    var steppedBuild: Bool { steppedBuild() }
+
+    /// Codex as a stepped build's model (`--runner command --argv`): run read-only like an Ask, never asking, the
+    /// prompt on stdin (`-`) and its answer to the file the engine names (`{out}`). assistant::codex_step_argv.
+    static func codexStepArgv(bin: String, model: String) -> [String] {
+        var a = [bin, "exec", "-", "--sandbox", "read-only", "-c", "approval_policy=\"never\"", "--skip-git-repo-check"]
+        if !model.isEmpty { a += ["--model", model] }
+        return a + ["-o", "{out}"]
+    }
+    /// The room a Codex job is said to have in a stepped build: its models hold far more than any one job needs.
+    static let codexStepCtx = 128_000
+
     /// Simeon's Python, every way a build writes it: from the Simeon folder (as the procedure
     /// does), from inside local/ after a `cd local`, or by its whole path. A rule matches only the
     /// command as written, and a build stops on the first one it isn't allowed.
@@ -737,6 +925,99 @@ enum Assistant: String, CaseIterable, Identifiable {
         + "from the Simeon folder, as its own command: no cd first, no && or ; chains. That is what you have "
         + "permission to run. Quote a path with spaces in it; don't copy or link a file to get around them."
 
+    /// Simeon's own program files in the Simeon folder, which the app runs itself, outside any assistant's sandbox:
+    /// the engine and its Python, the page's builder and the plans' loader, the tests, the Node stand-in, the skills.
+    /// A job never needs to change them; a course file that talked the assistant into it could make the app run
+    /// anything (review X1-2). Claude Code is denied writing them; CodeGuard checks them after every job, any assistant.
+    /// jobs::PROTECTED on Windows: the same list.
+    static let protectedPaths = ["local/course_context", "local/.venv", "local/requirements.txt", "src/build_app.py",
+                                 "src/versions.py", "src/import_plan.py", "src/subjects/__init__.py", "src/subjects/_lib",
+                                 "tools", "tests", ".claude"]
+
+    /// The tests a job runs with node, by name: `node` alone would run any script (review X3-3). assistant::NODE_RULES.
+    static let nodeRules = ["Bash(node tests/test_subjects.js:*)", "Bash(node tests/test_empty.js:*)",
+                            "Bash(node tests/test_app.js:*)", "Bash(node --version)"]
+
+    /// What Claude Code may do in a job, besides Simeon's Python and the tests: its file tools (Write and Edit kept
+    /// off Simeon's own files by `settings`), helpers for a reading-heavy course, and read-only commands for a long
+    /// output cut short. No `python3`, `python` or `node` with any arguments: those ran anything (review X1-2, G-2, S4-2).
+    static func claudeRules(simeonRoot: String) -> [String] {
+        // Task/Agent: a reading-heavy course is read a batch of articles to a helper (/build-subject, Readings)
+        ["Read", "Write", "Edit", "Glob", "Grep", "Skill", "Task", "Agent",
+         "Bash(ls:*)", "Bash(mkdir:*)", "Bash(unzip:*)",
+         // read-only, for a long output cut short: `… | tail -15`
+         "Bash(tail:*)", "Bash(head:*)", "Bash(wc:*)", "Bash(cat:*)"]
+            + nodeRules + pythonRules(simeonRoot: simeonRoot)
+    }
+
+    /// What a job never needs to read, and may not (review groups 4 and 5's gap): the student's keys and sign-ins
+    /// (keychains, ~/.ssh and other credentials, Codex's own sign-in), every browser's data (where the study page keeps
+    /// every plan's progress, and the recovery code), Mail and Messages, and Simeon's own copies of progress (Backups),
+    /// the marks Claude made, the plans a recovery code brought, and the student's photo. A build reads its export, its
+    /// notes and the Simeon folder, none of them in here. Whole paths, the home folder spelled out.
+    static func readDenied(home: String = NSHomeDirectory()) -> [String] {
+        let h = home.hasSuffix("/") ? String(home.dropLast()) : home
+        let base = Backups.dir.deletingLastPathComponent()
+        return [".ssh", ".gnupg", ".aws", ".config/gh", ".codex", ".netrc",
+                "Library/Keychains", "Library/Cookies", "Library/Mail", "Library/Messages",
+                "Library/Safari", "Library/Containers/com.apple.Safari",
+                "Library/Application Support/Google/Chrome", "Library/Application Support/Firefox",
+                "Library/Application Support/Arc", "Library/Application Support/Microsoft Edge",
+                "Library/Application Support/BraveSoftware", "Library/Application Support/Vivaldi",
+                "Library/Application Support/com.operasoftware.Opera"].map { h + "/" + $0 }
+            + [Backups.dir.path, base.appendingPathComponent("Imports").path, ChatMarks.dir.path,
+               base.appendingPathComponent("profile.png").path].map { $0.hasSuffix("/") ? String($0.dropLast()) : $0 }
+    }
+
+    /// Codex's way to say the same (`-c`, its permission profiles: a path set to "deny" can't be read by what it runs).
+    /// The profile is workspace-write as Codex has it: all of the disk readable, the Simeon folder and the folders it
+    /// was given writable, its temporary folder too, and no network. Tried with Codex 0.172's own `codex sandbox`.
+    static func codexReadDenied() -> [String] {
+        func q(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
+        let table = (["\"/\" = \"read\""] + readDenied().map { "\(q($0)) = \"deny\"" }
+                     + ["\":workspace_roots\" = \"write\"", "\":tmpdir\" = \"write\""]).joined(separator: ", ")
+        return ["-c", "default_permissions=\"simeon\"", "-c", "permissions.simeon.filesystem={\(table)}"]
+    }
+
+    /// Claude Code's settings for a job (`--settings`, review X1-2, G-2, S4-2). Its sandbox on: every command runs
+    /// fenced in by macOS, writing only in the Simeon folder and the folders it was given, with no network, and none
+    /// may step outside it. Within that, Simeon's own program files can't be written, by a command or by Write and
+    /// Edit. The checks a build writes and runs (checks.py) run inside the same fence.
+    static func claudeSettings(simeonRoot: String) -> String {
+        let root = simeonRoot.hasSuffix("/") ? String(simeonRoot.dropLast()) : simeonRoot
+        let deny = protectedPaths.flatMap { p -> [String] in
+            p.hasSuffix(".py") || p.hasSuffix(".txt") ? ["Edit(./\(p))"] : ["Edit(./\(p))", "Edit(./\(p)/**)"]
+        }
+        // what a job never needs to read: by the Read tool (an absolute path is //path in a rule), and by any command
+        // in the sandbox (denyRead; Read rules are merged into it too)
+        let unread = readDenied()
+        let denyRead = unread.flatMap { ["Read(/\($0))", "Read(/\($0)/**)"] }
+        let settings: [String: Any] = [
+            "sandbox": ["enabled": true, "autoAllowBashIfSandboxed": true, "allowUnsandboxedCommands": false,
+                        "filesystem": ["denyWrite": protectedPaths.map { root + "/" + $0 }, "denyRead": unread]],
+            "permissions": ["deny": deny + denyRead],
+        ]
+        let d = (try? JSONSerialization.data(withJSONObject: settings, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data()
+        return String(decoding: d, as: UTF8.self)
+    }
+
+    /// The switches of a job's command line that this copy's own help doesn't list (review X3-5): a daily update that
+    /// renamed one would make every build fail, or quietly do less. Check everything shows them.
+    static func missingFlags(_ args: [String], help: String) -> [String] {
+        var out: [String] = []
+        for a in args where a.hasPrefix("-") && a.count > 1 && !a.contains(" ") && !a.contains("(") {
+            let flag = String(a.split(separator: "=").first ?? Substring(a))
+            guard flag != "-", !out.contains(flag) else { continue }
+            let r = try? NSRegularExpression(pattern: "(^|[\\s,\\[])" + NSRegularExpression.escapedPattern(for: flag) + "($|[\\s,=<\\]])",
+                                             options: .anchorsMatchLines)
+            if r?.firstMatch(in: help, range: NSRange(help.startIndex..., in: help)) == nil { out.append(flag) }
+        }
+        return out
+    }
+
+    /// The help that lists a job's switches: Claude Code's own, or `codex exec`'s.
+    var helpArguments: [String] { self == .claude ? ["--help"] : ["exec", "--help"] }
+
     func buildArguments(prompt: String, sourceDir: String, alsoRead: [String] = [],
                         model: String, effort: String, simeonRoot: String = "") -> [String] {
         switch self {
@@ -744,16 +1025,11 @@ enum Assistant: String, CaseIterable, Identifiable {
             var args = ["-p", prompt,
                         "--output-format", "stream-json", "--verbose",
                         "--permission-mode", "acceptEdits"]
+            if !simeonRoot.isEmpty { args += ["--settings", Self.claudeSettings(simeonRoot: simeonRoot)] }
             // the export's own folder, when there is one: flashcards from a plan have none
             if !sourceDir.isEmpty { args += ["--add-dir", sourceDir] }
             for d in alsoRead where !d.isEmpty { args += ["--add-dir", d] }
-            // Task/Agent: a reading-heavy course is read a batch of articles to a helper (/build-subject, Readings)
-            args += ["--allowedTools", "Read", "Write", "Edit", "Glob", "Grep", "Skill", "Task", "Agent",
-                     "Bash(python3:*)", "Bash(node:*)",
-                     "Bash(ls:*)", "Bash(mkdir:*)", "Bash(unzip:*)",
-                     // read-only, for a long output cut short: `… | tail -15`
-                     "Bash(tail:*)", "Bash(head:*)", "Bash(wc:*)", "Bash(cat:*)"]
-                + Self.pythonRules(simeonRoot: simeonRoot)
+            args += ["--allowedTools"] + Self.claudeRules(simeonRoot: simeonRoot)
             if !model.isEmpty { args += ["--model", model] }
             if !effort.isEmpty { args += ["--effort", effort] }   // how long it thinks first
             return args
@@ -765,6 +1041,8 @@ enum Assistant: String, CaseIterable, Identifiable {
                         // never stop to ask: as a setting, not --ask-for-approval, which
                         // newer Codex no longer takes after `exec` (it stops at once, code 2)
                         "-c", "approval_policy=\"never\"",
+                        // no network for what it runs: said, though it's workspace-write's default (review X1-2)
+                        "-c", "sandbox_workspace_write.network_access=false",
                         "--skip-git-repo-check",
                         // Lighter on a ChatGPT plan's limits. An agent sends its whole conversation again at
                         // every step, so a long build pays for all it has read dozens of times over: a test
@@ -775,6 +1053,8 @@ enum Assistant: String, CaseIterable, Identifiable {
                         "-c", "tool_output_token_limit=\(Self.codexOutputCap)"]
             if !sourceDir.isEmpty { args += ["--add-dir", sourceDir] }
             for d in alsoRead where !d.isEmpty { args += ["--add-dir", d] }
+            // and what it runs may not read the student's keys, browsers or Simeon's own copies of progress
+            args += Self.codexReadDenied()
             if self == .ollama { return args + Self.ollamaFlags(model: model) }
             if !model.isEmpty { args += ["--model", model] }
             if !effort.isEmpty { args += ["-c", "model_reasoning_effort=\"\(effort)\""] }

@@ -219,6 +219,26 @@ impl Assistant {
         self == Assistant::Claude
     }
 
+    /// A plan built in small steps (`course_context build-steps`): Simeon's engine drives, and the model only answers
+    /// one small job at a time. Always on Ollama; on Codex only with the hidden setting `stepped_build_codex`; never on
+    /// Claude Code (Assistant.steppedBuild, its setting `steppedBuildCodex`).
+    pub fn stepped_build(self) -> bool {
+        self.stepped_build_with(store::get_bool(STEPPED_BUILD_CODEX))
+    }
+    /// The same, with the Codex switch given (the tests).
+    pub fn stepped_build_with(self, codex_on: bool) -> bool {
+        match self {
+            Assistant::Ollama => true,
+            Assistant::Codex => codex_on,
+            Assistant::Claude => false,
+        }
+    }
+
+    /// The help that lists a job's switches: Claude Code's own, or `codex exec`'s (checks.rs, review X3-5).
+    pub fn help_arguments(self) -> &'static [&'static str] {
+        if self == Assistant::Claude { &["--help"] } else { &["exec", "--help"] }
+    }
+
     /// The prompt goes in on stdin, as for ask_arguments.
     pub fn build_arguments(self, root: &Path, source_dir: &str, also_read: &[String], model: &str, effort: &str) -> Vec<String> {
         let s = |x: &str| x.to_string();
@@ -226,6 +246,9 @@ impl Assistant {
         match self {
             Assistant::Claude => {
                 a = vec![s("-p"), s("--output-format"), s("stream-json"), s("--verbose"), s("--permission-mode"), s("acceptEdits")];
+                if !root.as_os_str().is_empty() {
+                    a.extend([s("--settings"), claude_settings(root)]);
+                }
                 for d in std::iter::once(source_dir).chain(also_read.iter().map(|x| x.as_str())) {
                     if !d.is_empty() {
                         a.extend([s("--add-dir"), s(d)]);
@@ -234,11 +257,12 @@ impl Assistant {
                 a.push(s("--allowedTools"));
                 for t in [
                     "Read", "Write", "Edit", "Glob", "Grep", "Skill", "Task", "Agent",
-                    "Bash(python3:*)", "Bash(python:*)", "Bash(node:*)",
                     "Bash(ls:*)", "Bash(mkdir:*)", "Bash(unzip:*)", "Bash(tail:*)", "Bash(head:*)", "Bash(wc:*)", "Bash(cat:*)",
                 ] {
                     a.push(s(t));
                 }
+                // no python3, python or node with any arguments: those ran anything (review X1-2, G-2, S4-2)
+                a.extend(node_rules());
                 // Simeon's Python every way a build writes it: from the Simeon folder, from inside
                 // local/ after a `cd local`, or by its whole path (and on Windows in Git Bash or
                 // PowerShell): a rule matches only the command as written, and a build stops on the
@@ -263,13 +287,19 @@ impl Assistant {
                     s(if full { "danger-full-access" } else { "workspace-write" }),
                     s("-c"),
                     s("approval_policy=\"never\""),
+                ];
+                if !full {
+                    // no network for what it runs: said, though it's workspace-write's default (review X1-2)
+                    a.extend([s("-c"), s("sandbox_workspace_write.network_access=false")]);
+                }
+                a.extend([
                     s("--skip-git-repo-check"),
                     // lighter on a ChatGPT plan's limits (Assistant.swift, codexCompactAt)
                     s("-c"),
                     format!("model_auto_compact_token_limit={CODEX_COMPACT_AT}"),
                     s("-c"),
                     format!("tool_output_token_limit={CODEX_OUTPUT_CAP}"),
-                ];
+                ]);
                 for d in std::iter::once(source_dir).chain(also_read.iter().map(|x| x.as_str())) {
                     if !d.is_empty() {
                         a.extend([s("--add-dir"), s(d)]);
@@ -277,6 +307,9 @@ impl Assistant {
                 }
                 if !full {
                     a.extend(windows_sandbox());
+                    // what it runs may not read the student's keys, browsers or Simeon's copies of progress
+                    // (Assistant.codexReadDenied); off Windows only, where there's a sandbox to hold it
+                    a.extend(codex_read_denied());
                 }
                 if self == Assistant::Ollama {
                     a.extend(ollama_flags(model));
@@ -428,8 +461,14 @@ fn ollama_get(path: &str, body: Option<serde_json::Value>) -> Option<serde_json:
     r.ok()?.into_json().ok()
 }
 
-/// Every model Ollama has here with its size, embedding models left out; None when Ollama isn't running.
+/// Every model Ollama has here with its size, embedding models and Simeon's own copies (ollama_derived_name) left
+/// out; None when Ollama isn't running.
 pub fn ollama_all() -> Option<Vec<(String, u64)>> {
+    ollama_tags().map(|all| all.into_iter().filter(|(n, _)| !ollama_is_derived(n)).collect())
+}
+
+/// What /api/tags lists, Simeon's own copies included; embedding models left out.
+fn ollama_tags() -> Option<Vec<(String, u64)>> {
     let v = ollama_get("/api/tags", None)?;
     Some(
         v.get("models")?
@@ -458,11 +497,168 @@ pub fn ollama_model(chosen: &str) -> Option<String> {
     have.iter().find(|m| m.starts_with("gpt-oss")).or(have.first()).cloned()
 }
 
-/// Can this model think before answering (/api/show's capabilities)?
+/// Can this model think before answering (/api/show's capabilities)? The base model's: a copy says the same.
 pub fn ollama_thinks(model: &str) -> bool {
-    ollama_get("/api/show", Some(serde_json::json!({"model": model})))
-        .and_then(|v| v.get("capabilities").and_then(|c| c.as_array()).map(|c| c.iter().any(|x| x == "thinking")))
-        .unwrap_or(false)
+    ollama_show(model).0
+}
+
+// ----- Ollama: how much it reads at once (Assistant.swift's ollamaContext and the rest: the same, figure for figure)
+
+/// The context a job gets: the longest of 64k, 32k and 16k tokens the model takes and whose cache fits in half
+/// of the memory left beside it (less 2 GiB for everything else); else 8k. Ollama gives 4k unless told, and drops
+/// the front of anything longer. A pure function of what /api/tags and /api/show say, so it's tested.
+pub fn ollama_context(model_size: u64, memory: u64, info: &serde_json::Value) -> u32 {
+    let num = |k: &str| -> Option<u64> {
+        let v = info.get(k)?;
+        match v.as_array() {
+            Some(a) => a.iter().filter_map(|x| x.as_u64().or_else(|| x.as_f64().map(|f| f as u64))).max(),
+            None => v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)),
+        }
+    };
+    let arch = info.get("general.architecture").and_then(|a| a.as_str()).unwrap_or("");
+    let max_ctx = num(&format!("{arch}.context_length")).filter(|c| *c > 0).unwrap_or(8192);
+    let head_dim = num(&format!("{arch}.attention.key_length")).or_else(|| {
+        let e = num(&format!("{arch}.embedding_length"))?;
+        let h = num(&format!("{arch}.attention.head_count")).filter(|h| *h > 0)?;
+        Some(e / h)
+    });
+    let mut per_tok: u64 = 131_072;
+    if let (Some(blocks), Some(kv), Some(d)) = (num(&format!("{arch}.block_count")), num(&format!("{arch}.attention.head_count_kv")), head_dim) {
+        if blocks > 0 && kv > 0 && d > 0 {
+            per_tok = 2 * blocks * kv * d * 2; // K and V, f16
+            if info.get(format!("{arch}.attention.sliding_window")).is_some() {
+                per_tok /= 2; // gpt-oss: half its layers look back 128
+            }
+        }
+    }
+    let gib: u64 = 1_073_741_824;
+    let spare = if model_size >= memory { 0 } else { (memory - model_size).saturating_sub(2 * gib) };
+    let budget = spare / 2;
+    for c in [65_536u64, 32_768, 16_384] {
+        if c <= max_ctx && c.saturating_mul(per_tok) <= budget {
+            return c as u32;
+        }
+    }
+    max_ctx.min(8192) as u32
+}
+
+/// The copy of `base` with `ctx` tokens of context: `repo:tag-simeon16k` (tag "latest" when there's none).
+pub fn ollama_derived_name(base: &str, ctx: u32) -> String {
+    let (repo, tag) = match base.split_once(':') {
+        Some((r, t)) if !t.is_empty() => (r, t),
+        Some((r, _)) => (r, "latest"),
+        None => (base, "latest"),
+    };
+    format!("{repo}:{tag}-simeon{}k", ctx / 1024)
+}
+
+/// One of Simeon's copies (its tag has "-simeon" in it): never offered in a list of models.
+pub fn ollama_is_derived(name: &str) -> bool {
+    name.split_once(':').is_some_and(|(_, tag)| tag.contains("-simeon"))
+}
+
+/// What /api/show said of each model (thinks, model_info), and the copies made: asked once a run of the app.
+fn ollama_kept() -> &'static Mutex<(HashMap<String, (bool, serde_json::Value)>, HashMap<String, String>)> {
+    static K: std::sync::OnceLock<Mutex<(HashMap<String, (bool, serde_json::Value)>, HashMap<String, String>)>> = std::sync::OnceLock::new();
+    K.get_or_init(|| Mutex::new((HashMap::new(), HashMap::new())))
+}
+
+/// /api/show for a model: whether it can think first, and its model_info. Kept once read; not kept when Ollama
+/// didn't answer, so it's asked again next time.
+pub fn ollama_show(model: &str) -> (bool, serde_json::Value) {
+    if let Some(s) = ollama_kept().lock().ok().and_then(|k| k.0.get(model).cloned()) {
+        return s;
+    }
+    let Some(v) = ollama_get("/api/show", Some(serde_json::json!({"model": model}))) else {
+        return (false, serde_json::json!({}));
+    };
+    let thinks = v.get("capabilities").and_then(|c| c.as_array()).is_some_and(|c| c.iter().any(|x| x == "thinking"));
+    let got = (thinks, v.get("model_info").cloned().unwrap_or_else(|| serde_json::json!({})));
+    if let Ok(mut k) = ollama_kept().lock() {
+        k.0.insert(model.to_string(), got.clone());
+    }
+    got
+}
+
+/// The model a job runs on and the context it gets, without making anything: for the stepped build, which asks
+/// Ollama itself (`--model`, `--ctx`). None when no model fits this computer.
+pub fn ollama_job_model(chosen: &str) -> Option<(String, u32)> {
+    let all = ollama_all()?;
+    let m = ollama_model(chosen)?;
+    let size = all.iter().find(|(n, _)| *n == m).map(|(_, s)| *s).unwrap_or(u64::MAX);
+    let ctx = ollama_context(size, total_memory(), &ollama_show(&m).1);
+    Some((m, ctx))
+}
+
+/// The copy of `base` with `ctx` tokens, made once (POST /api/create, no weights copied: a new manifest, made in a
+/// moment) when /api/tags doesn't list it yet. Any failure: the base model, which runs as before.
+pub fn ollama_ensure_derived(base: &str, ctx: u32) -> String {
+    let name = ollama_derived_name(base, ctx);
+    if let Some(m) = ollama_kept().lock().ok().and_then(|k| k.1.get(&name).cloned()) {
+        return m;
+    }
+    let Some(tags) = ollama_tags() else { return base.to_string() }; // not answering: tried again next time
+    let made = tags.iter().any(|(n, _)| *n == name) || {
+        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(30)).build();
+        agent
+            .post(&format!("{OLLAMA_URL}/api/create"))
+            .send_json(serde_json::json!({"model": name, "from": base, "parameters": {"num_ctx": ctx}, "stream": false}))
+            .ok()
+            .and_then(|r| r.into_json::<serde_json::Value>().ok())
+            .is_some_and(|v| v.get("status").and_then(|s| s.as_str()) == Some("success") && v.get("error").is_none())
+    };
+    let use_ = if made { name.clone() } else { base.to_string() };
+    // kept either way: a copy Ollama wouldn't make isn't asked for again until Simeon starts again
+    if let Ok(mut k) = ollama_kept().lock() {
+        k.1.insert(name, use_.clone());
+    }
+    use_
+}
+
+// ----- Ollama: the honest warning
+
+/// Small for building plans: a model under 12 GB on disk (about 20B parameters or fewer), or a computer with less
+/// than 32 GB of memory. 31 GiB is the line, as a "32 GB" PC may say a little less (memory kept for its graphics).
+/// Plans still build, with more left unchecked and much more slowly: it's said, never blocked. Assistant.ollamaSmall.
+pub fn ollama_small(model_size: u64, memory: u64) -> bool {
+    model_size < 12_000_000_000 || memory < 31 * 1_073_741_824
+}
+
+/// The memory as it's sold: 16 GiB is "16".
+pub fn memory_gb(memory: u64) -> u64 {
+    (memory as f64 / 1_073_741_824.0).round() as u64
+}
+
+/// The warning, for each model offered and for "" (the one a job runs on when none is chosen), when it's small for
+/// plans on this computer; a model missing from the map isn't. Empty when Ollama isn't running. The page picks the
+/// one for the model a build would use. One look at /api/tags.
+pub fn ollama_small_warnings() -> serde_json::Map<String, serde_json::Value> {
+    let mut out = serde_json::Map::new();
+    let Some(all) = ollama_all() else { return out };
+    let (mem, budget) = (total_memory(), ollama_budget());
+    let fits: Vec<&(String, u64)> = all.iter().filter(|(_, size)| *size <= budget).collect();
+    for (m, size) in &fits {
+        if ollama_small(*size, mem) {
+            out.insert(m.clone(), serde_json::Value::String(ollama_small_text(m, mem)));
+        }
+    }
+    // no model chosen: gpt-oss if it fits, else the first that fits (ollama_model)
+    if let Some((m, _)) = fits.iter().find(|(m, _)| m.starts_with("gpt-oss")).or(fits.first()) {
+        if let Some(w) = out.get(m.as_str()).cloned() {
+            out.insert(String::new(), w);
+        }
+    }
+    out
+}
+
+/// The words: the model, the memory as it's sold, what it means for a plan, and what does better.
+fn ollama_small_text(m: &str, memory: u64) -> String {
+    let gb = memory_gb(memory);
+    tr(
+        &format!("{m} on a computer with {gb} GB of memory is small for building plans. It works, but a plan built this way will have more parts Simeon couldn't check, and it takes much longer. A larger model on a computer with much more memory (32 GB or more) does better."),
+        &format!("{m} på en dator med {gb} GB minne är i minsta laget för att bygga planer. Det fungerar, men en plan som byggs så får fler delar som Simeon inte kunde kontrollera, och det tar mycket längre tid. En större modell på en dator med mycket mer minne (32 GB eller mer) klarar det bättre."),
+        &format!("{m} op een computer met {gb} GB geheugen is aan de kleine kant om plannen te maken. Het werkt, maar een plan dat zo gemaakt wordt, heeft meer onderdelen die Simeon niet kon controleren, en het duurt veel langer. Een groter model op een computer met veel meer geheugen (32 GB of meer) doet het beter."),
+    )
 }
 
 /// Codex's own folder when it runs on Ollama: one of Simeon's, never signed in. A Codex signed in to ChatGPT talks
@@ -474,14 +670,26 @@ pub fn ollama_codex_home() -> PathBuf {
 }
 
 /// Codex's flags for running on Ollama. With no model that fits, one that can't exist, so Codex stops at once
-/// with a clear error, never a frozen computer; a model that can't think is told not to.
+/// with a clear error, never a frozen computer. Otherwise the copy of the model with its context, and Codex told
+/// that context (ollama_flags_for).
 pub fn ollama_flags(model: &str) -> Vec<String> {
     let s = |x: &str| x.to_string();
-    let Some(m) = ollama_model(model) else { return vec![s("--oss"), s("--local-provider"), s("ollama"), s("-m"), s("no-model-fits-this-computer")] };
-    let mut f = vec![s("--oss"), s("--local-provider"), s("ollama"), s("-m"), m.clone()];
-    if !ollama_thinks(&m) {
+    let Some((m, ctx)) = ollama_job_model(model) else { return vec![s("--oss"), s("--local-provider"), s("ollama"), s("-m"), s("no-model-fits-this-computer")] };
+    ollama_flags_for(&ollama_ensure_derived(&m, ctx), ctx, ollama_thinks(&m))
+}
+
+/// The flags from what's been worked out (so they're tested without Ollama): the model, told not to think when it
+/// can't, and the context Codex may fill, summed up at three quarters of it. They come after a build's own 160k
+/// setting, so they win. Assistant.ollamaFlags(model:ctx:thinks:), the same.
+pub fn ollama_flags_for(model: &str, ctx: u32, thinks: bool) -> Vec<String> {
+    let s = |x: &str| x.to_string();
+    let mut f = vec![s("--oss"), s("--local-provider"), s("ollama"), s("-m"), s(model)];
+    if !thinks {
         f.extend([s("-c"), s("model_reasoning_effort=\"none\"")]);
     }
+    f.extend([s("-c"), format!("model_context_window={ctx}"), s("-c"), format!("model_auto_compact_token_limit={}", ctx * 3 / 4)]);
+    // and one command's output kept to a quarter of that room, at most the usual 6k: a small room isn't filled by one
+    f.extend([s("-c"), format!("tool_output_token_limit={}", CODEX_OUTPUT_CAP.min(ctx / 4))]);
     f
 }
 
@@ -527,7 +735,7 @@ pub fn windows_python_rules(root: &Path) -> Vec<String> {
             }
         }
     }
-    starts.extend(["py".into(), "python".into(), "python.exe".into(), "node.exe".into()]);
+    // never bare py, python or node: those run anything (review X1-2, G-2, S4-2)
     starts.sort();
     starts.dedup();
     let mut out = vec![];
@@ -537,6 +745,180 @@ pub fn windows_python_rules(root: &Path) -> Vec<String> {
         out.push(format!("PowerShell(& {st}:*)"));
     }
     out
+}
+
+/// Simeon's own program files, which a job may never write: the engine, its Python, the app's scripts, the tests and
+/// the skills (review X1-2, X3-3). The Mac app's Assistant.protectedPaths.
+pub const PROTECTED: [&str; 11] = [
+    "local/course_context", "local/.venv", "local/requirements.txt", "src/build_app.py", "src/versions.py",
+    "src/import_plan.py", "src/subjects/__init__.py", "src/subjects/_lib", "tools", "tests", ".claude",
+];
+
+/// The tests a job runs with node, by name: `node` alone would run any script (review X3-3). Assistant.nodeRules.
+pub const NODE_RULES: [&str; 4] = [
+    "Bash(node tests/test_subjects.js:*)", "Bash(node tests/test_empty.js:*)", "Bash(node tests/test_app.js:*)", "Bash(node --version)",
+];
+
+/// NODE_RULES, and on Windows the same for PowerShell.
+pub fn node_rules() -> Vec<String> {
+    let mut out: Vec<String> = NODE_RULES.iter().map(|r| r.to_string()).collect();
+    if cfg!(windows) {
+        out.extend(NODE_RULES.iter().map(|r| r.replacen("Bash(", "PowerShell(", 1)));
+    }
+    out
+}
+
+/// Claude Code's settings for a job (`--settings`, review X1-2, G-2, S4-2; the Mac app's Assistant.claudeSettings).
+/// Simeon's own program files can't be written by Write or Edit; off Windows, Claude Code's sandbox is on too, so every
+/// command runs fenced in, writing only in the Simeon folder and the folders it was given, with no network. Claude
+/// Code has no sandbox on Windows: there only the deny rules, and the fingerprint after the job (jobs::code_changed).
+pub fn claude_settings(root: &Path) -> String {
+    let whole = root.display().to_string();
+    let whole = whole.trim_end_matches(['/', '\\']);
+    let mut deny: Vec<String> = vec![];
+    for p in PROTECTED {
+        deny.push(format!("Edit(./{p})"));
+        if !(p.ends_with(".py") || p.ends_with(".txt")) {
+            deny.push(format!("Edit(./{p}/**)"));
+        }
+    }
+    // what a job never needs to read (Assistant.readDenied): by the Read tool on both, and in the sandbox on a Mac. On
+    // Windows Claude Code runs commands unsandboxed, so there the rules hold its file tools only, not a command's `type`.
+    let unread = read_denied();
+    for p in &unread {
+        let r = rule_path(p);
+        deny.push(format!("Read({r})"));
+        deny.push(format!("Read({r}/**)"));
+    }
+    let mut v = serde_json::json!({ "permissions": { "deny": deny } });
+    if !cfg!(windows) {
+        let deny_write: Vec<String> = PROTECTED.iter().map(|p| format!("{whole}/{p}")).collect();
+        v["sandbox"] = serde_json::json!({
+            "enabled": true, "autoAllowBashIfSandboxed": true, "allowUnsandboxedCommands": false,
+            "filesystem": { "denyWrite": deny_write, "denyRead": unread },
+        });
+    }
+    v.to_string()
+}
+
+/// What a job may not read (Assistant.readDenied, the Mac's list): the student's keys and sign-ins, every browser's
+/// data (where the page keeps progress and the recovery code), mail, and Simeon's own copies of progress, the marks,
+/// the plans a recovery code brought, and the student's photo. Whole paths.
+pub fn read_denied() -> Vec<String> {
+    let data = store::data_dir();
+    let own = [backups_dir_for(&data), data.join("Imports"), data.join("Marks"), data.join("profile.png")];
+    let home = store::home();
+    let mut out = if cfg!(windows) {
+        let env = |k: &str| std::env::var(k).ok().map(PathBuf::from);
+        let roaming = env("APPDATA").unwrap_or_else(|| home.join("AppData").join("Roaming"));
+        let local = env("LOCALAPPDATA").unwrap_or_else(|| home.join("AppData").join("Local"));
+        windows_read_denied(&home, &roaming, &local)
+    } else {
+        mac_read_denied(&home)
+    };
+    out.extend(own.iter().map(|p| p.display().to_string()));
+    out
+}
+
+fn backups_dir_for(data: &Path) -> PathBuf {
+    std::env::var("SIMEON_BACKUP_DIR").map(PathBuf::from).unwrap_or_else(|_| data.join("Backups"))
+}
+
+/// The Mac's, as Assistant.readDenied has it.
+pub fn mac_read_denied(home: &Path) -> Vec<String> {
+    [".ssh", ".gnupg", ".aws", ".config/gh", ".codex", ".netrc", "Library/Keychains", "Library/Cookies", "Library/Mail", "Library/Messages",
+     "Library/Safari", "Library/Containers/com.apple.Safari", "Library/Application Support/Google/Chrome", "Library/Application Support/Firefox",
+     "Library/Application Support/Arc", "Library/Application Support/Microsoft Edge", "Library/Application Support/BraveSoftware",
+     "Library/Application Support/Vivaldi", "Library/Application Support/com.operasoftware.Opera"]
+        .iter()
+        .map(|p| format!("{}/{p}", home.display().to_string().trim_end_matches('/')))
+        .collect()
+}
+
+/// The same on Windows: the keys and sign-ins in the home folder, Windows' own saved credentials and the keys that
+/// unlock them (Credentials, Protect), and each browser's profile folder, in Roaming or Local AppData.
+pub fn windows_read_denied(home: &Path, roaming: &Path, local: &Path) -> Vec<String> {
+    let mut out: Vec<PathBuf> = [".ssh", ".gnupg", ".aws", ".codex", "_netrc"].iter().map(|p| home.join(p)).collect();
+    for p in ["Microsoft\\Credentials", "Microsoft\\Protect", "GitHub CLI", "Mozilla\\Firefox", "Opera Software", "Thunderbird"] {
+        out.push(roaming.join(p));
+    }
+    for p in ["Microsoft\\Credentials", "Google\\Chrome\\User Data", "Microsoft\\Edge\\User Data", "BraveSoftware", "Vivaldi\\User Data"] {
+        out.push(local.join(p));
+    }
+    out.iter().map(|p| p.display().to_string()).collect()
+}
+
+/// Codex's permission profile saying the same (Assistant.codexReadDenied): all of the disk readable, those paths not,
+/// the Simeon folder and the folders it was given writable, and its temporary folder.
+pub fn codex_read_denied() -> Vec<String> {
+    let q = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
+    let mut t = vec!["\"/\" = \"read\"".to_string()];
+    t.extend(read_denied().iter().map(|p| format!("{} = \"deny\"", q(p))));
+    t.extend(["\":workspace_roots\" = \"write\"".to_string(), "\":tmpdir\" = \"write\"".to_string()]);
+    vec!["-c".into(), "default_permissions=\"simeon\"".into(), "-c".into(), format!("permissions.simeon.filesystem={{{}}}", t.join(", "))]
+}
+
+/// A whole path as a Claude Code permission rule has it: `//` then the path, a Windows one in POSIX form
+/// (C:\Users\Sam becomes //c/Users/Sam).
+pub fn rule_path(p: &str) -> String {
+    let b = p.as_bytes();
+    if b.len() >= 2 && b[1] == b':' && b[0].is_ascii_alphabetic() {
+        let rest = p[2..].replace('\\', "/");
+        return format!("//{}/{}", (b[0] as char).to_ascii_lowercase(), rest.trim_start_matches('/'));
+    }
+    format!("/{p}")
+}
+
+/// The switches of a job's command line that this copy's own help doesn't list (review X3-5): a daily update that
+/// renamed one would make every build fail, or quietly do less. Assistant.missingFlags.
+pub fn missing_flags(args: &[String], help: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for a in args {
+        if !a.starts_with('-') || a.len() < 2 || a.contains(' ') || a.contains('(') {
+            continue;
+        }
+        let flag = a.split('=').next().unwrap_or(a).to_string();
+        if flag == "-" || out.contains(&flag) {
+            continue;
+        }
+        let shown = help.lines().any(|line| {
+            let mut from = 0;
+            while let Some(i) = line[from..].find(&flag) {
+                let at = from + i;
+                let before = line[..at].chars().last();
+                let after = line[at + flag.len()..].chars().next();
+                let ok_before = before.map_or(true, |c| c.is_whitespace() || c == ',' || c == '[');
+                let ok_after = after.map_or(true, |c| c.is_whitespace() || matches!(c, ',' | '=' | '<' | ']'));
+                if ok_before && ok_after {
+                    return true;
+                }
+                from = at + flag.len();
+            }
+            false
+        });
+        if !shown {
+            out.push(flag);
+        }
+    }
+    out
+}
+
+/// The store key of the hidden switch that builds plans on Codex in small steps (Assistant.steppedBuildCodexKey).
+pub const STEPPED_BUILD_CODEX: &str = "stepped_build_codex";
+/// The room a Codex job is said to have in a stepped build (Assistant.codexStepCtx).
+pub const CODEX_STEP_CTX: u32 = 128_000;
+
+/// Codex as a stepped build's model (`--runner command --argv`): run read-only like an Ask, never asking, the prompt on
+/// stdin (`-`) and its answer to the file the engine names (`{out}`). Assistant.codexStepArgv.
+pub fn codex_step_argv(bin: &str, model: &str) -> Vec<String> {
+    let s = |x: &str| x.to_string();
+    let mut a = vec![s(bin), s("exec"), s("-"), s("--sandbox"), s("read-only"), s("-c"), s("approval_policy=\"never\""), s("--skip-git-repo-check")];
+    a.extend(windows_sandbox());
+    if !model.is_empty() {
+        a.extend([s("--model"), s(model)]);
+    }
+    a.extend([s("-o"), s("{out}")]);
+    a
 }
 
 pub const CODEX_COMPACT_AT: u32 = 160_000;
@@ -1021,6 +1403,98 @@ mod tests {
     }
 
     #[test]
+    fn a_job_runs_only_what_it_needs() {
+        // review X1-2, G-2, S4-2, X3-3: no python3, python or node with any arguments; Simeon's own files fenced off
+        let root = Path::new("/Users/sam/Simeon");
+        let a = Assistant::Claude.build_arguments(root, "/x", &[], "", "");
+        for bad in ["Bash(python3:*)", "Bash(python:*)", "Bash(node:*)", "Bash(py:*)", "PowerShell(python:*)", "Bash(node.exe:*)"] {
+            assert!(!a.iter().any(|x| x == bad), "{bad}");
+        }
+        assert!(a.iter().any(|x| x == "Bash(node tests/test_subjects.js:*)"));
+        let at = a.iter().position(|x| x == "--settings").expect("--settings");
+        let v: serde_json::Value = serde_json::from_str(&a[at + 1]).unwrap();
+        let deny: Vec<&str> = v["permissions"]["deny"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
+        for d in ["Edit(./local/course_context)", "Edit(./local/course_context/**)", "Edit(./src/build_app.py)", "Edit(./tests/**)", "Edit(./.claude/**)"] {
+            assert!(deny.contains(&d), "{d}");
+        }
+        assert!(!deny.contains(&"Edit(./src/build_app.py/**)"));
+        if cfg!(windows) {
+            assert!(v.get("sandbox").is_none(), "Claude Code has no sandbox on Windows");
+        } else {
+            assert_eq!(v["sandbox"]["enabled"], true);
+            assert_eq!(v["sandbox"]["allowUnsandboxedCommands"], false);
+            let dw: Vec<&str> = v["sandbox"]["filesystem"]["denyWrite"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
+            assert!(dw.contains(&"/Users/sam/Simeon/local/course_context"));
+            assert!(dw.contains(&"/Users/sam/Simeon/.claude"));
+        }
+        // the Mac app's list, word for word
+        let swift = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../local/mac-app/Sources/Assistant.swift")).unwrap();
+        for p in PROTECTED.iter().chain(NODE_RULES.iter()) {
+            assert!(swift.contains(&format!("\"{p}\"")), "Assistant.swift lacks {p}");
+        }
+        // with no Simeon folder known, no settings to give
+        assert!(!Assistant::Claude.build_arguments(Path::new(""), "", &[], "", "").contains(&"--settings".to_string()));
+        // Windows' Python rules: Simeon's own only
+        let w = windows_python_rules(Path::new(r"C:\Users\Sam\Simeon"));
+        for bad in ["Bash(py:*)", "Bash(python:*)", "PowerShell(python.exe:*)", "Bash(node.exe:*)"] {
+            assert!(!w.iter().any(|x| x == bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn what_a_job_may_not_read() {
+        // the Mac's list is the Mac app's, word for word
+        let swift = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../local/mac-app/Sources/Assistant.swift")).unwrap();
+        for p in mac_read_denied(Path::new("/Users/sam")) {
+            let rel = p.trim_start_matches("/Users/sam/");
+            assert!(swift.contains(&format!("\"{rel}\"")), "Assistant.swift's readDenied lacks {rel}");
+        }
+        // Windows': the keys, Windows' own credentials and every browser's profile, in POSIX form for a rule
+        let w = windows_read_denied(Path::new(r"C:\Users\Sam"), Path::new(r"C:\Users\Sam\AppData\Roaming"), Path::new(r"C:\Users\Sam\AppData\Local"));
+        let rules: Vec<String> = w.iter().map(|p| rule_path(p)).collect();
+        for want in ["//c/Users/Sam/.ssh", "//c/Users/Sam/AppData/Roaming/Microsoft/Credentials", "//c/Users/Sam/AppData/Roaming/Microsoft/Protect",
+                     "//c/Users/Sam/AppData/Local/Google/Chrome/User Data", "//c/Users/Sam/AppData/Local/Microsoft/Edge/User Data", "//c/Users/Sam/AppData/Roaming/Mozilla/Firefox"] {
+            assert!(rules.iter().any(|r| r == want), "{want} in {rules:?}");
+        }
+        assert_eq!(rule_path("/Users/sam/.ssh"), "//Users/sam/.ssh");
+        // in Claude Code's settings: Read rules always; in the sandbox off Windows
+        let a = Assistant::Claude.build_arguments(Path::new("/Users/sam/Simeon"), "/x", &[], "", "");
+        let at = a.iter().position(|x| x == "--settings").unwrap();
+        let v: serde_json::Value = serde_json::from_str(&a[at + 1]).unwrap();
+        let deny: Vec<&str> = v["permissions"]["deny"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
+        let home = store::home().display().to_string();
+        let ssh = if cfg!(windows) { rule_path(&format!("{home}\\.ssh")) } else { rule_path(&format!("{home}/.ssh")) };
+        assert!(deny.contains(&format!("Read({ssh}/**)").as_str()), "{deny:?}");
+        // (the backups folder's name follows SIMEON_BACKUP_DIR, which other tests set while this one runs)
+        assert!(deny.iter().any(|d| d.starts_with("Read(") && d.ends_with("/Marks/**)")) && deny.iter().any(|d| d.ends_with("/Imports/**)")), "Simeon's own marks and restores");
+        if !cfg!(windows) {
+            let dr: Vec<&str> = v["sandbox"]["filesystem"]["denyRead"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
+            assert!(dr.contains(&format!("{home}/Library/Keychains").as_str()), "{dr:?}");
+            // Codex: the same list as a permission profile, where there's a sandbox
+            let c = Assistant::Codex.build_arguments(Path::new("/s"), "/x", &[], "", "");
+            let i = c.iter().position(|x| x == "default_permissions=\"simeon\"").expect("a profile");
+            assert!(c[i + 2].starts_with("permissions.simeon.filesystem={\"/\" = \"read\", ") && c[i + 2].contains(&format!("\"{home}/.ssh\" = \"deny\"")), "{}", c[i + 2]);
+        }
+    }
+
+    #[test]
+    fn codex_without_network() {
+        let a = Assistant::Codex.build_arguments(Path::new("/s"), "/x", &[], "", "");
+        let net = a.iter().any(|x| x == "sandbox_workspace_write.network_access=false");
+        assert_eq!(net, !cfg!(windows), "{a:?}");
+    }
+
+    #[test]
+    fn finds_switches_a_copy_lacks() {
+        let help = "Usage: claude [options]\n  -p, --print  Print\n  --output-format <format>\n  --settings <file-or-json>\n  --add-dir <dirs...>\n  --model=<m>";
+        let args: Vec<String> = ["-p", "--output-format", "stream-json", "--settings", "{\"a\": 1}", "--add-dir", "/x", "--model", "m", "--effort", "high", "--effort", "Bash(node --version)", "-"]
+            .iter().map(|x| x.to_string()).collect();
+        assert_eq!(missing_flags(&args, help), vec!["--effort".to_string()]);
+        // a flag that's only part of a longer one isn't there
+        assert_eq!(missing_flags(&["--add".to_string()], help), vec!["--add".to_string()]);
+    }
+
+    #[test]
     fn python_on_a_mac() {
         // what a build on a Mac was refused (23 Nov 2026): `.venv/bin/python` after `cd local`,
         // and the whole path
@@ -1083,6 +1557,58 @@ mod tests {
         assert!(!too_old("API Error: 529 Overloaded"));
         let shared = br#"{"client_version":"0.171.0","models":[]}"#;
         assert!(codex_cache_is_for(shared, Some("0.171.0")) && !codex_cache_is_for(shared, Some("0.160.1")) && codex_cache_is_for(shared, None));
+    }
+
+    /// The same fixtures and figures as test_build_runner.swift's: the two apps must agree on the context.
+    #[test]
+    fn ollama_context_matches_the_mac() {
+        let g: u64 = 1_073_741_824;
+        let llama = serde_json::json!({"general.architecture": "llama", "llama.context_length": 131072, "llama.block_count": 28,
+            "llama.attention.head_count_kv": 8, "llama.embedding_length": 3072, "llama.attention.head_count": 24, "llama.attention.key_length": 128});
+        let mut no_key_length = llama.clone();
+        no_key_length.as_object_mut().unwrap().remove("llama.attention.key_length");
+        let mut kv_array = llama.clone();
+        kv_array["llama.attention.head_count_kv"] = serde_json::json!([8, 4, 8]);
+        let mut short = llama.clone();
+        short["llama.context_length"] = serde_json::json!(4096);
+        let oss = serde_json::json!({"general.architecture": "gptoss", "gptoss.context_length": 131072, "gptoss.block_count": 24,
+            "gptoss.attention.head_count_kv": 8, "gptoss.attention.key_length": 64, "gptoss.embedding_length": 2880,
+            "gptoss.attention.head_count": 64, "gptoss.attention.sliding_window": 128});
+        let only_ctx = serde_json::json!({"general.architecture": "llama", "llama.context_length": 131072});
+        let c = ollama_context;
+        assert_eq!([c(2_000_000_000, 8 * g, &llama), c(2_000_000_000, 16 * g, &llama), c(2_000_000_000, 64 * g, &llama)], [16384, 32768, 65536]);
+        assert_eq!([c(2_000_000_000, 16 * g, &no_key_length), c(2_000_000_000, 16 * g, &kv_array)], [32768, 32768]);
+        assert_eq!([c(13_780_173_734, 16 * g, &oss), c(13_780_173_734, 24 * g, &oss), c(13_780_173_734, 32 * g, &oss)], [16384, 65536, 65536]);
+        assert_eq!([c(2_000_000_000, 64 * g, &short), c(2_000_000_000, 16 * g, &serde_json::json!({})), c(9_600_000_000, 8 * g, &llama)], [4096, 8192, 8192]);
+        assert_eq!([c(2_000_000_000, 64 * g, &only_ctx), c(2_000_000_000, 16 * g, &only_ctx)], [65536, 32768]);
+
+        assert_eq!(ollama_derived_name("gpt-oss:20b", 16384), "gpt-oss:20b-simeon16k");
+        assert_eq!(ollama_derived_name("llama3.2", 32768), "llama3.2:latest-simeon32k");
+        assert_eq!(ollama_derived_name("hf.co/a/b:Q4_K_M", 8192), "hf.co/a/b:Q4_K_M-simeon8k");
+        assert!(ollama_is_derived("gpt-oss:20b-simeon16k") && ollama_is_derived("llama3.2:latest-simeon32k"));
+        assert!(!ollama_is_derived("gpt-oss:20b") && !ollama_is_derived("simeon-x:latest") && !ollama_is_derived("llama3.2"));
+
+        assert_eq!(ollama_flags_for("llama3.2:3b-simeon16k", 16384, false),
+            ["--oss", "--local-provider", "ollama", "-m", "llama3.2:3b-simeon16k", "-c", "model_reasoning_effort=\"none\"",
+             "-c", "model_context_window=16384", "-c", "model_auto_compact_token_limit=12288", "-c", "tool_output_token_limit=4096"]);
+        assert_eq!(ollama_flags_for("gpt-oss:20b", 65536, true),
+            ["--oss", "--local-provider", "ollama", "-m", "gpt-oss:20b", "-c", "model_context_window=65536", "-c", "model_auto_compact_token_limit=49152",
+             "-c", "tool_output_token_limit=6000"]);
+        // one command's output: a quarter of the room, at most 6k, after the build's own 6k (so it wins)
+        assert_eq!(ollama_flags_for("m", 8192, true)[9..], ["-c", "tool_output_token_limit=2048"]);
+
+        // the stepped build: Ollama always, Codex with its switch, Claude never; Codex as a read-only program
+        assert!(Assistant::Ollama.stepped_build_with(false) && !Assistant::Codex.stepped_build_with(false) && Assistant::Codex.stepped_build_with(true));
+        assert!(!Assistant::Claude.stepped_build_with(true));
+        if !cfg!(windows) {
+            assert_eq!(codex_step_argv("/b/codex", "gpt-5.5"),
+                ["/b/codex", "exec", "-", "--sandbox", "read-only", "-c", "approval_policy=\"never\"", "--skip-git-repo-check", "--model", "gpt-5.5", "-o", "{out}"]);
+            assert_eq!(codex_step_argv("/b/codex", "").len(), 10);
+        }
+
+        assert!(ollama_small(2_000_000_000, 64 * g) && ollama_small(13_780_173_734, 16 * g) && ollama_small(11_999_999_999, 32 * g));
+        assert!(!ollama_small(13_780_173_734, 32 * g) && !ollama_small(12_000_000_000, 64 * g) && !ollama_small(13_780_173_734, 31 * g + 900_000_000));
+        assert_eq!((memory_gb(16 * g), memory_gb(31 * g + 900_000_000)), (16, 32));
     }
 
     #[test]

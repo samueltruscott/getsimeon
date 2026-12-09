@@ -2,6 +2,7 @@
 // (and left out where there is no Canvas), how a PDF is laid out on the board, and what
 // comes back from Simeon. Drawing and highlighting need a real browser; those were run in
 // headless Chrome, from the file, when the Canvas was built.
+require('./sandbox');   // SIMEON_DATA_DIR in a temp folder: no build here touches the real Simeon folder
 const fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib');
 const { execFileSync } = require('child_process');
 

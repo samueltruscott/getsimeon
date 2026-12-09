@@ -10,6 +10,28 @@ _ILLEGAL = re.compile(r'[\\/:*?"<>|#^\[\]]')
 _WS = re.compile(r"\s+")
 
 
+def read_text_any(path) -> str:
+    """A text file as text: UTF-8 (a BOM dropped), else Windows' own encoding (cp1252), as an older Swedish .txt or
+    .csv is often saved, so å, ä and ö come through instead of "\ufffd"."""
+    from pathlib import Path
+    data = Path(path).read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
+
+
+def linked(path, root) -> bool:
+    """Is this path, or a folder it's in below `root`, a symlink? A shortcut out of a course folder is never read."""
+    from pathlib import Path
+    path, root = Path(path), Path(root)
+    while path != root and path != path.parent:
+        if path.is_symlink():
+            return True
+        path = path.parent
+    return False
+
+
 def sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", "ignore")).hexdigest()
 

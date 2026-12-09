@@ -1,6 +1,6 @@
 import Foundation
 
-/// The app in English or Swedish. Every line the app shows is written in both, side by
+/// The app in English, Swedish or Dutch. Every line the app shows is written in all three, side by
 /// side where it's used — `tr("Open Simeon", "Öppna Simeon", "Open Simeon")` — so neither language can be
 /// missing a line, and a change to one is a change made next to the other.
 ///

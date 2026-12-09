@@ -46,7 +46,7 @@ manifest = {
     "long_description": (
         "Simeon, your study partner, inside Claude. Ask what's on today, be quizzed on your own plan's past-paper "
         "questions (the model answer only comes once you've tried), see your weakest topics, or open a page of "
-        "the plan in Simeon.\n\nIt reads the plans and progress the Simeon app keeps on this Mac, and only reads: "
+        "the plan in Simeon.\n\nIt reads the plans and progress the Simeon app keeps on this Mac, and keeps only the marks you agree on: "
         "nothing is sent anywhere but to Claude, which you asked. Needs the Simeon app."),
     "author": {"name": "Simeon", "url": "https://getsimeon.com"},
     "homepage": "https://getsimeon.com",

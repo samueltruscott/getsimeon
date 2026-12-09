@@ -5,7 +5,11 @@
 const fs = require('fs'), path = require('path');
 // the kinds of question (q.kind): from the verb the paper uses and what the marks are for (src/subjects/README.md)
 const KINDS = ['recall', 'apply', 'explain', 'compare', 'evaluate', 'essay'];
-const html = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', 'Simeon.html'), 'utf8');
+const html = fs.readFileSync(process.argv[2] || (() => {
+  // node: today's page or a loud stop if it's stale (tests/page.js). Simeon's stand-in for node (tools/nodeshim) has no
+  // require of files: there, the page beside the tests, as the skills build it just before.
+  try { return require('./page')(); } catch (e) { return path.join(__dirname, '..', 'Simeon.html'); }
+})(), 'utf8');
 const js = html.match(/<script>\n([\s\S]*)<\/script>/)[1];
 
 let fails = 0, passes = 0;
@@ -34,10 +38,11 @@ const sandbox = {
 };
 const A = new Function(...Object.keys(sandbox), js + `
   ;return { DATA, openCourse, C, CS, S, navItems, vDash, vPlan, vDay, vQ, vPractice, vRef, vProg, vWorked,
-            vModels, vCases, vCards, vSummary, esc, vCheat, vMap, vSettings, vBoard, vCanvas, cvParseCards, cvPages, bdRich, bdBrief, bdExample, vNotes, vReadings, vReading, courseGraph, ankiText, motiPool, cheatDocx, crc32, setCtx: (v, c) => { view = v; ctx = c || {}; } };`)(...Object.values(sandbox));
+            vCards, vSummary, esc, vCheat, vMap, vSettings, vBoard, vCanvas, cvParseCards, cvPages, bdRich, bdBrief, bdExample, vNotes, vReadings, vReading, courseGraph, ankiText, motiPool, cheatDocx, crc32, setCtx: (v, c) => { view = v; ctx = c || {}; } };`)(...Object.values(sandbox));
 
 const courses = A.DATA.courses;
-if (!courses.length) { console.log('No subjects in this build — nothing to check.'); process.exit(0); }
+// 77: skipped, not passed (tests/skip.js; written out here for tools/nodeshim, which has no require of files)
+if (!courses.length) { console.log('SKIPPED: no subjects in this build'); process.exit(77); }
 
 const str = v => typeof v === 'string' && v.trim().length > 0;
 const REQUIRED = ['id', 'code', 'subject', 'title', 'exam', 'blurb', 'planBlurb', 'practiceBlurb', 'refBlurb',
@@ -130,7 +135,7 @@ for (const c of courses) {
        /\bundefined\b|\bNaN\b/.test(out) ? 'contains undefined/NaN' : out.length + ' chars');
   };
   const V = { dash: A.vDash, plan: A.vPlan, practice: A.vPractice, ref: A.vRef, prog: A.vProg,
-              worked: A.vWorked, models: A.vModels, cases: A.vCases, cards: A.vCards, summary: A.vSummary, cheat: A.vCheat, notes: A.vNotes, readings: A.vReadings, map: A.vMap, board: A.vBoard, canvas: A.vCanvas, settings: A.vSettings };
+              worked: A.vWorked, cards: A.vCards, summary: A.vSummary, cheat: A.vCheat, notes: A.vNotes, readings: A.vReadings, map: A.vMap, board: A.vBoard, canvas: A.vCanvas, settings: A.vSettings };
   const nav = A.navItems().map(n => n.v);
   nav.forEach(v => { A.setCtx(v, {}); render(`the ${v} page`, V[v] || (() => { throw new Error('no such view'); })); });
   c.plan.forEach(p => { A.setCtx('day', { day: p.day }); render(`plan step ${p.day}`, A.vDay); });
@@ -162,9 +167,8 @@ for (const c of courses) {
 
   // ---- extra sections ----
   (c.extras || []).forEach(x => {
-    ok(`${tag} extra section "${x.v}" is one the app has`, ['worked', 'models', 'cases'].includes(x.v), x.v);
+    ok(`${tag} extra section "${x.v}" is one the app has`, ['worked'].includes(x.v), x.v);
     if (x.v === 'worked') ok(`${tag} the worked section has items`, Array.isArray(c.worked) && c.worked.length > 0);
-    if (x.v === 'models' || x.v === 'cases') ok(`${tag} "${x.v}" has its data`, !!(c.cases && c.shocks && c.deriv));
   });
   if (c.worked) {
     const wids = c.worked.map(w => w.id);

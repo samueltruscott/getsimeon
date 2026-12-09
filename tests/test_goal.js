@@ -4,8 +4,9 @@
 // every plan, each with its own aim: the days run forward, the nearest exam first, so each plan knows when it'd be done or
 // how short it falls, and today's split comes out of the same run. A ring, the week and the days your hours were hit; a
 // home-screen widget. Carried to the phone, the newest winning.
+require('./clock').pinDay(14);   // whatever the date, an afternoon: never late evening, across midnight or a clock change (M-4)
 const fs = require('fs');
-const html = fs.readFileSync(require('path').join(__dirname, '..', 'Simeon.html'), 'utf8');
+const html = fs.readFileSync(require('./page')(), 'utf8');
 const js = html.match(/<script>\n([\s\S]*)<\/script>/)[1];
 let fails = 0, passes = 0;
 const ok = (l, c, d) => { c ? passes++ : fails++; console.log(`  ${c ? 'PASS' : 'FAIL'}  ${l}${d ? '  → ' + d : ''}`); };
@@ -27,12 +28,12 @@ const env = {
 };
 const names = Object.keys(env);
 const A = new Function(...names, js + `
-  return { todayCard, ongoingOf, ongoingBy, goalSays, seasonState, timelineCard, S: () => S, DATA: () => DATA, C, CS, goalClean, timeClean, timeOf, aimOf, goalRun, seasonSummaryOut, seasonEdit, SEASONE: () => SEASONE, calSittings, todaySummary, goalMix, schedToday, todayDay, doneForToday, examDateOf, adjLog, skipped, seasonHTML, seasonPast, seasonFinish, seasonDone, seasonBringOpen, seasonBring, qPast, sittingsOf, SB: v => { SEASONB = v; }, progressMerge: typeof progressMerge === "function" ? progressMerge : null, goalIn, isHidden, showPlan, hidePlan, seasonLeave, seasonBack, seasonRows, seasonOf, seasonClean, seasonLink, seasonBuild, planNames, seasonOpen, seasonAdd, seasonDate, seasonRemove, seasonPastOut, awayOf, SEASON_SYNC: () => SEASON_SYNC, save, seasonShareOut, seasonShareTake, seasonShareAt, SD: v => { SEASOND = v; }, progressOut: () => progressOut(), setMins, dayLeftMins, goalNeed, goalDash, timeSet, timeCard, timeDaysSet, timeAwayAdd, timeAwayDrop, awayOf, streakRule, notBefore, onSchedule, startOf, startCard, dayDate, adjApply, adjLabel: typeof adjLabel === 'function' ? adjLabel : null, vSettings, goalDayMins,
+  return { todayCard, ongoingOf, ongoingBy, goalSays, seasonState, timelineCard, S: () => S, DATA: () => DATA, C, CS, goalClean, timeClean, timeOf, aimOf, goalRun, seasonSummaryOut, seasonEdit, SEASONE: () => SEASONE, calSittings, todaySummary, goalMix, schedToday, todayDay, doneForToday, examDateOf, adjLog, skipped, seasonHTML, seasonPast, seasonFinish, seasonDone, seasonBringOpen, seasonBring, qPast, sittingsOf, SB: v => { SEASONB = v; }, progressMerge: typeof progressMerge === "function" ? progressMerge : null, goalIn, isHidden, showPlan, hidePlan, seasonLeave: id => youAim(id, ""), seasonBack, seasonRows, seasonOf, seasonClean, seasonLink, seasonBuild, planNames, seasonOpen, seasonAdd, seasonDate, seasonRemove, seasonPastOut, awayOf, SEASON_SYNC: () => SEASON_SYNC, save, seasonShareOut, seasonShareTake, seasonShareAt, SD: v => { SEASOND = v; }, progressOut: () => progressOut(), setMins, dayLeftMins, goalNeed, goalDash, timeSet, timeCard, timeDaysSet, timeAwayAdd, timeAwayDrop, awayOf, streakRule, notBefore, onSchedule, startOf, startCard, dayDate, adjApply, adjLabel: typeof adjLabel === 'function' ? adjLabel : null, vSettings, goalDayMins,
     labelsOf, typeRank, qtypeOf, lastWeekCard, vPractice, timeShareOut, timeShareTake, seasonSummaryOut, ownSet, ownAuto, ownMins, ownNeed, ownClean, timeSliderHTML, tsTotalSet, timeIsSet, goalNew, goalSet, goalSave, homeGoalPh, vYou, youAim, goalWords, GOALD: () => GOALD, fitPropose, fitOpen, fitApply, fitUndo, fitKeep, fitCancel, fitDays, adjOf, todayDay, FIT: () => FIT, goalRemove, goalLeave, goalToday, goalVisual, youRing, homeHello, todaySummary, goalBudgetOut, goalFromBuild, timeCard, ringFlip, homeOf, progressOut, progressMerge, vDash, langApply, setLang: l => { S.lang = l; langApply(); } };`)(...names.map(n => env[n]));
 
 
 const plans = A.DATA().courses.filter(c => !c.unit && c.questions.length);
-if(plans.length < 2){ console.log('  (fewer than two plans in this copy: nothing to check)'); process.exit(0); }
+if(plans.length < 2){ require('./skip')('fewer than two plans in this copy'); }
 const [c, d2] = plans;
 // only these two plans count: the rest are hidden for the test
 A.S().hidden = A.DATA().courses.filter(x => x.id !== c.id && x.id !== d2.id).map(x => x.id); A.S().hiddenDefaulted = true;
@@ -313,7 +314,9 @@ delete c.buildGoal; delete d2.buildGoal;
 }
 
 // ---- in Swedish and Dutch ----
-A.S().time = A.timeClean({ hours: 0.5, off: [6], at: '2026-10-30T00:00:00Z' });
+// a day off that is neither today nor tomorrow (the exam): on a Saturday, a Saturday off left no study day before it,
+// and the page rightly said so instead (review M-4)
+A.S().time = A.timeClean({ hours: 0.5, off: [(new Date().getDay() + 3) % 7], at: '2026-10-30T00:00:00Z' });
 exam(c.id, 1);
 A.setLang('sv');
 ok('in Swedish', /Din tid/.test(A.goalDash()) && /Det går inte ihop/.test(A.goalDash()) && !/doesn't fit| a day/.test(A.goalDash()));

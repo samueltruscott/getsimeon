@@ -59,6 +59,50 @@ class Names(unittest.TestCase):
         self.assertEqual(word("Dr Price posted it"), "The lecturer posted it")       # and a title with it
         self.assertEqual(Scrubber(lecturers=["Anna Price"], corpus="Price said so")("Ask Price"), "Ask the lecturer")  # a capital isn't a word
 
+    def test_journal_entries_are_not_doctors(self):
+        # review E-1: "Dr"/"Cr" in bookkeeping are debit and credit, never a title
+        s = Scrubber()
+        for text in ["Dr Cash 500\nCr Sales 500", "Dr Accounts Receivable 1 000", "Dr Inventory  Cr Bank",
+                     "Dr Cost of Sales 300", "Dr Motor vehicles 500", "Dr Wages £1,200.50",
+                     "Dr Inventory\n    Cr Bank", "Journal: Dr Bank 200, Cr Capital 200"]:
+            self.assertEqual(s(text), text)
+        self.assertEqual(self.s("Dr Cash 500\nCr Sales 500 (Erik Lund's answer)"), "Dr Cash 500\nCr Sales 500 (a student's answer)")
+        # a doctor is still a doctor
+        self.assertEqual(s("Contact Dr Smith, room 204"), "Contact the lecturer, room 204")
+        self.assertEqual(s("Dr Smith wrote 3 papers"), "The lecturer wrote 3 papers")
+        # a lecturer on the list still goes, even in a ledger
+        self.assertEqual(Scrubber(lecturers=["Anna Price"])("Dr Price set it. Dr Cash 5 Cr Bank 5"),
+                         "The lecturer set it. Dr Cash 5 Cr Bank 5")
+
+    def test_case_line_breaks_and_accents(self):
+        # review E-5: names get through on capitals, a line break, two spaces, decomposed accents
+        import unicodedata
+        s = Scrubber(students=["Erik Lund", "José García"])
+        self.assertEqual(s("erik lund asked"), "A student asked")
+        self.assertEqual(s("ERIK LUND"), "A student")
+        self.assertEqual(s("Erik\nLund wrote"), "A student wrote")
+        self.assertEqual(s("Erik  Lund"), "A student")
+        self.assertEqual(s(unicodedata.normalize("NFD", "José García said")), "A student said")
+        self.assertEqual(s("Lund,\nErik"), "A student")
+
+    def test_one_word_names_that_are_words(self):
+        # review E-5: a one-word Canvas name that's also a word or a month stays a word
+        s = Scrubber(students=["May", "Grace"])
+        self.assertEqual(s("The May 2024 exam"), "The May 2024 exam")
+        self.assertEqual(s("Grace period of 30 days"), "Grace period of 30 days")
+        self.assertEqual(Scrubber(students=["Kimberly"])("Kimberly said"), "A student said")
+        self.assertEqual(Scrubber(students=["Kimberly"], corpus="the kimberly process")("Kimberly said"), "Kimberly said")
+
+    def test_links_to_files_keep_working(self):
+        # review E-9: the files keep their names, so a link's target and a note's source: aren't rewritten
+        text = ("---\nsource: Files/Anna Berg – Lecture 3.pdf\n---\n# Anna Berg – Lecture 3\n\n"
+                "**Original file:** [[Anna Berg – Lecture 3.pdf]] and [[Files/Anna Berg – Lecture 3|Anna Berg's slides]]\n")
+        out = self.s(text)
+        self.assertIn("source: Files/Anna Berg – Lecture 3.pdf", out)
+        self.assertIn("[[Anna Berg – Lecture 3.pdf]]", out)
+        self.assertIn("[[Files/Anna Berg – Lecture 3|the lecturer's slides]]", out)
+        self.assertIn("# The lecturer – Lecture 3", out)
+
     def test_tree_and_list(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

@@ -268,5 +268,61 @@ class PastPapersPictured(unittest.TestCase):
         self.assertEqual(sum(len(v[f]) for f in v if f.startswith("Lecture")), 120)
 
 
+class DrawOnlyWhatsKept(unittest.TestCase):
+    def test_a_long_scan_draws_only_the_pages_kept(self):
+        # review E-8: every candidate page was drawn before the caps threw most away
+        import fitz
+        sys.path.insert(0, str(LOCAL))
+        from course_context.ingest import ingest
+        from course_context.visuals import find_visuals
+        tmp = Path(tempfile.mkdtemp())
+        root = tmp / f"Simeon - {COURSE}"
+        (root / "Files").mkdir(parents=True)
+        (root / "Course Index.md").write_text(f"# {COURSE}\n")
+        (root / "Files" / "Reader.pdf").write_bytes(scan_pdf(40))
+        course = ingest(root)
+        drawn, real = [], fitz.Page.get_pixmap
+        fitz.Page.get_pixmap = lambda self, *a, **k: (drawn.append(self.number), real(self, *a, **k))[1]
+        try:
+            find_visuals(course, None, log=lambda line: None)
+        finally:
+            fitz.Page.get_pixmap = real
+        v = next(it for it in course.items if it.rel_path.endswith("Reader.pdf")).visuals
+        self.assertEqual(len(v), 15)
+        self.assertTrue(all(p["img"] for p in v))
+        self.assertEqual(len(drawn), 15, "only the 15 pages kept are drawn, not all 40")
+
+
+class HiddenSlides(unittest.TestCase):
+    def test_libreoffice_pages_skip_hidden_slides(self):
+        # review E-13: LibreOffice leaves hidden slides out of its PDF, so page i is the i-th slide shown
+        import fitz
+        from unittest import mock
+        from pptx import Presentation
+        sys.path.insert(0, str(LOCAL))
+        from course_context import visuals
+        tmp = Path(tempfile.mkdtemp())
+        prs = Presentation()
+        for _ in range(3):
+            prs.slides.add_slide(prs.slide_layouts[6])
+        prs.slides[1]._element.set("show", "0")
+        deck = tmp / "Deck.pptx"
+        prs.save(deck)
+
+        def convert(cmd, **kw):          # what LibreOffice writes: two pages, slides 1 and 3
+            out = Path(cmd[cmd.index("--outdir") + 1])
+            doc = fitz.open()
+            for rgb in ((1, 0, 0), (0, 0, 1)):
+                page = doc.new_page(width=200, height=100)
+                page.draw_rect(page.rect, color=rgb, fill=rgb)
+            doc.save(out / "Deck.pdf")
+        with mock.patch.object(visuals, "_soffice", return_value="soffice"), \
+             mock.patch.object(visuals.subprocess, "run", side_effect=convert):
+            got = visuals._render_pptx(deck, None)
+        self.assertEqual(sorted(got), [1, 3])
+        blue = fitz.Pixmap(got[3]).pixel(100, 50)
+        self.assertGreater(blue[2], 200, "slide 3 has the second page's picture")
+
+
 if __name__ == "__main__":
     unittest.main()

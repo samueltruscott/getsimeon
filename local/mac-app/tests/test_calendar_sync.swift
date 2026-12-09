@@ -65,10 +65,10 @@ ok("the plan changes: the changed block and the moved exam are changed where the
 ok("…the block no longer in the plan is removed, so nothing stale is left", p.remove == ["k2"])
 ok("…the new one is added, and the one that didn't change is left alone", p.add.map(\.id) == ["simeon-a-time-2026-11-14"] && p.same == 1)
 
-// something in the Simeon calendar this didn't put there (the old file's events, or the student's own)
+// something in the calendar Simeon made that it didn't put there (an event the student added to it)
 let stray = CalendarSync.Have(key: "old", item: CalendarSync.Item(id: "", title: "Macro · Day 1", notes: "", url: nil, start: at(2026, 11, 12, 18), end: at(2026, 11, 12, 19, 22), allDay: false, busy: true, alarm: 0))
 p = CalendarSync.plan(want: want, have: have + [stray], known: known, from: today)
-ok("anything else in the Simeon calendar goes: the old file's events are never there twice", p.remove == ["old"] && p.add.isEmpty)
+ok("anything else in the calendar Simeon made goes: nothing there twice", p.remove == ["old"] && p.add.isEmpty)
 // what this knows about was lost: the calendar is rebuilt, nothing doubled
 p = CalendarSync.plan(want: want, have: have, known: [:], from: today)
 ok("its notes lost: everything there is replaced, nothing doubled", p.add.count == 4 && Set(p.remove) == ["k0", "k1", "k2", "k3"])
@@ -79,5 +79,25 @@ ok("a block already past is never added", CalendarSync.plan(want: past + want, h
 p = CalendarSync.plan(want: [], have: have, known: known, from: today)
 ok("an empty list clears what's ahead", p.remove.count == 4 && p.add.isEmpty)
 
+// which calendar: only the one Simeon made, by the identifier it kept (H-1)
+let theirs = (id: "theirs", title: "Simeon", writable: true), made = (id: "made", title: "Simeon", writable: true)
+ok("a calendar of the student's that's only called Simeon is never taken: a new one is made",
+   CalendarSync.pick(saved: nil, calendars: [theirs]) == nil)
+ok("…the one Simeon made is kept, by its identifier, even beside another called Simeon",
+   CalendarSync.pick(saved: "made", calendars: [theirs, made]) == "made")
+ok("…and if that one is gone or can't be written to, a new one is made, still not theirs",
+   CalendarSync.pick(saved: "made", calendars: [theirs]) == nil
+   && CalendarSync.pick(saved: "made", calendars: [theirs, (id: "made", title: "Simeon", writable: false)]) == nil)
+
+forgetOwnDefaults()
 print("\n\(passes) checks passed, \(fails) failed.")
 exit(fails == 0 ? 0 : 1)
+
+// UserDefaults.standard, which the app's code uses, is this binary's own settings domain: forgotten, so no
+// ~/Library/Preferences/<name>.plist is left behind (run.plist and harness.plist were, before the binaries had these names)
+func forgetOwnDefaults() {
+    let me = ProcessInfo.processInfo.processName
+    UserDefaults.standard.removePersistentDomain(forName: me)
+    CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
+    try? FileManager.default.removeItem(atPath: NSHomeDirectory() + "/Library/Preferences/\(me).plist")
+}

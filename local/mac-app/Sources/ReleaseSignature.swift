@@ -2,8 +2,9 @@ import CryptoKit
 import Foundation
 
 /// Every release's Simeon.zip is signed on the owner's Mac (tools/release/release_key.mjs), and an update is only
-/// installed when its signature is good: someone who got into the GitHub or Vercel account still couldn't put
-/// their own code on students' Macs. What's signed is "Simeon.zip|<tag>|<SHA-256 of the zip>", so an older
+/// installed when its signature is good: someone who got into the GitHub or Vercel account couldn't put their own
+/// code on an installed copy through an update. (A first install, with the curl line or the disk image, trusts GitHub
+/// and getsimeon.com alone: docs/features.md, Signed releases.) What's signed is "Simeon.zip|<tag>|<SHA-256 of the zip>", so an older
 /// release can't be put up again as the newest one.
 enum ReleaseSignature {
     /// The public half of the release key (tools/release/simeon-release.pub). SIMEON_RELEASE_PUB stands in, in a test.

@@ -459,17 +459,30 @@ def _plain(v):
 # the library, as notes: for the student to open in Obsidian (the folder is the vault) or any Markdown app
 
 _MAP_DIRS = ("Files", "Concepts")
+_MAP_MADE = ".simeon-notes.json"      # the notes write_map made last time, so only those are replaced
 
 
 def write_map(lib: dict, folder: Path) -> int:
     """Course.md, a note per file and a note per concept, linked both ways, in the library folder itself (so a
-    pictured page shows as ![[pages/…]]). Made again each time: only Course.md, Files/ and Concepts/ are replaced,
-    and anything the student added beside them stays. Returns how many notes."""
+    pictured page shows as ![[pages/…]]). Made again each time: the notes it made last time are replaced (its list
+    is .simeon-notes.json), and anything the student added stays, inside Files/ and Concepts/ too. Returns how many
+    notes."""
+    made_before = None
+    try:
+        made_before = json.loads((folder / _MAP_MADE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
     for d in _MAP_DIRS:
-        if (folder / d).exists():
-            shutil.rmtree(folder / d)
-        (folder / d).mkdir(parents=True)
+        if isinstance(made_before, list):
+            for rel in made_before:
+                parts = Path(str(rel)).parts
+                if len(parts) == 2 and parts[0] == d and parts[1] not in ("..", ".") and str(rel).endswith(".md"):
+                    (folder / d / parts[1]).unlink(missing_ok=True)
+        elif (folder / d).exists():
+            shutil.rmtree(folder / d)        # a library from before the list: as it always was
+        (folder / d).mkdir(parents=True, exist_ok=True)
         os.chmod(folder / d, 0o700)
+    made: list[str] = []
     docs, concepts = lib["documents"], lib.get("concepts") or []
     note = _note_names([d["title"] for d in docs])
     by_doc: dict[int, list] = {}
@@ -561,6 +574,7 @@ def write_map(lib: dict, folder: Path) -> int:
                 last = p["loc"]
             L += [p["t"], ""]
         _write_text(folder / "Files" / f"{note[i]}.md", "\n".join(L))
+        made.append(f"Files/{note[i]}.md")
         n += 1
 
     for key, k in cons.items():
@@ -585,6 +599,7 @@ def write_map(lib: dict, folder: Path) -> int:
             if e.get(f):
                 L += [f"## {head}"] + [f"- {_line(x)}" for x in _as_list(e[f])] + [""]
         _write_text(folder / "Concepts" / f"{cname[key]}.md", "\n".join(L))
+        made.append(f"Concepts/{cname[key]}.md")
         n += 1
 
     L = [f"# {lib['course']}" + (f" ({lib['code']})" if lib.get("code") and lib["code"] not in lib["course"] else ""), "",
@@ -600,6 +615,7 @@ def write_map(lib: dict, folder: Path) -> int:
     if cons:
         L += ["## Concepts"] + [f"- {clink(k['name'])}" for k in cons.values()] + [""]
     _write_text(folder / "Course.md", "\n".join(L))
+    _write_text(folder / _MAP_MADE, json.dumps(made, ensure_ascii=False))
     return n + 1
 
 

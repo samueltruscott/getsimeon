@@ -53,6 +53,9 @@ pub fn save(key: &str, state: &Map<String, Value>) -> Result<(), String> {
     if data.len() > MAX_SIZE {
         return Err("too big".into());
     }
+    // one save at a time (two tabs, quick saves): the latest copy is the last one sent, never an older one after it
+    static SAVING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = SAVING.lock().unwrap_or_else(|e| e.into_inner());
     let days = folder(key);
     std::fs::create_dir_all(&days).map_err(|e| e.to_string())?;
     store::write_atomic(&days.join(LATEST), &data).map_err(|e| e.to_string())?;

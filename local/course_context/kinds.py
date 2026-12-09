@@ -12,7 +12,8 @@ from pathlib import Path
 
 KINDS = [
     ("solution", r"solution|answer key|answers|\bfacit|l[öo]sning|\bsvar\b|oplossing|uitwerking|antwoord"),
-    ("exam", r"\bexam|tenta|midterm|\bfinal\b|past paper|\bmock\b|\bprov\b|toets"),
+    # "Examples" and "Tentative schedule" aren't exams, nor is a "Final lecture": as the extension's mapper.js has it
+    ("exam", r"\bexam(?!ple)|tenta(?!tive)|midterm|\bfinals?\s+(?:exam|paper|test|tenta|\d{4})|\bfinals\b|past paper|\bmock\b|\bprov\b|toets"),
     ("seminar", r"seminar|exercise|problem set|problems\b|tutorial|workshop|homework|[öo]vning|werkcollege|opgave"),
     ("lecture", r"lecture|\blec\b|topic|slides|f[öo]rel[äa]sning|hoorcollege|\bweek\b|session|chapter"),
     ("reading", r"article|reading|journal|\bpaper\b|artikel|\bl[äa]sning"),

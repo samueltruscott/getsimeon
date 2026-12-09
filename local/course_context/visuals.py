@@ -70,8 +70,9 @@ def find_visuals(course, cfg, *, log=print, progress=None) -> None:
     found, paper_found = [], []
     for i, item in enumerate(targets, 1):
         try:
-            pages = _pdf_pages(item.source_path, cfg, common) if item.ext == ".pdf" \
-                else _pptx_pages(item.source_path, cfg, common)
+            # scored first, pictured later: only the pages the caps keep are drawn (_draw_kept)
+            pages = _pdf_pages(item.source_path, cfg, common, render=False) if item.ext == ".pdf" \
+                else _pptx_pages(item.source_path, cfg, common, render=False)
         except Exception as e:  # noqa: BLE001 - never abort the run over one file
             log(f"  [{i}/{total}] visuals skip {item.rel_path}: {type(e).__name__}")
             pages = []
@@ -102,9 +103,30 @@ def find_visuals(course, cfg, *, log=print, progress=None) -> None:
         item.visuals.append(p)
     for it in course.items:
         it.visuals.sort(key=lambda p: p["page"])
+    _draw_kept([it for it in targets if it.visuals], cfg, log)
     dropped = len(found) - len(keep) + len(paper_found) - len(paper_keep)
     log(f"visuals: {len(keep) + len(paper_keep)} visual page(s) kept, {len(paper_keep)} from past papers and solutions"
         + (f", {dropped} fewer-visual ones left out by the cap" if dropped else ""))
+
+
+def _draw_kept(items, cfg, log) -> None:
+    """The kept pages, pictured: a PDF's pages drawn one by one, a deck's slides through LibreOffice (once per deck
+    with a kept slide). A slide LibreOffice can't draw keeps the slide's own biggest picture, found when scoring."""
+    import fitz
+    dpi = _cfg(cfg, "dpi")
+    for item in items:
+        try:
+            if item.ext == ".pdf":
+                with fitz.open(item.source_path) as doc:
+                    for p in item.visuals:
+                        if p.get("img") is None:
+                            p["img"] = _jpg(doc[p["page"] - 1].get_pixmap(dpi=dpi), cfg)
+            else:
+                rendered = _render_pptx(item.source_path, cfg)
+                for p in item.visuals:
+                    p["img"] = rendered.get(p["page"]) or p.get("img")
+        except Exception as e:  # noqa: BLE001 - a page left unpictured, never the run stopped
+            log(f"  visuals: couldn't picture {item.rel_path}: {type(e).__name__}")
 
 
 def _course_template(items, cfg) -> set:
@@ -207,7 +229,7 @@ def _jpg(pix, cfg) -> bytes:
 
 # ---------------------------------------------------------------- PowerPoint
 
-def _pptx_pages(path, cfg, common=frozenset()) -> list[dict]:
+def _pptx_pages(path, cfg, common=frozenset(), *, render=True) -> list[dict]:
     from pptx import Presentation
     from pptx.enum.shapes import MSO_SHAPE_TYPE
 
@@ -216,7 +238,7 @@ def _pptx_pages(path, cfg, common=frozenset()) -> list[dict]:
     slides = list(prs.slides)
     walk = _walk
 
-    rendered = _render_pptx(path, cfg)            # {slide: jpg}, when LibreOffice is here
+    rendered = _render_pptx(path, cfg) if render else {}   # {slide: jpg}, when LibreOffice is here
     share_min = _cfg(cfg, "min_picture_share")
     out = []
     for i, slide in enumerate(slides, 1):
@@ -279,9 +301,21 @@ def _render_pptx(path, cfg) -> dict[int, bytes]:
         pdf = next(Path(tmp).glob("*.pdf"), None)
         if not pdf:
             return {}
+        # LibreOffice leaves hidden slides out of the PDF: its page i is the i-th slide that's shown
+        shown = _shown_slides(path)
         with fitz.open(pdf) as doc:
-            return {i: _jpg(p.get_pixmap(dpi=_cfg(cfg, "dpi")), cfg)
-                    for i, p in enumerate(doc, 1)}
+            if shown is None or len(shown) != len(doc):
+                shown = list(range(1, len(doc) + 1))
+            return {shown[i]: _jpg(p.get_pixmap(dpi=_cfg(cfg, "dpi")), cfg) for i, p in enumerate(doc)}
+
+
+def _shown_slides(path) -> list[int] | None:
+    """The numbers of a deck's slides that aren't hidden (show="0"), or None when it can't be read."""
+    try:
+        from pptx import Presentation
+        return [i for i, s in enumerate(Presentation(str(path)).slides, 1) if s._element.get("show") != "0"]
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _as_jpg(blob: bytes, cfg) -> bytes | None:

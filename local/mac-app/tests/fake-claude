@@ -49,4 +49,6 @@ if [ "${FAKE_USAGE:-}" = "1" ]; then
 fi
 emit '{"type":"assistant","message":{"content":[{"type":"text","text":"SIMEON STEP 7/8 — Building Simeon and running the checks"}]}}'
 emit '{"type":"assistant","message":{"content":[{"type":"text","text":"SIMEON STEP 8/8 — Done"}]}}'
+# FAKE_WRITE_PLAN=<folder>: the plan written there, as a real build writes one into src/subjects
+if [ -n "${FAKE_WRITE_PLAN:-}" ]; then mkdir -p "$FAKE_WRITE_PLAN"; printf 'id = "be999"\n' > "$FAKE_WRITE_PLAN/__init__.py"; fi
 emit '{"type":"result","subtype":"success","is_error":false,"result":"**BE999 Test Course** is in Simeon: 5 days, 20 questions.\n\nAssumed the exam is on 2026-10-01."}'

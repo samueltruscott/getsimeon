@@ -7,10 +7,11 @@ const ok = (cond, what) => { console.log((cond ? "ok   " : "FAIL ") + what); if 
 
 const html = fs.readFileSync(path.join(__dirname, "..", "game", "run.html"), "utf8");
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const SEED = +(process.env.SIMEON_RUN_SEED || 7);     // a fixed run (mulberry32); SIMEON_RUN_SEED=n tries another
 
 function game() {
   const ctx2d = new Proxy({}, {get: (t, k) => k in t ? t[k] : () => {}, set: (t, k, v) => { t[k] = v; return true; }});
-  const canvas = () => ({getContext: () => ctx2d, style: {}, focus() {}, parentElement: {clientWidth: 640}});
+  const canvas = () => ({getContext: () => ctx2d, style: {}, focus() {}, setAttribute() {}, parentElement: {clientWidth: 640}});
   const cv = canvas();
   let queued = null, clock = 0;
   const box = {
@@ -29,6 +30,12 @@ function game() {
     },
   };
   vm.createContext(box);
+  // The game picks heights, gaps and kinds with Math.random. A deadline flies at one of four heights, and at the two
+  // highest he runs under it: unseeded, "the deadline can catch him" failed about one run in ten. Seeded, every run
+  // is the same run.
+  vm.runInContext(`Math.random = (() => { let a = ${SEED} >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();`, box);
   vm.runInContext(script, box);
   const run = code => vm.runInContext(code, box);
   // one frame, as the browser would: it only comes if the last one asked for it
@@ -69,7 +76,8 @@ for (const name of ["exam", "canvas", "readings", "week", "deadline", "chat"]) {
 {
   const g = game();
   g.run(`press(); score = 300; for (const k in KINDS) if (k !== "deadline") delete KINDS[k]; gap = 0;`);
-  for (let i = 0; i < 400 && g.run(`mode`) === "run"; i++) g.tick();
+  // flown at the low height (he must jump it), not one of the two he runs under: this checks that it can catch him
+  for (let i = 0; i < 400 && g.run(`mode`) === "run"; i++) { g.tick(); g.run(`obs.forEach(o => { o.y0 = GROUND - o.h - 22; o.y = Math.max(o.y, o.y0 - 6); });`); }
   ok(g.run(`mode`) === "over" && g.run(`hitBy.name`) === "deadline", "the deadline can catch him");
   g.tick();
   ok(g.alive(), "the game goes on after he's caught");

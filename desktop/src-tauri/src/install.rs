@@ -203,7 +203,11 @@ fn write_ps1(who: Assistant, script: &str, run: u64) -> Option<PathBuf> {
     let mut data = vec![0xEF, 0xBB, 0xBF];
     data.extend_from_slice(script.as_bytes());
     if std::fs::write(&f, data).is_err() {
-        fail(run, false, "Simeon couldn't write the installer to a temporary file.");
+        fail(run, false, &tr(
+            "Simeon couldn't write the installer to a temporary file.",
+            "Simeon kunde inte skriva installationsprogrammet till en tillfällig fil.",
+            "Simeon kon het installatieprogramma niet naar een tijdelijk bestand schrijven.",
+        ));
         return None;
     }
     Some(f)

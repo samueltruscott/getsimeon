@@ -1,7 +1,7 @@
 // Your name and photo on the phone: the computer seals them into the box's own part, small; the phone shows what comes,
 // cleaned, and can't change it; a closed app leaves the phone's copy alone; they go with the link, and never in a recovery code.
 const fs = require('fs'), path = require('path');
-const html = fs.readFileSync(path.join(__dirname, '..', 'Simeon.html'), 'utf8');
+const html = fs.readFileSync(require('./page')(), 'utf8');
 const js = html.match(/<script>\n([\s\S]*)<\/script>/)[1];
 let fails = 0, passes = 0;
 const ok = (l, c, d) => { c ? passes++ : fails++; console.log(`  ${c ? 'PASS' : 'FAIL'}  ${l}${d ? '  → ' + d : ''}`); };

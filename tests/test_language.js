@@ -2,7 +2,7 @@
 // build. On-screen text that comes out exactly the same as in English — and isn't the plan's own
 // content, a name, or a number — is a line with no Swedish (or Dutch): the check fails on it.
 const fs = require('fs');
-const html = fs.readFileSync(require('path').join(__dirname, '..', 'Simeon.html'), 'utf8');
+const html = fs.readFileSync(require('./page')(), 'utf8');
 const js = html.match(/<script>\n([\s\S]*)<\/script>/)[1];
 
 // ---- just enough of a browser to draw pages ----
@@ -121,6 +121,24 @@ if(A.DATA.courses.length) ok('the motivational messages come in Swedish too', ((
   const p = A.motiPool(); return p.some(x => /Du behöver inte känna dig redo/.test(x)) && !p.some(x => /You don't need to feel ready/.test(x)); })());
 if(A.DATA.courses.length) ok('…and in Dutch', (() => { A.S.lang = 'nl'; A.langApply();
   const p = A.motiPool(); return p.some(x => /Je hoeft je niet klaar te voelen/.test(x)) && !p.some(x => /You don't need to feel ready/.test(x)); })());
+
+// mapper.js's progress steps and error codes are worded by each app (the Canvas export, D-8): one that's
+// missing in an app would show its English text there
+{
+  const root = require('path').join(__dirname, '..'), rd = f => fs.readFileSync(require('path').join(root, f), 'utf8');
+  const mapper = rd('extension/mapper.js'), page = rd('src/build_app.py'), win = rd('desktop/ui/app.js'),
+        mac = rd('local/mac-app/Sources/CanvasExport.swift');
+  const said = new Set([...mapper.matchAll(/\b(?:step|code): '(\w+)'/g)].map(m => m[1]));
+  const lacking = [...said].filter(k => !new RegExp(`\\b${k}: \\(\\) =>`).test(page.slice(page.indexOf('function canvasSays')))
+    || !new RegExp(`\\b${k}: \\(\\) =>`).test(win.slice(win.indexOf('function exportSays')))
+    || !mac.includes(`case "${k}"`));
+  ok(`every step and code mapper.js sends is worded on the page, on Windows and on the Mac (${said.size})`, said.size > 10 && !lacking.length, lacking.join(', '));
+  // a label typed in the CSS (content:"…") has its Swedish and Dutch beside it
+  const css = page.slice(0, page.indexOf('</style>'));
+  const typed = [...css.matchAll(/^([.#][\w-]+(?:::?[\w-]+)*)\{content:"[A-Za-z][^"]*"/gm)].map(m => m[1]);
+  const half = typed.filter(sel => !css.includes(`html[lang="sv"] ${sel}{content:`) || !css.includes(`html[lang="nl"] ${sel}{content:`));
+  ok(`words typed into the CSS come in Swedish and Dutch too (${typed.length})`, !half.length, half.join(', '));
+}
 
 console.log(`\n${passes} checks passed, ${fails} failed.`);
 process.exit(fails ? 1 : 0);

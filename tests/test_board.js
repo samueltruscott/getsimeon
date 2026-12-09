@@ -1,7 +1,7 @@
 // Board interactions and request payloads, with the local app replaced by a fake transport.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'Simeon.html'), 'utf8');
+const html = fs.readFileSync(require('./page')(), 'utf8');
 const js = html.match(/<script>\n([\s\S]*)<\/script>/)[1];
 const listeners = {}, timers = [], els = {};
 const el = () => ({ value:'', textContent:'', innerHTML:'', style:{}, dataset:{},

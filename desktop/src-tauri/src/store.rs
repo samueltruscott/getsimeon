@@ -28,12 +28,15 @@ fn settings_file() -> PathBuf {
 fn with<R>(f: impl FnOnce(&mut Map<String, Value>) -> R) -> R {
     let mut guard = SETTINGS.lock().unwrap_or_else(|e| e.into_inner());
     if guard.is_none() {
-        let m = std::fs::read(settings_file())
-            .ok()
-            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-            .and_then(|v| v.as_object().cloned())
-            .unwrap_or_default();
-        *guard = Some(m);
+        let f = settings_file();
+        let read = std::fs::read(&f).ok();
+        let m = read.as_ref().and_then(|b| serde_json::from_slice::<Value>(b).ok()).and_then(|v| v.as_object().cloned());
+        // there but unreadable: put aside, never written over by the next setting alone
+        if read.is_some() && m.is_none() {
+            let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            let _ = std::fs::rename(&f, f.with_file_name(format!("settings.broken-{secs}.json")));
+        }
+        *guard = Some(m.unwrap_or_default());
     }
     f(guard.as_mut().unwrap())
 }
@@ -54,26 +57,34 @@ pub fn all() -> Map<String, Value> {
     with(|m| m.clone())
 }
 
-/// Kept at once (written atomically), so a crash never loses a setting.
+/// Kept at once (written atomically), so a crash never loses a setting. Written while the settings are held, so
+/// two at once (the page sends several on load, each on its own thread) land in order: the newest is the one kept.
 pub fn set(key: &str, value: Value) {
-    let snapshot = with(|m| {
+    with(|m| {
         if value.is_null() {
             m.remove(key);
         } else {
             m.insert(key.to_string(), value);
         }
-        m.clone()
+        let _ = write_atomic(&settings_file(), &serde_json::to_vec_pretty(&*m).unwrap_or_default());
     });
-    let _ = write_atomic(&settings_file(), &serde_json::to_vec_pretty(&Value::Object(snapshot)).unwrap_or_default());
 }
 
+/// Written beside, then put in place, so the file is always the old one or the new one. The file beside has a name of
+/// its own each time: two writes at once never write into the same one.
 pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let tmp = path.with_extension("tmp-simeon");
-    std::fs::write(&tmp, data)?;
-    std::fs::rename(&tmp, path)
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let tmp = path.with_file_name(format!("{name}.{}-{}.tmp-simeon", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let r = std::fs::write(&tmp, data).and_then(|_| std::fs::rename(&tmp, path));
+    if r.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    r
 }
 
 /// Simeon's study page in its folder: Simeon.html, or index.html (its name until Oct 2026) in a copy not yet built
@@ -140,4 +151,34 @@ pub static RESOURCES: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
 pub fn bundled(name: &str) -> Option<PathBuf> {
     RESOURCES.get().map(|r| r.join(name)).filter(|p| p.exists())
+}
+
+#[cfg(test)]
+mod write_tests {
+    /// Many writes at once to one file (the page's requests, each on its own thread): the file is always one of them
+    /// whole, and nothing is left beside it.
+    #[test]
+    fn writes_at_once_never_mix() {
+        let dir = std::env::temp_dir().join(format!("simeon-atomic-{}", std::process::id()));
+        let f = dir.join("settings.json");
+        let threads: Vec<_> = (0..8)
+            .map(|i| {
+                let f = f.clone();
+                std::thread::spawn(move || {
+                    for j in 0..40 {
+                        let v = serde_json::json!({"who": i, "n": j, "pad": "x".repeat(4000 * (i % 3 + 1))});
+                        let _ = super::write_atomic(&f, &serde_json::to_vec(&v).unwrap());
+                    }
+                })
+            })
+            .collect();
+        for t in threads {
+            t.join().unwrap();
+        }
+        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&f).unwrap()).expect("whole JSON");
+        assert!(v["who"].is_u64());
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).filter(|n| n != "settings.json").collect();
+        assert!(left.is_empty(), "{left:?}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

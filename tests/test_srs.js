@@ -1,7 +1,8 @@
 // Flashcards, Spaced repetition: FSRS-6 (open-spaced-repetition, the scheduler Anki uses) checked against its
 // published formulas, and the mode itself: today's cards, Again and Good, the exam as the last day, kept apart from Just practise.
+require('./clock').pinDay(14);   // whatever the date, an afternoon: never late evening, across midnight or a clock change (M-4)
 const fs = require('fs');
-const html = fs.readFileSync(require('path').join(__dirname, '..', 'Simeon.html'), 'utf8');
+const html = fs.readFileSync(require('./page')(), 'utf8');
 const js = html.match(/<script>\n([\s\S]*)<\/script>/)[1];
 let fails = 0, passes = 0;
 const ok = (l, c, d) => { c ? passes++ : fails++; console.log(`  ${c ? 'PASS' : 'FAIL'}  ${l}${d ? '  → ' + d : ''}`); };
@@ -31,7 +32,7 @@ const A = new Function(...names, js + `
     FSRS_W, FSRS_NEW, DAY_MS, isoOf, examDateOf };`)(...names.map(n => env[n]));
 
 const c = A.DATA().courses[0];
-if(!c){ console.log('  (no plan in this copy: nothing to check)'); process.exit(0); }
+if(!c){ require('./skip')('no plan in this copy'); }
 A.S().course = c.id;
 c.flashcards = JSON.parse(fs.readFileSync(require('path').join(__dirname, '..', 'src', 'subjects', '_template', 'flashcards.json'), 'utf8'));
 const cards = c.flashcards.cards, N = cards.length;

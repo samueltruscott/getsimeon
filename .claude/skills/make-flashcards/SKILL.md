@@ -2,7 +2,7 @@
 name: make-flashcards
 description: Make a deck of flashcards for a Simeon plan — from the plan itself, or straight from the course's Canvas export — optionally only for chosen topics and following the student's own instructions. Writes the subject's flashcards.json, which gives the plan a Flashcards page in Simeon and an export to Anki. Also lists a course export's topics, so a student can choose which ones to make cards for. Use when asked for flashcards, a deck, Anki cards, or revision cards for a course in Simeon.
 argument-hint: "<subject id>   or   topics <export .zip or folder> --out <file.json>"
-allowed-tools: Read, Write, Edit, Glob, Grep, Bash(python3:*), Bash(node:*), Bash(local/.venv/bin/python:*), Bash(ls:*), Bash(mkdir:*), Bash(unzip:*)
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash(node tests/test_subjects.js:*), Bash(node tests/test_empty.js:*), Bash(node tests/test_app.js:*), Bash(node --version), Bash(local/.venv/bin/python:*), Bash(ls:*), Bash(mkdir:*), Bash(unzip:*)
 ---
 
 # Make flashcards for a Simeon plan
@@ -43,10 +43,10 @@ and nothing else** — no subject folder, no build.
 `SIMEON STEP 1/3 — Reading the export`
 
 Extract text from every file, with no AI, into the work folder the prompt gives; without one, make
-`.simeon-tmp/flashcards-<id>/` in the Simeon folder (`mkdir -p`; git ignores it) and use that:
+`.simeon-tmp/flashcards-topics/` in the Simeon folder (`mkdir -p`; git ignores it) and use that:
 
 ```bash
-ls local/.venv/bin/python || (python3 -m venv local/.venv && local/.venv/bin/pip install -q -r local/requirements.txt)
+local/.venv/bin/python --version          # Simeon's Python: the app sets it up. Missing: stop and say so
 local/.venv/bin/python -m course_context build "<export>" -o "<scratch dir>" --stages ingest,extract,write
 ```
 
@@ -139,7 +139,7 @@ rest of a subject. Fix any slip, and if the source had it wrong, say so in the r
 `SIMEON STEP 5/6 — Building Simeon and running the checks`
 
 ```bash
-ls local/.venv/bin/python || (python3 -m venv local/.venv && local/.venv/bin/pip install -q -r local/requirements.txt)
+local/.venv/bin/python --version          # Simeon's Python: the app sets it up. Missing: stop and say so
 local/.venv/bin/python src/build_app.py
 node tests/test_subjects.js
 ```
@@ -148,7 +148,7 @@ node tests/test_subjects.js
 too old for `build_app.py`.)
 
 `test_subjects.js` checks the deck against every rule in the README. Fix what it reports
-and run it again until it passes. The deck is done when it does.
+and run it again until it passes, three rounds at most: then say in the report what still fails. The deck is done when it passes.
 
 ### 6. Report
 `SIMEON STEP 6/6 — Done`

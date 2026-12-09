@@ -11,7 +11,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from .utils import collapse_ws
+from .utils import collapse_ws, read_text_any
 
 # The headings the extractors put before each unit: a long file is cut at one of these, never mid-page.
 _UNIT = re.compile(r"^### (Page|Slide) (\d+)\b|^### Sheet: ", re.M)
@@ -80,7 +80,7 @@ def extract_text(path: str | Path) -> tuple[str, str]:
         elif ext == ".xlsx":
             text = _xlsx(p)
         elif ext in (".txt", ".csv", ".tsv", ".tex"):
-            text = p.read_text(encoding="utf-8", errors="replace")
+            text = read_text_any(p)
         elif ext in (".doc", ".rtf", ".odt") and shutil.which("textutil"):
             text = _textutil(p)
         else:

@@ -74,6 +74,46 @@ ok("an empty answer, or one that wouldn't start, is asked again; signed out or s
    AskServer.worthAgain("Claude Code gave nothing back.") && AskServer.worthAgain("Couldn't start Claude Code: gone")
    && !AskServer.worthAgain("Claude Code isn't signed in. Open the Simeon Mac app and sign in.") && !AskServer.worthAgain("Claude Code took too long."))
 
+// An ask can't hang: stderr is read while stdout is, and the time limit stops the assistant (G-1)
+do {
+    let dir = NSTemporaryDirectory() + "simeon-ask-limit-\(UUID().uuidString)"
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    func script(_ name: String, _ body: String) -> String {
+        let f = dir + "/" + name
+        try? ("#!/bin/bash\n" + body + "\n").write(toFile: f, atomically: true, encoding: .utf8)
+        chmod(f, 0o755)
+        return f
+    }
+    let loud = script("loud", "head -c 200000 /dev/zero | tr '\\0' 'x' >&2; echo OK")
+    var t = Date()
+    let a = await Task.detached { AskServer.run(bin: loud, who: .codex, prompt: "hi", limit: 5) }.value
+    if case .success(let s) = a { ok("an assistant that writes 200 KB to stderr still answers", s == "OK", s) }
+    else { ok("an assistant that writes 200 KB to stderr still answers", false, "\(a)") }
+    ok("…at once", Date().timeIntervalSince(t) < 4, "\(Date().timeIntervalSince(t)) s")
+    let slow = script("slow", "sleep 30; echo late")
+    t = Date()
+    let b = await Task.detached { AskServer.run(bin: slow, who: .claude, prompt: "hi", limit: 1) }.value
+    let took = Date().timeIntervalSince(t)
+    if case .failure(let why) = b { ok("one that runs past the limit is stopped and said to take too long", why.hasSuffix("took too long."), why) }
+    else { ok("one that runs past the limit is stopped and said to take too long", false, "\(b)") }
+    ok("…by the limit, not when it's done", took < 5, "\(took) s")
+    let late = script("late", "sleep 1; echo fine")
+    let c = await Task.detached { AskServer.run(bin: late, who: .claude, prompt: "hi", limit: 10) }.value
+    if case .success(let s) = c { ok("a slow answer inside the limit is kept", s == "fine", s) } else { ok("a slow answer inside the limit is kept", false, "\(c)") }
+    // G-5: why it failed is at the end, after Codex's banner
+    let banner = "OpenAI Codex v0.172.0\n--------\nworkdir: /var/folders/xx/simeon-ask\nmodel: gpt-5\nprovider: openai\n" + String(repeating: "user\nprompt line\n", count: 40)
+    let fails = script("fails", "printf '%s' '\(banner)' >&2; echo 'ERROR: You have hit your usage limit. Try again in 2 hours.' >&2; exit 1")
+    let d = await Task.detached { AskServer.run(bin: fails, who: .codex, prompt: "hi", limit: 10) }.value
+    if case .failure(let why) = d {
+        ok("a failure says what the assistant said last, not its banner", why.contains("usage limit") && !why.contains("OpenAI Codex v"), why)
+        ok("…so Check everything can tell usage ran out", BuildCheckpoint.usageRanOut(String(why.prefix(300))))
+    } else { ok("a failure says what the assistant said last, not its banner", false, "\(d)") }
+    ok("the last words: whole lines from the end, up to 300 characters",
+       AskServer.lastWords("a\nb\n\nc  \n") == "a\nb\nc" && AskServer.lastWords(String(repeating: "x", count: 500)).count == 300
+       && AskServer.lastWords(String(repeating: "y", count: 290) + "\nlast line here") == "last line here")
+    try? FileManager.default.removeItem(atPath: dir)
+}
+
 let asked = await call("POST", "/ask", origin: "null", body: [
     "question": "Since e^-x > 0 always, the system is:",
     "where": "practice", "course": "DA I Dugga",
@@ -252,6 +292,31 @@ let empty = await call("POST", "/ask", origin: "null", body: ["question": "   "]
 ok("an empty highlight is refused", empty.status == 400)
 let nope = await call("GET", "/wat", origin: "null")
 ok("nothing else is served", nope.status == 404)
+// G-9: a request whose length is negative (any program on the Mac can send one) is refused, and Simeon keeps running
+do {
+    let nc = Process()
+    nc.executableURL = URL(fileURLWithPath: "/usr/bin/nc")
+    nc.arguments = ["-w", "3", "127.0.0.1", String(AskServer.port)]
+    let inp = Pipe(), outp = Pipe()
+    nc.standardInput = inp; nc.standardOutput = outp; nc.standardError = FileHandle.nullDevice
+    try? nc.run()
+    inp.fileHandleForWriting.write(Data("POST /ask HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: -5\r\n\r\nhello".utf8))
+    let reply = String(decoding: outp.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    nc.waitUntilExit()
+    ok("a negative Content-Length is refused", reply.hasPrefix("HTTP/1.1 400"), String(reply.prefix(40)))
+    let still = await call("GET", "/health", origin: "null")
+    ok("…and the app is still there to answer", still.status == 200)
+}
+// H-10: a calendar request whose body isn't the page's list never empties the calendar (stopped before Calendar is opened)
+let badCal = await call("POST", "/calendar", origin: "null", body: ["nothing": 1])
+ok("a calendar request without a list of events is refused, not read as an empty one", badCal.status == 400, "\(badCal.status)")
+// …and with the calendar switched off, a tab that hasn't heard is refused; only the page's own switch (turnOn) turns it on
+let calWas = CalendarSync.on
+CalendarSync.on = false
+let staleCal = await call("POST", "/calendar", origin: "null", body: ["events": []])
+ok("switched off, a page's list without turnOn is refused, and the calendar stays off", staleCal.status == 409
+   && (staleCal.json["why"] as? String) == "off" && !CalendarSync.on, "\(staleCal.status)")
+CalendarSync.on = calWas
 
 // Study reminders: the page's list reaches macOS only with the app's switch on. A test
 // program can't use notifications, so these stop short of that.
@@ -273,7 +338,13 @@ let yes = await call("GET", "/health", origin: "null")
 let again = await call("GET", "/health", origin: "null")
 ok("a yes in the app reaches the page once", (yes.json["turnOnReminders"] as? Bool) == true
    && (again.json["turnOnReminders"] as? Bool) == false)
-await MainActor.run { server.turnOffReminders = true }
+await MainActor.run { server.turnOnReminders = true; server.turnOffReminders = true }
+let stray = await call("GET", "/health", origin: "null", key: nil)
+ok("/health without the page's key answers, but says nothing of the page (I-5)",
+   stray.status == 200 && (stray.json["ok"] as? Bool) == true && stray.json["page"] == nil && stray.json["pagePath"] == nil)
+ok("…and doesn't use up a one-time flag meant for the page",
+   (stray.json["turnOnReminders"] as? Bool) == false && (stray.json["turnOffReminders"] as? Bool) == false)
+await MainActor.run { server.turnOnReminders = false }
 let off1 = await call("GET", "/health", origin: "null")
 let off2 = await call("GET", "/health", origin: "null")
 ok("the app's old switch being off reaches the page once", (off1.json["turnOffReminders"] as? Bool) == true && (off2.json["turnOffReminders"] as? Bool) == false)
@@ -782,5 +853,15 @@ Counts.once("onboarded")
 ok("…and keeps nothing waiting to send, either", (UserDefaults.standard.array(forKey: Counts.waitingKey) ?? []).isEmpty)
 
 await MainActor.run { server.stop() }
+forgetOwnDefaults()
 print("\n" + (failures == 0 ? "ALL ASK SERVER TESTS PASSED" : "\(failures) FAILURE(S)"))
 exit(failures == 0 ? 0 : 1)
+
+// UserDefaults.standard, which the app's code uses, is this binary's own settings domain: forgotten, so no
+// ~/Library/Preferences/<name>.plist is left behind (run.plist and harness.plist were, before the binaries had these names)
+func forgetOwnDefaults() {
+    let me = ProcessInfo.processInfo.processName
+    UserDefaults.standard.removePersistentDomain(forName: me)
+    CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
+    try? FileManager.default.removeItem(atPath: NSHomeDirectory() + "/Library/Preferences/\(me).plist")
+}

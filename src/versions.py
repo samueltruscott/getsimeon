@@ -34,6 +34,11 @@ SKIP = shutil.ignore_patterns("__pycache__", ".DS_Store")
 LIBRARY = "library"
 # nor are the Desk's files (the Mac app's Desk.swift): the student's own, not the plan's
 DESK = "desk"
+# nor the app's record of a build's checks (check.md, papers.json, checks.json): how it was checked, not the plan
+BUILD = "build"
+# What a restore never takes away: made by the student, or for them, beside the plan rather than by its build.
+# A restore puts back the plan's questions and days; a deck of flashcards or a summary made since stays.
+KEEP = ("history.json", LIBRARY, DESK, BUILD, "flashcards.json", "summary.json", "goal.json", "reports.md")
 
 
 class Plans:
@@ -117,27 +122,62 @@ class Plans:
             "exam": s.get("examDate") or s.get("exam") or "",
         }
 
+    def files(self, folder):
+        """Every file of a plan's folder, by its bytes: what decides whether a copy already holds it."""
+        out = {}
+        for base, dirs, names in os.walk(folder):
+            dirs[:] = sorted(d for d in dirs if d not in ("__pycache__", LIBRARY, DESK, BUILD) and not d.startswith("."))
+            for n in sorted(names):
+                if n in (".DS_Store", ".digest.json", ".files.json") or n.endswith(".pyc"):
+                    continue
+                p = os.path.join(base, n)
+                with open(p, "rb") as fh:
+                    out[os.path.relpath(p, folder).replace(os.sep, "/")] = hashlib.sha1(fh.read()).hexdigest()
+        return out
+
     # ------------------------------------------------------------ copies
 
     def snapshot(self, pid, quiet=False):
-        """Copy the plan as it is now, as its current version. Nothing is copied when the
-        latest copy already matches it, so running this twice is harmless."""
+        """Copy the plan as it is now, as its current version. Nothing is copied when the latest copy already
+        holds every file as it is now, so running this twice is harmless. A copy is never overwritten: if the plan
+        has changed since its version's copy was made (an update stopped halfway, then tried again; flashcards made
+        since), that copy stays as it was, the clean one, and the plan as it is now is kept beside it."""
         v = self.current(pid)
         dest = os.path.join(self.store, pid, f"v{v}")
-        digest = self.digest(pid)
+        files = self.files(self.folder(pid))
         if os.path.isdir(dest):
-            with open(os.path.join(dest, ".digest.json"), encoding="utf-8") as fh:
-                if json.load(fh) == digest:
-                    if not quiet:
-                        print(f"version {v} of {pid} is already saved")
-                    return dest
-            shutil.rmtree(dest)          # the plan was changed by hand since: keep the newer
-        shutil.copytree(self.folder(pid), dest, ignore=shutil.ignore_patterns("__pycache__", ".DS_Store", LIBRARY, DESK))
-        with open(os.path.join(dest, ".digest.json"), "w", encoding="utf-8") as fh:
-            json.dump(digest, fh)
+            have = os.path.join(dest, ".files.json")
+            if os.path.isfile(have):
+                with open(have, encoding="utf-8") as fh:
+                    same = json.load(fh) == files
+            else:                                # a copy from before .files.json: compare it as it is
+                same = self.files(dest) == files
+            if same:
+                if not quiet:
+                    print(f"version {v} of {pid} is already saved")
+                return dest
+            # keep the clean copy; put the plan as it is now beside it, so nothing is lost either way
+            side = f"{dest}-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+            n = 2
+            while os.path.exists(side):
+                side, n = f"{dest}-{datetime.now().strftime('%Y%m%d-%H%M%S')}-{n}", n + 1
+            self._copy(pid, side, files)
+            if not quiet:
+                print(f"version {v} of {pid} is already saved, and the plan has changed since: that copy is kept as it "
+                      f"was, and the plan as it is now is kept beside it → {os.path.relpath(side, os.path.dirname(self.dir))}")
+            return dest
+        self._copy(pid, dest, files)
         if not quiet:
             print(f"saved version {v} of {pid} → {os.path.relpath(dest, os.path.dirname(self.dir))}")
         return dest
+
+    def _copy(self, pid, dest, files):
+        shutil.copytree(self.folder(pid), dest,
+                        ignore=shutil.ignore_patterns("__pycache__", ".DS_Store", LIBRARY, DESK, BUILD))
+        with open(os.path.join(dest, ".digest.json"), "w", encoding="utf-8") as fh:
+            json.dump(self.digest(pid), fh)
+        with open(os.path.join(dest, ".files.json"), "w", encoding="utf-8") as fh:
+            json.dump(files, fh)
 
     def saved(self, pid):
         d = os.path.join(self.store, pid)
@@ -147,9 +187,11 @@ class Plans:
 
     # ------------------------------------------------------------ recording a version
 
-    def record(self, pid, kind, source=None, summary="", export=None, restored=None):
+    def record(self, pid, kind, source=None, summary="", export=None, restored=None, allow_removed=False):
         """Log the plan as it is now as a new version, with what changed since the saved
-        copy of the one before. `source` is the export's record from `course_context diff`."""
+        copy of the one before. `source` is the export's record from `course_context diff`.
+        An update that removed or renamed a question is refused, and nothing is recorded: the student's
+        marks are kept against each question's id (`allow_removed` for one that really must go)."""
         h = self.history(pid)
         # Recorded again before the next snapshot (a fix after the tests, or a build continued
         # during its last step): that is the same version, so its entry is redone rather than
@@ -192,6 +234,13 @@ class Plans:
                               "days": sorted((int(d) for d in nd if d not in bd or nd[d] != bd[d]))}
             entry["changed"] = {"questions": [q for q in nq if q in bq and nq[q] != bq[q]]}
             entry["removed"] = {"questions": [q for q in bq if q not in nq]}
+            if kind == "update" and entry["removed"]["questions"] and not allow_removed:
+                gone = entry["removed"]["questions"]
+                sys.exit(f"versions: this update removes or renames {len(gone)} question"
+                         f"{'s' if len(gone) != 1 else ''} the plan had: {', '.join(gone[:20])}"
+                         f"{' …' if len(gone) > 20 else ''}. Progress is saved against each question's id, so "
+                         "an update keeps every question, with its id, and only adds or corrects. Put "
+                         f"{'them' if len(gone) != 1 else 'it'} back. Nothing was recorded.")
             if before.get("exam") != now.get("exam"):
                 entry["exam"] = {"was": before.get("exam"), "now": now.get("exam")}
         entry["totals"] = _totals(now)
@@ -210,20 +259,38 @@ class Plans:
             sys.exit(f"versions: no saved copy of version {version} of {pid} "
                      f"(saved: {', '.join(map(str, self.saved(pid))) or 'none'})")
         self.snapshot(pid, quiet=True)                   # so the restore can be undone
+        self._put_back(pid, version)
+        return self.record(pid, "restore", restored=version)
+
+    def revert(self, pid, version):
+        """Throw away an update that stopped partway (review X1-4): the plan back as the copy saved when it began
+        (`version`). Nothing recorded since, and nothing new is recorded: the update never happened. If it had
+        recorded its version already, that's undone the usual way, as a restore. Either way the half-changed plan
+        is kept beside the clean copy first (snapshot), so nothing is lost."""
+        if version not in self.saved(pid):
+            sys.exit(f"versions: no saved copy of version {version} of {pid} "
+                     f"(saved: {', '.join(map(str, self.saved(pid))) or 'none'})")
+        if self.current(pid) != version:
+            return self.restore(pid, version)
+        self.snapshot(pid, quiet=True)
+        self._put_back(pid, version)
+        return None
+
+    def _put_back(self, pid, version):
+        """The plan's folder as saved copy `version` holds it, keeping what's made apart from the plan (KEEP)."""
         src, folder = os.path.join(self.store, pid, f"v{version}"), self.folder(pid)
         h = self.history(pid)
         for name in os.listdir(folder):
-            if name in ("history.json", LIBRARY, DESK):
+            if name in KEEP:                             # flashcards, a summary, the goal… made since stay
                 continue
             p = os.path.join(folder, name)
             shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
         for name in os.listdir(src):
-            if name in ("history.json", ".digest.json"):
+            if name in (".digest.json", ".files.json") or (name in KEEP and os.path.exists(os.path.join(folder, name))):
                 continue
             s, d = os.path.join(src, name), os.path.join(folder, name)
             shutil.copytree(s, d, ignore=SKIP) if os.path.isdir(s) else shutil.copy2(s, d)
         self._save_history(pid, h)
-        return self.record(pid, "restore", restored=version)
 
 
 def _totals(d):
@@ -261,8 +328,10 @@ def main(argv=None):
     r.add_argument("--source", help="the export's source.json, from `course_context diff`")
     r.add_argument("--export", help="the export's path, when there is no source.json")
     r.add_argument("--summary", default="", help="one line: what this version brought in")
+    r.add_argument("--allow-removed", action="store_true", help=argparse.SUPPRESS)
     l = sub.add_parser("list"); l.add_argument("id", nargs="?"); l.add_argument("--json", action="store_true")
     x = sub.add_parser("restore"); x.add_argument("id"); x.add_argument("version", type=int)
+    v = sub.add_parser("revert"); v.add_argument("id"); v.add_argument("version", type=int)
     f = sub.add_parser("folder"); f.add_argument("id")
     a = ap.parse_args(argv)
     plans = Plans(a.subjects_dir)
@@ -272,7 +341,7 @@ def main(argv=None):
     elif a.cmd == "snapshot":
         plans.snapshot(a.id)
     elif a.cmd == "record":
-        e = plans.record(a.id, a.kind, source=a.source, summary=a.summary, export=a.export)
+        e = plans.record(a.id, a.kind, source=a.source, summary=a.summary, export=a.export, allow_removed=a.allow_removed)
         print(describe(e))
         for k in ("added", "changed", "removed"):
             for what, items in (e.get(k) or {}).items():
@@ -309,6 +378,9 @@ def main(argv=None):
     elif a.cmd == "restore":
         e = plans.restore(a.id, a.version)
         print(describe(e))
+    elif a.cmd == "revert":
+        e = plans.revert(a.id, a.version)
+        print(describe(e) if e else f"{a.id} is back as version {a.version} was")
 
 
 if __name__ == "__main__":

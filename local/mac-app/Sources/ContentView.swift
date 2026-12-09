@@ -88,6 +88,8 @@ struct ContentView: View {
     /// The models that copy can use, read from it (Assistant.availableModels)
     @State private var modelChoices: [(String, String, String)] = []
     @State private var checkingClaude = false
+    /// Ollama only: the model a plan would be built on, or this Mac, is small for plans (Assistant.ollamaSmallWarning).
+    @State private var ollamaWarning: String?
     @State private var knowsExamDate = false
     // Advanced: the slides carry their meaning in pictures, so look at all of them.
     // Per build, like the exam date; the light look happens either way.
@@ -405,19 +407,25 @@ struct ContentView: View {
             gameLingers = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { gameLingers = false }
         }
+        .modifier(StepKeeper(build: claude, update: updater, onBuild: keepBuildStep, onUpdate: keepUpdateStep))
         .onChange(of: claude.isRunning) { _, running in
-            if running { work.begin(.build, heavier: advanced && imageHeavy) }
+            if running { work.begin(.build, heavier: !claude.stepped && advanced && imageHeavy,
+                                    clock: claude.stepped ? (BuildRunner.stepsClock, 2 * 3600) : nil) }
             else {
                 // finishing without an error isn't finishing a plan: with no plan written, what it
                 // said is why it stopped, and the build can be continued
-                if let r = claude.report, Reports.touched(simeonRoot: simeonRoot, since: runStarted) == nil {
+                if let r = claude.report, claude.tampered.isEmpty,
+                   Reports.built(simeonRoot: simeonRoot, since: pending?.started ?? runStarted, before: pending?.before) == nil {
                     claude.report = nil
                     claude.errorMessage = tr("\(who.name) finished without building the plan. It said:", "\(who.name) blev klar utan att bygga planen. Det sa:", "\(who.name) was klaar zonder het plan te maken. Het zei:")
                         + "\n\n" + r
                 }
-                work.end(ok: claude.errorMessage == nil && claude.report != nil, paused: claude.paused)
+                work.end(ok: claude.errorMessage == nil && claude.report != nil, paused: claude.paused,
+                         title: claude.check.flatMap { $0.ok ? nil : PlanCheck.title($0.things) })
+                let builtBefore = pending?.before
                 if claude.report != nil {
-                    BuildCheckpoint.clear(simeonRoot: simeonRoot); pending = nil      // built: nothing to continue
+                    // built and checked: nothing to continue; Simeon's check found things: kept, to Continue
+                    pending = BuildCheckpoint.finished(pending, check: claude.check, simeonRoot: simeonRoot)
                 } else if var p = pending {
                     if claude.lastStep > 0 { p.step = claude.lastStep; p.of = claude.lastStepOf; p.stepLabel = claude.lastStepLabel }
                     p.usage = claude.stoppedForUsage; p.resets = claude.resets; p.paused = claude.paused
@@ -425,15 +433,15 @@ struct ContentView: View {
                 }
                 if let r = claude.report {
                     missingAfter = Missing.written(simeonRoot: simeonRoot, since: runStarted)
-                    let dir = Reports.touched(simeonRoot: simeonRoot, since: runStarted)
+                    let dir = Reports.built(simeonRoot: simeonRoot, since: runStarted, before: builtBefore)
                     savedReport = dir.flatMap { Reports.save(r, kind: "Build", in: $0) }
                     builtPlan = dir.map { Reports.planId(in: $0) }
-                    if let d = dir, let g = buildGoal, !g.aim.isEmpty {
-                        // the aim, beside the plan, for the page to save into its progress (docs/features.md, "Your goal")
-                        Goals.write(g, in: d)
-                        let root = simeonRoot, py = pythonPath
-                        DispatchQueue.global(qos: .utility).async { _ = Versions.rebuild(simeonRoot: root, python: py) }
-                    }
+                    // the aim, beside the plan, for the page to save into its progress (docs/features.md, "Your goal")
+                    if let d = dir, let g = buildGoal, !g.aim.isEmpty { Goals.write(g, in: d) }
+                    // Simeon's page made again here, outside the assistant's sandbox, which kept its own run from
+                    // writing what lives in Application Support (the plans list Simeon in Claude reads)
+                    let root = simeonRoot, py = pythonPath
+                    DispatchQueue.global(qos: .utility).async { _ = Versions.rebuild(simeonRoot: root, python: py) }
                     loadPlans()
                     heavyOff()
                     kept = Reports.kept(simeonRoot: simeonRoot)
@@ -460,15 +468,17 @@ struct ContentView: View {
                     updater.errorMessage = tr("\(who.name) finished without updating the plan. It said:", "\(who.name) blev klar utan att uppdatera planen. Det sa:", "\(who.name) was klaar zonder het plan bij te werken. Het zei:")
                         + "\n\n" + r
                 }
-                work.end(ok: updater.errorMessage == nil && updater.report != nil, paused: updater.paused)
+                work.end(ok: updater.errorMessage == nil && updater.report != nil, paused: updater.paused,
+                         title: updater.check.flatMap { $0.ok ? nil : PlanCheck.title($0.things) })
                 if updater.report != nil && updater.errorMessage == nil {
-                    UpdateCheckpoint.clear(simeonRoot: simeonRoot); pendingUpdate = nil     // updated: nothing to continue
+                    // updated and checked: nothing to continue; Simeon's check found things: kept, to Continue
+                    pendingUpdate = UpdateCheckpoint.finished(pendingUpdate, check: updater.check, simeonRoot: simeonRoot)
                 } else if var p = pendingUpdate {
                     if updater.lastStep > 0 { p.step = updater.lastStep; p.of = updater.lastStepOf; p.stepLabel = updater.lastStepLabel }
                     p.usage = updater.stoppedForUsage; p.resets = updater.resets; p.paused = updater.paused
                     p.save(); pendingUpdate = p
                 }
-                loadPlans(); loadHistories()
+                if updater.tampered.isEmpty { loadPlans(); loadHistories() }
                 if let r = updater.report {
                     missingAfter = Missing.written(simeonRoot: simeonRoot, since: runStarted)
                     let dir = Reports.folder(simeonRoot: simeonRoot, id: updatePlan) ?? Reports.touched(simeonRoot: simeonRoot, since: runStarted)
@@ -751,7 +761,7 @@ struct ContentView: View {
          DoMore.Item(icon: "square.and.arrow.up", title: tr("Tell a friend", "Tipsa en kompis", "Tip een vriend"),
                      line: tr("A link to Simeon, to send on", "En länk till Simeon, att skicka vidare", "Een link naar Simeon, om door te sturen")) { Links.shareSimeon() },
          DoMore.Item(icon: "sparkles", title: tr("Getting started", "Kom igång", "Aan de slag"),
-                     line: tr("The walk-through again", "Genomgången igen", "De rondleiding opnieuw")) { showOnboarding = true },
+                     line: tr("The walk-through again", "Genomgången igen", "De rondleiding opnieuw")) { if !busy { showOnboarding = true } },
          DoMore.Item(icon: "heart", title: tr("Support Simeon", "Stöd Simeon", "Steun Simeon"),
                      line: tr("He's free; a coffee keeps him going", "Han är gratis; en kaffe håller honom igång",
                               "Hij is gratis; een koffie houdt hem draaiende")) { Links.open(Links.support) },
@@ -997,7 +1007,7 @@ struct ContentView: View {
         case .ask(let p): openSimeon(hash: p.map { "#/\($0)/board" })
         case .share: Links.shareSimeon()
         case .settings: showSettings = true
-        case .help: showOnboarding = true
+        case .help: if !busy { showOnboarding = true }       // as the menu: never over a job, whose course its end would swap
         case .canvas: screen = .build; canvasJob.open(host: canvasHost, course: nil, for: .build)
         case .versions(let p): if let p { updatePlan = p }; openUpdate(); showVersions = true
         case .updates: updates.check(simeonRoot: Updates.home); showUpdate = true
@@ -1032,8 +1042,10 @@ struct ContentView: View {
                                      openTitle: tr("Open my study plan", "Öppna min studieplan", "Open mijn studieplan"),
                                      onOpen: { openSimeon(hash: builtPlan.map { "#/\($0)/dash" }) },
                                      onStop: { claude.cancel() }, onPause: { claude.pause() },
-                                     another: tr("Build another", "Bygg en till", "Maak er nog een"), onAnother: { flowRestart() })
+                                     another: tr("Build another", "Bygg en till", "Maak er nog een"), onAnother: { flowRestart() },
+                                     check: claude.check)
                             if claude.report != nil && !gameOn {
+                                if let p = pending, p.isUnchecked, !claude.isRunning { pendingCard(p) }
                                 if let m = missingAfter { missingCard(m) }
                                 if !remindOffered && reminders.allowed == nil { remindOffer }
                             }
@@ -1414,7 +1426,9 @@ struct ContentView: View {
                                  openTitle: tr("Open my study plan", "Öppna min studieplan", "Open mijn studieplan"),
                                  onOpen: { openSimeon(hash: updatePlan.isEmpty ? nil : "#/\(updatePlan)/dash") },
                                  onStop: { updater.cancel() }, onPause: { updater.pause() },
-                                 another: tr("Update another", "Uppdatera en till", "Werk er nog een bij"), onAnother: { updateRestart() })
+                                 another: tr("Update another", "Uppdatera en till", "Werk er nog een bij"), onAnother: { updateRestart() },
+                                 check: updater.check)
+                        if let p = pendingUpdate, p.isUnchecked, !updater.isRunning, updater.report != nil, !gameOn { pendingUpdateCard(p) }
                     } else if updateChanging || !usesAssistant {
                         if usesAssistant { modeRow }
                         ForEach(Array(UpdateStep.steps(advanced: advanced).enumerated()), id: \.element) { i, st in
@@ -1650,11 +1664,21 @@ struct ContentView: View {
 
     private func updatePlanNow() {
         guard let bin = claudeBin, let plan = planToUpdate, updateHasWork else { return }
+        // an update half-done isn't thrown away without asking: continue it, or put its plan back and start this one
+        if let p = pendingUpdate, !p.isUnchecked, p.canContinue(simeonRoot: simeonRoot) {
+            let name = plans.first { $0.id == p.plan }.map { pickerName($0) } ?? p.plan
+            switch Self.askReplace(name, update: true) {
+            case .continueIt: continueUpdate(); return
+            case .cancel: return
+            case .replace: undoUpdate(p) { updatePlanNow() }; return
+            }
+        }
         runStarted = Date(); missingAfter = nil; savedReport = nil; reportFull = false
         restoreNote = nil
         let lastReport = Reports.folder(simeonRoot: simeonRoot, id: plan.id).flatMap(Reports.last) ?? ""
         // saved here first, so there is a copy to go back to whatever the assistant does
-        if let why = Versions.snapshot(simeonRoot: simeonRoot, python: pythonPath, plan: plan.id) {
+        let saved = Versions.saved(simeonRoot: simeonRoot, python: pythonPath, plan: plan.id)
+        if let why = saved.error {
             updater.errorMessage = why
             return
         }
@@ -1665,12 +1689,13 @@ struct ContentView: View {
         // copied out first, so the assistant never reads there itself (macOS would ask: Protected)
         let ownFiles = OwnFiles.folders(ownFiles).map { Protected.copyIn($0) }
         let updateSource = Protected.copyIn(updateSource)
-        // a new update: a work folder and checkpoint of its own (any half-done one is set aside)
+        // a new update: a work folder and checkpoint of its own
         UpdateCheckpoint.clear(simeonRoot: simeonRoot)
-        let c = UpdateCheckpoint.new(plan: plan.id, export: updateSource, notes: updateNotes, extraChecks: advanced && extraChecks,
+        var c = UpdateCheckpoint.new(plan: plan.id, export: updateSource, notes: updateNotes, extraChecks: advanced && extraChecks,
                                      lectures: advanced && lectureByLecture,
                                      keepLibrary: !updateSource.isEmpty && (libraryOnly || keepLibrary || CourseLibrary.exists(root: URL(fileURLWithPath: simeonRoot), plan: plan.id)),
                                      libraryOnly: libraryOnly, ownFiles: ownFiles, lastReport: lastReport, goal: goal)
+        c.savedVersion = saved.version
         c.save(); pendingUpdate = c
         runUpdate(bin: bin, c, resume: false)
     }
@@ -1680,11 +1705,14 @@ struct ContentView: View {
         let folder = c.folder(simeonRoot: simeonRoot)
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         let sourceDir = c.export.isEmpty ? "" : URL(fileURLWithPath: c.export).deletingLastPathComponent().path
+        updater.checkAfter = PlanCheck.afterUpdate(python: pythonPath, simeonRoot: simeonRoot, plan: c.plan, since: c.started,
+                                                   work: folder, export: c.export, libraryOnly: c.libraryOnly)
         updater.run(bin: bin, assistant: who, simeonRoot: simeonRoot,
                     prompt: Versions.updatePrompt(plan: c.plan, export: c.export, notes: c.notes, extraChecks: c.extraChecks,
                                                   lectures: c.lectures, keepLibrary: c.keepLibrary, libraryOnly: c.libraryOnly,
                                                   ownFiles: c.ownFiles, lastReport: c.lastReport, goal: c.goal,
-                                                  workFolder: folder, resume: resume, assistant: who, simeonRoot: simeonRoot),
+                                                  workFolder: folder, resume: resume, unchecked: resume ? c.unchecked ?? [] : [],
+                                                  assistant: who, simeonRoot: simeonRoot),
                     readDir: sourceDir,
                     alsoRead: BuildRunner.alsoRead(sourceDir: sourceDir, notesFile: "", ownFiles: c.ownFiles),
                     model: buildModel, effort: buildEffort)
@@ -1702,7 +1730,15 @@ struct ContentView: View {
     }
 
     /// An update left half-done (after the app was quit, say): where it got to, and the way on.
-    private func pendingUpdateCard(_ p: UpdateCheckpoint) -> some View {
+    @ViewBuilder private func pendingUpdateCard(_ p: UpdateCheckpoint) -> some View {
+        if p.isUnchecked {
+            uncheckedCard(p.unchecked ?? [], onContinue: continueUpdate,
+                          continueTitle: tr("Continue updating", "Fortsätt uppdatera", "Verder bijwerken"),
+                          onLeave: { UpdateCheckpoint.clear(simeonRoot: simeonRoot); pendingUpdate = nil })
+        } else { halfDoneUpdateCard(p) }
+    }
+
+    private func halfDoneUpdateCard(_ p: UpdateCheckpoint) -> some View {
         let name = plans.first { $0.id == p.plan }.map { pickerName($0) } ?? p.plan
         let at = p.stepLabel.isEmpty ? "" : " (\(p.stepLabel))"
         let back = p.resets.isEmpty ? "" : tr(" once it's back (\(p.resets))", " när den är tillbaka (\(p.resets))", " zodra het terug is (\(p.resets))")
@@ -1722,7 +1758,10 @@ struct ContentView: View {
             HStack(spacing: 10) {
                 Button { continueUpdate() } label: { Label(tr("Continue updating", "Fortsätt uppdatera", "Verder bijwerken"), systemImage: "play.fill") }
                     .buttonStyle(PrimaryButtonStyle()).disabled(!claudeReady || busy)
-                Button(tr("Throw it away", "Släng den", "Weggooien")) { UpdateCheckpoint.clear(simeonRoot: simeonRoot); pendingUpdate = nil }
+                Button(tr("Throw it away", "Släng den", "Weggooien")) {
+                    guard Self.askThrowAway(update: true) else { return }
+                    undoUpdate(p)
+                }
                     .buttonStyle(SoftButtonStyle())
                 Spacer()
             }
@@ -2440,17 +2479,18 @@ struct ContentView: View {
     @ViewBuilder private func jobPanel(_ kind: BackgroundWork.Kind, running: Bool, report: String?, summary: String, detail: String,
                                        openTitle: String, onOpen: @escaping () -> Void, onStop: @escaping () -> Void,
                                        onPause: (() -> Void)? = nil,
-                                       another: String, onAnother: @escaping () -> Void) -> some View {
+                                       another: String, onAnother: @escaping () -> Void, check: PlanCheck.Result? = nil) -> some View {
+        let notChecked = check.flatMap { $0.ok ? nil : PlanCheck.title($0.things) }
         WaitCard(work: work, kind: kind, running: running, summary: summary, detail: detail, canOpen: simeonPage != nil,
                  openTitle: openTitle, onOpen: onOpen, onStop: onStop, onPause: onPause, another: another, onAnother: onAnother,
-                 report: gameOn ? nil : report.map { AnyView(reportBody($0)) })
+                 report: gameOn ? nil : report.map { AnyView(reportBody($0)) }, doneTitle: running ? nil : notChecked)
             .contentShape(Rectangle())
             .onTapGesture {
                 guard NSEvent.modifierFlags.contains(.option) else { return }
                 logOffered.toggle(); showLog = logOffered
             }
         if running || gameOn {
-            PlayWhileYouWait(ready: report != nil, readyTitle: kind.doneTitle, playing: $gamePlaying)
+            PlayWhileYouWait(ready: report != nil, readyTitle: notChecked ?? kind.doneTitle, playing: $gamePlaying)
         }
     }
 
@@ -2526,6 +2566,24 @@ struct ContentView: View {
                         else { canvasJob.open(host: canvasHost, course: nil, for: .build) }
                     }.buttonStyle(SoftButtonStyle())
                     Button(tr("Dismiss", "Stäng", "Sluiten")) { canvasJob.dismissFailure() }.buttonStyle(QuietButtonStyle())
+                    Spacer()
+                }
+            }
+            .padding(12)
+            .background(Theme.warn.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+        }
+        // an export that came, but not whole: said where it was started, the plan going ahead on the rest (review D-2)
+        if let what = canvasJob.missing, here == .welcome || here == (canvasJob.missingFor == .update ? .update : .build) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warn)
+                    Text(tr("Part of the course didn't come from Canvas", "En del av kursen kom inte från Canvas", "Een deel van de cursus kwam niet uit Canvas"))
+                        .font(Theme.font(13, .medium)).foregroundStyle(Theme.text)
+                }
+                Text(what).font(Theme.font(12)).foregroundStyle(Theme.secondary).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    Button(tr("Dismiss", "Stäng", "Sluiten")) { canvasJob.missing = nil }.buttonStyle(QuietButtonStyle())
                     Spacer()
                 }
             }
@@ -3014,7 +3072,11 @@ struct ContentView: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(busy || !claudeReady)
                     .keyboardShortcut(.return, modifiers: [.command])
-                    Button(tr("Start over", "Börja om", "Opnieuw beginnen")) { AITerms.ensure(who) { updatePlanNow() } }
+                    Button(tr("Start over", "Börja om", "Opnieuw beginnen")) {
+                        guard Self.askThrowAway(update: true, startOver: true) else { return }
+                        // the plan back as it was first, so the update begins again on the plan, not on its half-changed copy (review B-1)
+                        AITerms.ensure(who) { undoUpdate(p) { updatePlanNow() } }
+                    }
                         .buttonStyle(SoftButtonStyle()).disabled(!canUpdate)
                 } else {
                     Button { AITerms.ensure(who) { updatePlanNow() } } label: {
@@ -3824,8 +3886,10 @@ struct ContentView: View {
             .background(Theme.inset, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             if let w = heavyWarningText { usageWarning(w) }
+            if who == .ollama, let w = ollamaWarning { ollamaNote(w) }
 
-            let minutes = max(5, Int((JobClock.estimate("build", usual: BackgroundWork.Kind.build.usual) * (advanced && imageHeavy ? 1.6 : 1) * (advanced && extraChecks ? 1.3 : 1) / 60).rounded()))
+            let minutes = who.steppedBuild ? max(5, Int((JobClock.estimate(BuildRunner.stepsClock, usual: 2 * 3600) / 60).rounded()))
+                : max(5, Int((JobClock.estimate("build", usual: BackgroundWork.Kind.build.usual) * (advanced && imageHeavy ? 1.6 : 1) * (advanced && extraChecks ? 1.3 : 1) / 60).rounded()))
             Explain(tr("About \(minutes) minutes. \(who.name) reads the course, writes the plan, checks every answer and runs Simeon's tests. It runs in the background, so you can carry on; he keeps your Mac awake, as long as the lid stays open.",
                     "Ungefär \(minutes) minuter. \(who.name) läser kursen, skriver planen, kontrollerar varje svar och kör Simeons tester. Det går i bakgrunden, så du kan göra annat; han håller din Mac vaken, så länge locket är öppet.", "Ongeveer \(minutes) minuten. \(who.name) leest de cursus, schrijft het plan, controleert elk antwoord en draait de tests van Simeon. Het draait op de achtergrond, dus je kunt verder; hij houdt je Mac wakker, zolang hij openstaat."), short: tr("About \(minutes) minutes, in the background. Keep the lid open.", "Ungefär \(minutes) minuter, i bakgrunden. Håll locket öppet.", "Ongeveer \(minutes) minuten, op de achtergrond. Houd het deksel open."), size: 12)
             HStack(alignment: .top, spacing: 6) {
@@ -3851,7 +3915,10 @@ struct ContentView: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(!canBuildSubject)
                     .keyboardShortcut(.return, modifiers: [.command])
-                    Button(tr("Start over", "Börja om", "Opnieuw beginnen")) { BuildCheckpoint.clear(simeonRoot: simeonRoot); pending = nil; buildSubject() }
+                    Button(tr("Start over", "Börja om", "Opnieuw beginnen")) {
+                        guard Self.askThrowAway(update: false, startOver: true) else { return }
+                        BuildCheckpoint.throwAway(simeonRoot: simeonRoot); pending = nil; buildSubject()
+                    }
                         .buttonStyle(SoftButtonStyle()).disabled(!canBuildSubject)
                 } else {
                     Button { AITerms.ensure(who) { buildSubject() } } label: {
@@ -3918,6 +3985,7 @@ struct ContentView: View {
                     .background(Theme.inset, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Theme.stroke2))
                     .onChange(of: examText) { _, t in
+                        if knowsExamDate, t == Self.longDate(examDate) { return }   // the app's own words for the date it has
                         if let d = DateEntry.parse(t) { examDate = d; knowsExamDate = true } else { knowsExamDate = false }
                     }
                 Button { showCalendar = true } label: {
@@ -3955,10 +4023,7 @@ struct ContentView: View {
     }
 
     /// "Thursday 14 January 2027", in the app's language.
-    static func longDate(_ d: Date) -> String {
-        let f = DateFormatter(); f.locale = Lang.locale; f.setLocalizedDateFormatFromTemplate("EEEE d MMMM yyyy")
-        return f.string(from: d)
-    }
+    static func longDate(_ d: Date) -> String { DateEntry.long(d, locale: Lang.locale) }
 
     /// Exactly what gets run, with the prompt folded down to its first line — the rest of
     /// it is the build-subject procedure, and it is long.
@@ -4255,7 +4320,7 @@ struct ContentView: View {
                         info: who == .claude
                             ? tr("Claude Code, on your own Claude subscription.", "Claude Code, på ditt eget Claude-abonnemang.", "Claude Code, op je eigen Claude-abonnement.")
                             : who == .codex ? tr("ChatGPT Codex, on your own ChatGPT subscription.", "ChatGPT Codex, på ditt eget ChatGPT-abonnemang.", "ChatGPT Codex, op je eigen ChatGPT-abonnement.")
-                            : tr("Most private: your course stays on this Mac. Ollama is free, and nothing leaves it. Plans are rougher, and it needs 16 GB of memory or more.", "Mest privat: din kurs stannar på den här Macen. Ollama är gratis, och inget lämnar den. Planerna blir grövre, och den behöver 16 GB minne eller mer.", "Meest privé: je cursus blijft op deze Mac. Ollama is gratis, en er verlaat niets de Mac. Plannen zijn ruwer, en het heeft 16 GB geheugen of meer nodig.")) {
+                            : tr("Most private: your course stays on this Mac. Ollama is free, and nothing leaves it. Plans are rougher: it needs 16 GB of memory or more, and does best with 32 GB or more.", "Mest privat: din kurs stannar på den här Macen. Ollama är gratis, och inget lämnar den. Planerna blir grövre: den behöver 16 GB minne eller mer, och klarar sig bäst med 32 GB eller mer.", "Meest privé: je cursus blijft op deze Mac. Ollama is gratis, en er verlaat niets de Mac. Plannen zijn ruwer: het heeft 16 GB geheugen of meer nodig, en werkt het best met 32 GB of meer.")) {
                 Picker("", selection: $assistantRaw) {
                     Text("Claude Code").tag("claude")
                     Text(tr("ChatGPT Codex", "ChatGPT Codex", "ChatGPT Codex")).tag("codex")
@@ -4265,7 +4330,9 @@ struct ContentView: View {
                 .disabled(busy || claude.isRunning)
             }
             connectRow
+            if who == .ollama, let w = ollamaWarning { ollamaNote(w).padding(.top, 4) }
         }
+        .onChange(of: claudeModel) { _, _ in checkOllamaSize() }
     }
 
     /// Training (Training.swift): turned off before a job reads a course.
@@ -4920,8 +4987,31 @@ struct ContentView: View {
             let ok = bin.map { pick.signedIn($0) ?? true } ?? false
             DispatchQueue.main.async { claudeBin = bin; claudeVersion = ver; modelChoices = models; claudeSignedIn = ok; checkingClaude = false
                 if ok && bin != nil { Counts.once("connected", ["a": pick.rawValue]) }
-                keepAssistantCurrent(pick, bin) }
+                keepAssistantCurrent(pick, bin)
+                checkOllamaSize() }
         }
+    }
+
+    /// Ollama: whether the model a plan would be built on, on this Mac, is small for plans. Asks Ollama, so in the background.
+    private func checkOllamaSize() {
+        guard who == .ollama else { ollamaWarning = nil; return }
+        let chosen = claudeModel
+        DispatchQueue.global(qos: .utility).async {
+            let w = Assistant.ollamaSmallWarning(chosen: chosen)
+            DispatchQueue.main.async { if who == .ollama && claudeModel == chosen { ollamaWarning = w } }
+        }
+    }
+
+    /// The honest warning (Ollama, small model or small Mac): said plainly, never blocking anything.
+    private func ollamaNote(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "info.circle").font(Theme.font(12)).foregroundStyle(Theme.secondary)
+            Text(text).font(Theme.font(12)).foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(Theme.inset, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
     /// Once a day, the assistant brought up to date in the background (Assistant.keepCurrent), never while a job runs;
@@ -4937,8 +5027,16 @@ struct ContentView: View {
 
     private func buildSubject() {
         guard let bin = claudeBin else { return }
+        // a half-built plan isn't thrown away without asking: continue it, or throw it away and build (review X1-7, F-2)
+        if let p = pending, p.worthKeeping(simeonRoot: simeonRoot) {
+            switch Self.askReplace(p.courseName, update: false) {
+            case .continueIt: continueBuild(); return
+            case .cancel: return
+            case .replace: BuildCheckpoint.throwAway(simeonRoot: simeonRoot); pending = nil
+            }
+        }
         runStarted = Date(); missingAfter = nil; savedReport = nil; reportFull = false
-        // a new build: a new work folder and checkpoint (any half-built one is set aside)
+        // a new build: a new work folder and checkpoint (one that finished with things to fix is done with)
         BuildCheckpoint.clear(simeonRoot: simeonRoot)
         budget = Goals.budget()
         let goal = Goals.make(aim: aim, say: aimSay, plan: nil, exam: knowsExamDate ? examDate : nil, budget: budget)
@@ -4949,14 +5047,16 @@ struct ContentView: View {
         let c = BuildCheckpoint.new(source: sourceDir, notes: notes, notesFile: notesFile,
                                     examDate: knowsExamDate ? examDate : nil, imageHeavy: advanced && imageHeavy,
                                     extraChecks: advanced && extraChecks, lectures: advanced && lectureByLecture, keepLibrary: keepLibrary, ownFiles: ownFiles,
-                                    goal: goal.isEmpty ? nil : goal)
+                                    goal: goal.isEmpty ? nil : goal, before: Reports.folders(simeonRoot: simeonRoot))
         c.save(); pending = c; buildGoal = c.goal
+        claude.checkAfter = PlanCheck.afterBuild(python: pythonPath, simeonRoot: simeonRoot, since: runStarted,
+                                                 work: c.folder(simeonRoot: simeonRoot), export: c.source, before: c.before)
         claude.run(bin: bin, assistant: who, simeonRoot: simeonRoot, source: sourceDir,
                    examDate: c.examDate, notes: notes,
                    imageHeavy: c.imageHeavy, extraChecks: c.extraChecks ?? false, lectures: c.lectures ?? false, keepLibrary: c.keepLibrary ?? false,
                    notesFile: notesFile, ownFiles: ownFiles,
                    workFolder: c.folder(simeonRoot: simeonRoot), goal: goal,
-                   model: buildModel, effort: buildEffort)
+                   model: buildModel, effort: buildEffort, python: pythonPath)
     }
 
     /// Carry on a build that stopped partway, from its checkpoint, with what it was first asked.
@@ -4966,12 +5066,84 @@ struct ContentView: View {
         sourceDir = c.source; notes = c.notes; notesFile = c.notesFile; ownFiles = c.ownFiles
         if let d = c.examDate { examDate = d; knowsExamDate = true }
         aim = c.goal?.aim ?? ""; aimSay = c.goal?.say ?? ""; buildGoal = c.goal
+        claude.checkAfter = PlanCheck.afterBuild(python: pythonPath, simeonRoot: simeonRoot, since: c.started,
+                                                 work: c.folder(simeonRoot: simeonRoot), export: c.source, before: c.before)
         claude.run(bin: bin, assistant: who, simeonRoot: simeonRoot, source: c.source,
                    examDate: c.examDate, notes: c.notes,
                    imageHeavy: c.imageHeavy, extraChecks: c.extraChecks ?? false, lectures: c.lectures ?? false, keepLibrary: c.keepLibrary ?? false,
                    notesFile: c.notesFile, ownFiles: c.ownFiles,
-                   workFolder: c.folder(simeonRoot: simeonRoot), resume: true, goal: c.goal ?? BuildGoal(),
-                   model: buildModel, effort: buildEffort)
+                   workFolder: c.folder(simeonRoot: simeonRoot), resume: true, unchecked: c.unchecked ?? [], goal: c.goal ?? BuildGoal(),
+                   planFolder: c.planFolder(simeonRoot: simeonRoot), model: buildModel, effort: buildEffort, python: pythonPath)
+    }
+
+    /// The step a build is at, saved into its checkpoint as it goes: a quit or a crash keeps how far it got (review X1-6).
+    private func keepBuildStep(_ n: Int, _ of: Int, _ label: String) {
+        guard var p = pending else { return }
+        p.step = n; p.of = of; p.stepLabel = label; p.save(); pending = p
+    }
+    private func keepUpdateStep(_ n: Int, _ of: Int, _ label: String) {
+        guard var p = pendingUpdate else { return }
+        p.step = n; p.of = of; p.stepLabel = label; p.save(); pendingUpdate = p
+    }
+
+    enum Replace { case continueIt, replace, cancel }
+
+    /// Asked before a new build or update would throw away one that's half-done (review X1-7, F-2). A window of its
+    /// own, not a SwiftUI alert, which never shows while a sheet is up.
+    static func askReplace(_ name: String, update: Bool) -> Replace {
+        let a = NSAlert()
+        a.messageText = update ? tr("An update of \(name) is half-done", "En uppdatering av \(name) är halvklar", "Een update van \(name) is half af")
+                               : tr("A plan is half-built: \(name)", "En plan är halvbyggd: \(name)", "Een plan is half af: \(name)")
+        a.informativeText = update
+            ? tr("Starting this one throws it away: \(name) goes back to how it was before that update.",
+                 "Om du börjar den här slängs den: \(name) blir som den var före den uppdateringen.",
+                 "Als je deze begint, wordt die weggegooid: \(name) wordt weer zoals het was vóór die update.")
+            : tr("Building a new one throws it away: its work so far, and the half-written plan, go to the Bin.",
+                 "Om du bygger en ny slängs den: arbetet hittills och den halvskrivna planen hamnar i papperskorgen.",
+                 "Als je een nieuw plan maakt, wordt dit weggegooid: het werk tot nu toe en het half geschreven plan gaan naar de prullenmand.")
+        a.addButton(withTitle: update ? tr("Continue updating", "Fortsätt uppdatera", "Verder bijwerken") : tr("Continue building", "Fortsätt bygga", "Verder maken"))
+        a.addButton(withTitle: tr("Throw it away", "Släng den", "Weggooien"))
+        a.addButton(withTitle: tr("Cancel", "Avbryt", "Annuleren"))
+        switch a.runModal() {
+        case .alertFirstButtonReturn: return .continueIt
+        case .alertSecondButtonReturn: return .replace
+        default: return .cancel
+        }
+    }
+
+    /// Asked before Throw it away or Start over: what goes. True to go ahead.
+    static func askThrowAway(update: Bool, startOver: Bool = false) -> Bool {
+        let a = NSAlert()
+        a.messageText = startOver ? tr("Start over?", "Börja om?", "Opnieuw beginnen?") : tr("Throw it away?", "Släng den?", "Weggooien?")
+        a.informativeText = update
+            ? tr("The plan goes back to how it was before this update, and the update's work so far is thrown away.",
+                 "Planen blir som den var före den här uppdateringen, och uppdateringens arbete hittills slängs.",
+                 "Het plan wordt weer zoals het was vóór deze update, en het werk van de update tot nu toe wordt weggegooid.")
+            : tr("Its work so far, and the half-written plan, go to the Bin.",
+                 "Arbetet hittills och den halvskrivna planen hamnar i papperskorgen.",
+                 "Het werk tot nu toe en het half geschreven plan gaan naar de prullenmand.")
+        a.addButton(withTitle: startOver ? tr("Start over", "Börja om", "Opnieuw beginnen") : tr("Throw it away", "Släng den", "Weggooien"))
+        a.addButton(withTitle: tr("Cancel", "Avbryt", "Annuleren"))
+        return a.runModal() == .alertFirstButtonReturn
+    }
+
+    /// An update thrown away, or started over: the plan back as it was before it, from the copy saved when it began
+    /// (review X1-4, B-1), then `then`. One that finished with things to fix is left as it is.
+    private func undoUpdate(_ c: UpdateCheckpoint, then: @escaping () -> Void = {}) {
+        let root = simeonRoot, py = pythonPath
+        UpdateCheckpoint.clear(simeonRoot: root); pendingUpdate = nil
+        guard let v = c.savedVersion, !c.isUnchecked else { then(); return }
+        restoring = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let e = Versions.revert(simeonRoot: root, python: py, plan: c.plan, version: v)
+            let rebuilt = e == nil ? Versions.rebuild(simeonRoot: root, python: py) : nil
+            DispatchQueue.main.async {
+                restoring = false
+                if let e = e ?? rebuilt { updater.errorMessage = e }
+                loadPlans(); loadHistories()
+                then()
+            }
+        }
     }
 
     /// A build or an update the student paused: where it got to. The step it was in begins again; the ones before are kept.
@@ -5001,7 +5173,47 @@ struct ContentView: View {
         .card()
     }
 
-    private func pendingCard(_ p: BuildCheckpoint) -> some View {
+    @ViewBuilder private func pendingCard(_ p: BuildCheckpoint) -> some View {
+        if p.isUnchecked {
+            uncheckedCard(p.unchecked ?? [], onContinue: continueBuild,
+                          continueTitle: tr("Continue building", "Fortsätt bygga", "Verder maken"),
+                          onLeave: { BuildCheckpoint.clear(simeonRoot: simeonRoot); pending = nil })
+        } else { halfBuiltCard(p) }
+    }
+
+    /// Built, but Simeon's own check found things (PlanCheck): never a plain "ready". The plan is kept and opens as
+    /// usual; Continue asks the assistant to fix them, and the check runs again once it has. A build's or an update's.
+    private func uncheckedCard(_ problems: [String], onContinue: @escaping () -> Void, continueTitle: String,
+                               onLeave: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warn)
+                Text(PlanCheck.title(problems.count)).font(Theme.font(14, .medium)).foregroundStyle(Theme.text)
+            }
+            Text(PlanCheck.line(who)).font(Theme.font(12.5)).foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(PlanCheck.shown(problems).enumerated()), id: \.offset) { _, line in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("•").foregroundStyle(Theme.secondary)
+                        Text(line).foregroundStyle(Theme.text).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .font(Theme.font(12))
+                }
+            }
+            HStack(spacing: 10) {
+                Button(action: onContinue) { Label(continueTitle, systemImage: "play.fill") }
+                    .buttonStyle(PrimaryButtonStyle()).disabled(!claudeReady || busy)
+                Button(tr("Leave it as it is", "Låt den vara som den är", "Laat het zo"), action: onLeave)
+                    .buttonStyle(SoftButtonStyle())
+                Spacer()
+            }
+        }
+        .card()
+    }
+
+    private func halfBuiltCard(_ p: BuildCheckpoint) -> some View {
         let at = p.stepLabel.isEmpty ? "" : " (\(p.stepLabel))"
         let back = p.resets.isEmpty ? "" : tr(" once it's back (\(p.resets))", " när den är tillbaka (\(p.resets))", " zodra het terug is (\(p.resets))")
         return VStack(alignment: .leading, spacing: 10) {
@@ -5020,7 +5232,10 @@ struct ContentView: View {
             HStack(spacing: 10) {
                 Button { continueBuild() } label: { Label(tr("Continue building", "Fortsätt bygga", "Verder maken"), systemImage: "play.fill") }
                     .buttonStyle(PrimaryButtonStyle()).disabled(!claudeReady || busy)
-                Button(tr("Throw it away", "Släng den", "Weggooien")) { BuildCheckpoint.clear(simeonRoot: simeonRoot); pending = nil }
+                Button(tr("Throw it away", "Släng den", "Weggooien")) {
+                    guard Self.askThrowAway(update: false) else { return }
+                    BuildCheckpoint.throwAway(simeonRoot: simeonRoot); pending = nil
+                }
                     .buttonStyle(SoftButtonStyle())
                 Spacer()
             }
@@ -5431,5 +5646,23 @@ private struct SidebarSurface: ViewModifier {
         } else {
             content.background(Theme.text.opacity(0.03))
         }
+    }
+}
+
+/// Hears each step a build or an update announces, for its checkpoint (ContentView.keepBuildStep).
+private struct StepKeeper: ViewModifier {
+    @ObservedObject var build: BuildRunner
+    @ObservedObject var update: BuildRunner
+    let onBuild: (Int, Int, String) -> Void
+    let onUpdate: (Int, Int, String) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: build.lastStep) { _, n in
+                if n > 0 && build.isRunning { onBuild(n, build.lastStepOf, build.lastStepLabel) }
+            }
+            .onChange(of: update.lastStep) { _, n in
+                if n > 0 && update.isRunning { onUpdate(n, update.lastStepOf, update.lastStepLabel) }
+            }
     }
 }

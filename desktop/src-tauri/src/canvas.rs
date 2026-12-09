@@ -79,6 +79,9 @@ pub fn window_event(app: &tauri::AppHandle, w: &tauri::Window, e: &tauri::Window
                     "The Canvas window was closed, so getting the course stopped. Open Canvas again to start over.",
                     "Canvas-fönstret stängdes, så hämtningen av kursen avbröts. Öppna Canvas igen för att börja om.",
                     "Het Canvas-venster is gesloten, dus het ophalen van de cursus is gestopt. Open Canvas opnieuw om opnieuw te beginnen.")}));
+            } else {
+                // closed before signing in: the window stops waiting (an Update's "Getting the latest…")
+                let _ = app.emit("canvas", json!({"phase": "closed"}));
             }
         }
         _ => {}
@@ -113,7 +116,10 @@ fn scripts(root: &std::path::Path, host: &str) -> Result<String, String> {
     let read = |a: &str, b: &str| {
         std::fs::read_to_string(root.join(a))
             .or_else(|_| std::fs::read_to_string(root.join(b)))
-            .map_err(|_| format!("{} is missing from Simeon's folder.", a.rsplit('/').next().unwrap_or(a)))
+            .map_err(|_| {
+                let f = a.rsplit('/').next().unwrap_or(a);
+                tr(&format!("{f} is missing from Simeon's folder."), &format!("{f} saknas i Simeons mapp."), &format!("{f} ontbreekt in de map van Simeon."))
+            })
     };
     let jszip = read("extension/lib/jszip.min.js", "local/mac-app/Resources/canvas/jszip.min.js")?;
     let mapper = read("extension/mapper.js", "local/mac-app/Resources/canvas/mapper.js")?;
@@ -127,7 +133,7 @@ fn scripts(root: &std::path::Path, host: &str) -> Result<String, String> {
 /// Opens (or brings back) the Canvas window on the school's Canvas.
 pub fn open(app: &tauri::AppHandle, typed: &str) -> Result<String, String> {
     let host = host_of(typed).ok_or_else(|| tr("That isn't a Canvas address.", "Det är ingen Canvas-adress.", "Dat is geen Canvas-adres."))?;
-    let root = store::simeon_root().ok_or("No Simeon folder.")?;
+    let root = store::simeon_root().ok_or_else(|| tr("Simeon's folder isn't there.", "Simeons mapp finns inte.", "De map van Simeon is er niet."))?;
     // destroyed, not closed: closing is only asked for, and the new window needs its label now
     EXPORTING.store(false, Ordering::SeqCst);
     SIGNED_IN.store(false, Ordering::SeqCst);
@@ -242,6 +248,17 @@ pub fn ask(app: &tauri::AppHandle, msg: Value, wait: Duration) -> Result<Value, 
     r.map_err(|_| tr("Canvas didn't answer. Is it signed in?", "Canvas svarade inte. Är du inloggad?", "Canvas gaf geen antwoord. Ben je ingelogd?"))
 }
 
+/// What mapper.js said (its text, and its step or code with their numbers), as a "canvas" event in `phase`.
+fn with_phase(body: &Value, phase: &str) -> Value {
+    let mut v = json!({"phase": phase});
+    for k in ["text", "step", "n", "done", "total", "failed", "size", "name", "code", "status"] {
+        if let Some(x) = body.get(k) {
+            v[k] = x.clone();
+        }
+    }
+    v
+}
+
 /// What the Canvas page said. Only from the Canvas window.
 pub fn message(app: &tauri::AppHandle, from: &str, body: Value) -> Result<(), String> {
     if from != LABEL {
@@ -256,14 +273,15 @@ pub fn message(app: &tauri::AppHandle, from: &str, body: Value) -> Result<(), St
     };
     match kind {
         "ready" => say(json!({"phase": "ready"})),
+        // mapper.js's step or code goes along with its English text: the window words it (exportSays in app.js)
         "progress" => {
             log(body.get("text").and_then(|t| t.as_str()).unwrap_or(""));
-            say(json!({"phase": "exporting", "text": body.get("text")}))
+            say(with_phase(&body, "exporting"))
         }
         "error" => {
             EXPORTING.store(false, Ordering::SeqCst);
             log(&format!("failed: {}", body.get("text").and_then(|t| t.as_str()).unwrap_or("")));
-            say(json!({"phase": "failed", "text": body.get("text")}))
+            say(with_phase(&body, "failed"))
         }
         "answer" => {
             let id = body.get("id").and_then(|i| i.as_u64()).unwrap_or(0);
@@ -317,15 +335,10 @@ pub fn message(app: &tauri::AppHandle, from: &str, body: Value) -> Result<(), St
                 None => say(json!({"phase": "failed", "text": tr("The export arrived incomplete.", "Exporten kom inte fram hel.", "De export kwam onvolledig binnen.")})),
                 Some(z) => {
                     let dir = exports_folder();
-                    let _ = std::fs::create_dir_all(&dir);
                     let path = dir.join(&z.file);
-                    let mut all = Vec::new();
-                    for i in 0..z.expected {
-                        all.extend_from_slice(&z.parts[&i]);
-                    }
-                    match std::fs::write(&path, all) {
+                    match save_export(&path, &z.parts, z.expected) {
                         Ok(()) => {
-                            say(json!({"phase": "done", "path": path.display().to_string(), "file": z.file}));
+                            say(json!({"phase": "done", "path": path.display().to_string(), "file": z.file, "problems": export_problems(&path)}));
                             // the course is saved: the Canvas window has done its job
                             SIGNED_IN.store(false, Ordering::SeqCst);
                             // off this command's thread: on Windows, windows are changed from the event loop
@@ -337,7 +350,8 @@ pub fn message(app: &tauri::AppHandle, from: &str, body: Value) -> Result<(), St
                                 front(&app);
                             });
                         }
-                        Err(e) => say(json!({"phase": "failed", "text": format!("Could not save the export: {e}")})),
+                        Err(e) => say(json!({"phase": "failed", "text": tr(&format!("Could not save the export: {e}"),
+                            &format!("Kunde inte spara exporten: {e}"), &format!("Kon de export niet opslaan: {e}"))})),
                     }
                 }
             }
@@ -455,9 +469,77 @@ fn fetch_external(url: &str) -> String {
     json!({"ok": true, "base64": base64::engine::general_purpose::STANDARD.encode(buf), "contentType": ctype}).to_string()
 }
 
+/// The zip's parts, joined and saved over the course's older export by a write to a temporary file and a rename:
+/// an interrupted save (the app closed, the disk full, the PC asleep) leaves the old export as it was, not a broken one.
+/// What didn't come out of Canvas (mapper.js's export_problems, in the course.json at the top of the export's one
+/// folder), or null for a whole export: the window says so, so a plan isn't built on half a course unsaid (D-2).
+/// Read from the saved zip, so it's there whichever of mapper.js's messages came first.
+pub fn export_problems(zip: &std::path::Path) -> Value {
+    let read = || -> Option<Value> {
+        let mut a = zip::ZipArchive::new(std::fs::File::open(zip).ok()?).ok()?;
+        let name = a.file_names().find(|n| n.ends_with("course.json") && n.trim_end_matches("course.json").matches('/').count() <= 1)?.to_string();
+        let mut f = a.by_name(&name).ok()?;
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut f, &mut text).ok()?;
+        let v: Value = serde_json::from_str(&text).ok()?;
+        v.get("export_problems").filter(|p| p.is_object()).cloned()
+    };
+    read().unwrap_or(Value::Null)
+}
+
+fn save_export(path: &std::path::Path, parts: &HashMap<usize, Vec<u8>>, expected: usize) -> std::io::Result<()> {
+    let mut all = Vec::new();
+    for i in 0..expected {
+        all.extend_from_slice(parts.get(&i).ok_or_else(|| std::io::Error::other("a part of the export is missing"))?);
+    }
+    store::write_atomic(path, &all)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_partial_export_says_what_is_missing() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("simeon-problems-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let zip_with = |name: &str, course: &str| {
+            let p = dir.join(name);
+            let mut w = zip::ZipWriter::new(std::fs::File::create(&p).unwrap());
+            let o = zip::write::SimpleFileOptions::default();
+            w.start_file("Simeon - BE999/Files/Week 1/course.json", o).unwrap();
+            w.write_all(b"not the one").unwrap();
+            w.start_file("Simeon - BE999/course.json", o).unwrap();
+            w.write_all(course.as_bytes()).unwrap();
+            w.finish().unwrap();
+            p
+        };
+        let part = zip_with("part.zip", r#"{"name": "x", "export_problems": {"summary": "Part of the course is missing", "files_failed": 3}}"#);
+        assert_eq!(export_problems(&part)["files_failed"], 3);
+        let whole = zip_with("whole.zip", r#"{"name": "x"}"#);
+        assert!(export_problems(&whole).is_null());
+        assert!(export_problems(&dir.join("none.zip")).is_null());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_export_replaces_the_old_one_whole() {
+        let dir = std::env::temp_dir().join(format!("simeon-canvas-{}", std::process::id()));
+        let path = dir.join("Simeon - BE1.zip");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&path, b"old export").unwrap();
+        // a part missing: the old export is left as it was (fs::write would have emptied it first)
+        let mut parts = HashMap::new();
+        parts.insert(0usize, b"new ".to_vec());
+        assert!(save_export(&path, &parts, 2).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"old export");
+        parts.insert(1usize, b"export".to_vec());
+        save_export(&path, &parts, 2).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"new export");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no temporary file left behind");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn addresses() {

@@ -39,7 +39,7 @@ enum Desk {
 
     /// Keeps a Desk file: its PDF, and the original when it was something else. Nothing is overwritten that another file uses.
     static func keep(simeonRoot: String, plan: String, file: String, name: String, pdf: Data, original: Data?, originalName: String?) throws {
-        guard validFile(file), let dir = folder(simeonRoot: simeonRoot, plan: plan) else { throw DeskProblem("No such plan.") }
+        guard validFile(file), let dir = folder(simeonRoot: simeonRoot, plan: plan) else { throw DeskProblem(tr("No such plan.", "Den planen finns inte.", "Dat plan bestaat niet.")) }
         let fm = FileManager.default, originals = dir.appendingPathComponent("originals")
         try fm.createDirectory(at: originals, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
@@ -82,16 +82,16 @@ enum Desk {
 
     /// A document as an A4 PDF, laid out by the Mac's own text system: its words, headings, lists and tables, black on white.
     @MainActor static func pdf(from data: Data, ext: String) throws -> Data {
-        guard let type = documents[ext.lowercased()] else { throw DeskProblem("Simeon can't read .\(ext) files.") }
+        guard let type = documents[ext.lowercased()] else { throw DeskProblem(tr("Simeon can't read .\(ext) files.", "Simeon kan inte läsa .\(ext)-filer.", "Simeon kan geen .\(ext)-bestanden lezen.")) }
         let text: NSMutableAttributedString
         do {
             var opts: [NSAttributedString.DocumentReadingOptionKey: Any] = [.documentType: type]
             if type == .plain { opts[.characterEncoding] = String.Encoding.utf8.rawValue }
             text = NSMutableAttributedString(attributedString: try NSAttributedString(data: data, options: opts, documentAttributes: nil))
         } catch {
-            throw DeskProblem("That document couldn't be read. Save it again as .docx, or as a PDF, and add that.")
+            throw DeskProblem(tr("That document couldn't be read. Save it again as .docx, or as a PDF, and add that.", "Dokumentet kunde inte läsas. Spara det igen som .docx, eller som PDF, och lägg till det.", "Dat document kon niet worden gelezen. Sla het opnieuw op als .docx, of als pdf, en voeg dat toe."))
         }
-        guard text.length > 0 else { throw DeskProblem("That document is empty.") }
+        guard text.length > 0 else { throw DeskProblem(tr("That document is empty.", "Dokumentet är tomt.", "Dat document is leeg.")) }
         // a document that names no colour is black: the Mac's own default would be white in Dark Mode
         let all = NSRange(location: 0, length: text.length)
         text.enumerateAttribute(.foregroundColor, in: all) { v, r, _ in if v == nil { text.addAttribute(.foregroundColor, value: NSColor.black, range: r) } }
@@ -120,7 +120,7 @@ enum Desk {
         info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = out
         let op = NSPrintOperation(view: view, printInfo: info)
         op.showsPrintPanel = false; op.showsProgressPanel = false
-        guard op.run(), let pdf = try? Data(contentsOf: out), !pdf.isEmpty else { throw DeskProblem("That document couldn't be turned into a PDF.") }
+        guard op.run(), let pdf = try? Data(contentsOf: out), !pdf.isEmpty else { throw DeskProblem(tr("That document couldn't be turned into a PDF.", "Dokumentet kunde inte göras om till en PDF.", "Dat document kon niet worden omgezet in een pdf.")) }
         return pdf
     }
 }

@@ -22,7 +22,7 @@ final class Reminders: NSObject, ObservableObject, UNUserNotificationCenterDeleg
     private static let pageKey = "reminderPage"
     /// What `schedule` answers when macOS won't show Simeon's notifications. The page says it in the student's
     /// language (AskServer sends `why: "notifications"` with it).
-    static let off = "Notifications are off for Simeon. Turn them on in System Settings, under Notifications."
+    static var off: String { tr("Notifications are off for Simeon. Turn them on in System Settings, under Notifications.", "Notiser är avstängda för Simeon. Slå på dem i Systeminställningar, under Notiser.", "Meldingen staan uit voor Simeon. Zet ze aan in Systeeminstellingen, onder Meldingen.") }
     private var center: UNUserNotificationCenter { UNUserNotificationCenter.current() }
 
     struct Item { let id: String; let at: Date; let title: String; let body: String; let plan: String }

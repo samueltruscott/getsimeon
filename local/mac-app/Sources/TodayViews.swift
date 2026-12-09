@@ -548,11 +548,16 @@ struct TimeSliders: View {
         let mine = TimeShare.at > (time.at ?? 0)
         return ((mine ? TimeShare.own[r.id] : nil) ?? r.own ?? 0) > 0
     }
-    private var floor: Double { max(0.25, (rows.filter(isOwn).reduce(0) { $0 + (own[$1.id] ?? 0) } / 15).rounded(.up) / 4) }
+    private var floor: Double { TimeShare.floor(ownMinutes: rows.filter(isOwn).map { own[$0.id] ?? 0 }) }
     private func send(_ changed: String? = nil, auto: Bool = false) {
         var map: [String: Int] = [:]
         for r in rows { map[r.id] = r.id == changed ? (auto ? 0 : Int(own[r.id] ?? 0) == 0 ? -1 : Int(own[r.id] ?? 0)) : (isOwn(r) ? Int(own[r.id] ?? 0) : 0) }
-        let owns = Double(map.values.filter { $0 > 0 }.reduce(0, +)) / 60
+        // the plans' own times never add up to more than a day: the one just moved stops at what's left
+        if let changed, let mine = map[changed], mine > 0 {
+            let most = TimeShare.room(for: changed, own: map)
+            if mine > most { map[changed] = most > 0 ? most : -1; own[changed] = Double(max(most, 0)) }
+        }
+        let owns = min(TimeShare.dayMax, Double(map.values.filter { $0 > 0 }.reduce(0, +)) / 60)
         if owns > hours, moved || !time.assumed { hours = (owns * 4).rounded(.up) / 4 }
         TimeShare.set(hours: moved || !time.assumed ? hours : nil, own: map)
     }
@@ -570,7 +575,7 @@ struct TimeSliders: View {
                 Spacer(minLength: 8)
                 Text(HoursRing.time(Int(hours * 60))).font(Theme.font(13.5)).foregroundStyle(Theme.text).monospacedDigit()
             }
-            Slider(value: $hours, in: floor...14, step: 0.25) { editing in if !editing { moved = true; send() } }
+            Slider(value: $hours, in: floor...TimeShare.dayMax, step: 0.25) { editing in if !editing { moved = true; send() } }
                 .tint(Theme.accent)
                 .accessibilityLabel(tr("Time a day", "Tid om dagen", "Tijd per dag"))
             DisclosureGroup(isExpanded: $open) {

@@ -53,6 +53,27 @@ pub fn run_all() -> Vec<Value> {
             Some(tr("Install it again with Install and sign in: that puts a fresh copy in.", "Installera det igen med Installera och logga in: då kommer en ny kopia på plats.", "Installeer het opnieuw met Installeren en inloggen: dan komt er een verse kopie.")), Some("install")),
     });
 
+    // 2b. it knows every switch a build gives it: a daily update that renamed one would make every build fail, or
+    // quietly do less (review X3-5). Its own help, read: no model is asked.
+    if let (Some(b), Some(_)) = (&bin, &version) {
+        if let Some(help) = proc::capture(b, who.help_arguments(), Duration::from_secs(20)) {
+            let root = store::simeon_root().unwrap_or_default();
+            let args = who.build_arguments(&root, "/x", &[], "m", if who == Assistant::Claude { "high" } else { "" });
+            let missing = assistant::missing_flags(&args, &format!("{}\n{}", help.out, help.err));
+            let t = tr(&format!("{name} knows what a build asks of it"), &format!("{name} känner till det ett bygge ber om"), &format!("{name} kent wat een plan maken ervan vraagt"));
+            out.push(if missing.is_empty() {
+                check(Some(true), t, tr("Yes.", "Ja.", "Ja."), None, None)
+            } else {
+                check(Some(false), t,
+                    tr("This version doesn't know: ", "Den här versionen känner inte till: ", "Deze versie kent niet: ") + &missing.join(", "),
+                    Some(tr(&format!("An update of {name} changed what it takes. Press Help and send Sam what it says here: Simeon needs an update for it."),
+                            &format!("En uppdatering av {name} ändrade vad det tar emot. Tryck på Hjälp och skicka Sam det som står här: Simeon behöver en uppdatering för det."),
+                            &format!("Een update van {name} heeft veranderd wat het aanneemt. Kies Help en stuur Sam wat hier staat: Simeon heeft er een update voor nodig."))),
+                    Some("help"))
+            });
+        }
+    }
+
     // 3. Git for Windows, which Claude Code needs for its shell
     if cfg!(windows) && who == Assistant::Claude {
         let git = proc::which("git").is_some() || Path::new(r"C:\Program Files\Git\bin\bash.exe").is_file();

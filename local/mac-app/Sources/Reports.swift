@@ -7,8 +7,42 @@ import Foundation
 enum Reports {
     static let file = "reports.md"
 
+    /// What the page and the app write into a plan's folder themselves (a file added on the Desk, the course library,
+    /// Simeon's own check, the aim, this file): never a sign that a build wrote the plan (review X1-9).
+    static let notTheBuilds: Set<String> = [file, "goal.json", "desk", "library", "build", ".DS_Store"]
+
+    /// Every plan folder in src/subjects by name, finished or not: what a build is given to compare with when it ends.
+    static func folders(simeonRoot: String) -> [String] {
+        let fm = FileManager.default
+        let subjects = simeonRoot + "/src/subjects"
+        return ((try? fm.contentsOfDirectory(atPath: subjects)) ?? []).filter { name in
+            var dir: ObjCBool = false
+            return !name.hasPrefix("_") && !name.hasPrefix(".") && fm.fileExists(atPath: subjects + "/" + name, isDirectory: &dir) && dir.boolValue
+        }.sorted()
+    }
+
+    /// The plan folders a build made: there now, and not when it began (`before`, in its checkpoint). Newest first.
+    static func made(simeonRoot: String, before: [String]) -> [URL] {
+        let fm = FileManager.default
+        let had = Set(before)
+        let subjects = URL(fileURLWithPath: simeonRoot).appendingPathComponent("src/subjects")
+        func at(_ u: URL) -> Date { ((try? fm.attributesOfItem(atPath: u.path))?[.modificationDate] as? Date) ?? .distantPast }
+        return folders(simeonRoot: simeonRoot).filter { !had.contains($0) }
+            .map { subjects.appendingPathComponent($0) }
+            .sorted { at($0) > at($1) }
+    }
+
+    /// The plan a build made: the new folder with a plan in it, when the build knows what was there before it began;
+    /// else (a checkpoint from before that was kept) the folder changed most recently. The page writing into another
+    /// plan meanwhile (the Desk) can't make that one look built.
+    static func built(simeonRoot: String, since: Date, before: [String]?) -> URL? {
+        guard let before else { return touched(simeonRoot: simeonRoot, since: since) }
+        return made(simeonRoot: simeonRoot, before: before)
+            .first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("__init__.py").path) }
+    }
+
     /// The plan folder a run wrote to: the one in src/subjects with the newest file changed
-    /// since it started. A build doesn't say which plan it made; this is how the app knows.
+    /// since it started, leaving out what the page and the app write there themselves.
     static func touched(simeonRoot: String, since: Date) -> URL? {
         let fm = FileManager.default
         let subjects = URL(fileURLWithPath: simeonRoot).appendingPathComponent("src/subjects")
@@ -17,7 +51,7 @@ enum Reports {
             where !name.hasPrefix("_") && !name.hasPrefix(".") {
             let dir = subjects.appendingPathComponent(name)
             guard fm.fileExists(atPath: dir.appendingPathComponent("__init__.py").path) else { continue }
-            for f in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where f != file {
+            for f in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where !notTheBuilds.contains(f) {
                 if let at = (try? fm.attributesOfItem(atPath: dir.appendingPathComponent(f).path))?[.modificationDate] as? Date,
                    at >= since, at > (best?.1 ?? .distantPast) {
                     best = (dir, at)
@@ -35,7 +69,7 @@ enum Reports {
         let fm = FileManager.default
         if fm.fileExists(atPath: workFolder + "/changes") { return true }
         guard let dir = folder(simeonRoot: simeonRoot, id: plan) else { return false }
-        for f in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where f != file && f != "goal.json" {
+        for f in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where !notTheBuilds.contains(f) || f == "library" {
             if let at = (try? fm.attributesOfItem(atPath: dir.appendingPathComponent(f).path))?[.modificationDate] as? Date,
                at >= since { return true }
         }
@@ -168,7 +202,8 @@ enum Reports {
     }
 
     /// What every build, update and deck is asked for at the end, for the window to show.
-    static let promptLine = "Finish with a short report for the student, in plain words, at most six lines: what the plan now covers, "
-        + "anything the course names that you couldn't find, and any assumptions you made. Leave out tools, tests, checks and "
-        + "file names, unless a problem with one changes what the student should trust. No headings and no tables."
+    static let promptLine = "Finish with a short report for the student, in plain words, at most eight lines: what the plan now covers, "
+        + "anything the course names that you couldn't find, and any assumptions you made. After a build or an update, end with "
+        + "check-plan's summary line as it printed it, and anything it still says to fix. Leave out tool and file names otherwise. "
+        + "No headings and no tables."
 }

@@ -87,6 +87,8 @@
     job_estimate: () => 2700,
     checkpoint: () => null,
     forget_build: () => null,
+    // the system's own dialog, in a browser: the browser's, with the first button as OK and the last as Cancel
+    ask_choice: a => (window.confirm(a.title + "\n\n" + a.message) ? 0 : a.buttons.length - 1),
     cancel_job: () => { job = { ...job, running: false, error: "Stopped." }; fire("job", job) },
     pause_job: () => { job = { ...job, running: false, paused: true, canContinue: job.kind === "build", canContinueUpdate: job.kind === "plan_update" }; fire("job", job) },
     start_job: a => {
@@ -107,9 +109,9 @@
       // a student with a lot of courses, and mapper.js's own progress lines (extension/mapper.js)
       if (a.msg.type === "SIMEON_COURSES") return { ok: true, courses: ["Corporate Finance", "Macroeconomics", "Accounting II", "Statistics", "Business Law", "Marketing",
         "Organisation", "Econometrics", "Microeconomics", "Management Control", "Swedish for Economists", "Thesis Seminar"].map((name, i) => ({ id: String(i + 1), name, term: "Autumn 2026" })) };
-      const say = ["Fetching course info…", "Loading data for \"Corporate Finance\"…", "Fetching 40 page(s)…", "Fetching 12 topic body(ies)…", "Building notes…",
-        "Downloading 61 files (~84 MB)…", ...[10, 25, 40, 55, 61].map(n => `Downloading files (${n}/61)…`), "Creating ZIP…"];
-      say.forEach((t, i) => setTimeout(() => fire("canvas", { phase: "exporting", text: t }), 700 * (i + 1)));
+      const say = [{ step: "course" }, { step: "load", name: "Corporate Finance" }, { step: "pages", n: 40 }, { step: "topics", n: 12 }, { step: "notes" },
+        { step: "files", done: 0, total: 61, size: "84 MB" }, ...[10, 25, 40, 55, 61].map(n => ({ step: "files", done: n, total: 61 })), { step: "zip" }];
+      say.forEach((t, i) => setTimeout(() => fire("canvas", Object.assign({ phase: "exporting" }, t)), 700 * (i + 1)));
       setTimeout(() => fire("canvas", { phase: "done", path: "/Users/you/Downloads/Simeon - Corporate Finance.zip" }), 700 * (say.length + 1));
       return { ok: true };
     },

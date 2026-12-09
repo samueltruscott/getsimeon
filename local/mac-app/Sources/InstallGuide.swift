@@ -48,7 +48,7 @@ extension Assistant {
         echo
         \(say(Self.ollamaRoomy
               ? tr("3. The model, \(model): about 13 GB, once.", "3. Modellen, \(model): ungefär 13 GB, en gång.", "3. Het model, \(model): ongeveer 13 GB, één keer.")
-              : tr("3. A small model, \(model) (2 GB): this Mac's memory is too small for a bigger one. Ask Simeon and the chat work well; plans come out rougher, and need 16 GB of memory to be good.", "3. En liten modell, \(model) (2 GB): den här Macens minne räcker inte till en större. Fråga Simeon och chatten fungerar bra; planerna blir grövre, och behöver 16 GB minne för att bli bra.", "3. Een klein model, \(model) (2 GB): het geheugen van deze Mac is te klein voor een groter. Vraag het Simeon en de chat werken goed; plannen worden ruwer, en hebben 16 GB geheugen nodig om goed te worden.")))
+              : tr("3. A small model, \(model) (2 GB): this Mac's memory is too small for a bigger one. Ask Simeon and the chat work well; plans come out rougher; a larger model on 32 GB of memory or more does better.", "3. En liten modell, \(model) (2 GB): den här Macens minne räcker inte till en större. Fråga Simeon och chatten fungerar bra; planerna blir grövre; en större modell med 32 GB minne eller mer klarar det bättre.", "3. Een klein model, \(model) (2 GB): het geheugen van deze Mac is te klein voor een groter. Vraag het Simeon en de chat werken goed; plannen worden ruwer; een groter model met 32 GB geheugen of meer doet het beter.")))
         ollama pull \(model) || { \(say(tr("The model didn't download. Check your connection and try again.", "Modellen laddades inte ner. Kontrollera anslutningen och försök igen.", "Het model is niet gedownload. Controleer je verbinding en probeer het opnieuw."))); exit 1; }
         echo
         \(say(tr("All done. Simeon comes back by himself: you can close this window.", "Klart. Simeon kommer tillbaka av sig själv: du kan stänga det här fönstret.", "Helemaal klaar. Simeon komt vanzelf terug: je kunt dit venster sluiten.")))
@@ -327,12 +327,12 @@ struct OllamaGuide: View {
                     .buttonStyle(PrimaryButtonStyle()).padding(.vertical, 2)
             }
             Text(Assistant.ollamaRoomy
-                 ? tr("What to expect: plans are good, but slower and rougher than with Claude or ChatGPT, and the Mac works hard while it builds. Marking a photo needs a model that can see pictures.",
-                      "Vad du kan vänta dig: planerna blir bra, men långsammare och grövre än med Claude eller ChatGPT, och Macen jobbar hårt medan den bygger. Att rätta ett foto kräver en modell som kan se bilder.",
-                      "Wat je kunt verwachten: plannen worden goed, maar trager en ruwer dan met Claude of ChatGPT, en de Mac werkt hard terwijl hij bouwt. Een foto nakijken vraagt een model dat afbeeldingen kan zien.")
-                 : tr("What to expect on this Mac: Ask Simeon and the chat work, but a small model gets things wrong more often, and plans come out rough: they need 16 GB of memory to be good. Marking a photo and the cheat sheet may not work.",
-                      "Vad du kan vänta dig på den här Macen: Fråga Simeon och chatten fungerar, men en liten modell har fel oftare, och planerna blir grova: de behöver 16 GB minne för att bli bra. Att rätta ett foto och fusklappen kanske inte fungerar.",
-                      "Wat je op deze Mac kunt verwachten: Vraag het Simeon en de chat werken, maar een klein model vergist zich vaker, en plannen worden ruw: ze hebben 16 GB geheugen nodig om goed te worden. Een foto nakijken en het spiekbriefje werken misschien niet."))
+                 ? tr("What to expect: plans take much longer and come out rougher than with Claude or ChatGPT, and the Mac works hard while it builds. Marking a photo needs a model that can see pictures.",
+                      "Vad du kan vänta dig: planerna tar mycket längre tid och blir grövre än med Claude eller ChatGPT, och Macen jobbar hårt medan den bygger. Att rätta ett foto kräver en modell som kan se bilder.",
+                      "Wat je kunt verwachten: plannen duren veel langer en worden ruwer dan met Claude of ChatGPT, en de Mac werkt hard terwijl hij bouwt. Een foto nakijken vraagt een model dat afbeeldingen kan zien.")
+                 : tr("What to expect on this Mac: Ask Simeon and the chat work, but a small model gets things wrong more often, and plans come out rough: a larger model on 32 GB of memory or more does much better. Marking a photo and the cheat sheet may not work.",
+                      "Vad du kan vänta dig på den här Macen: Fråga Simeon och chatten fungerar, men en liten modell har fel oftare, och planerna blir grova: en större modell med 32 GB minne eller mer klarar det mycket bättre. Att rätta ett foto och fusklappen kanske inte fungerar.",
+                      "Wat je op deze Mac kunt verwachten: Vraag het Simeon en de chat werken, maar een klein model vergist zich vaker, en plannen worden ruw: een groter model met 32 GB geheugen of meer doet het veel beter. Een foto nakijken en het spiekbriefje werken misschien niet."))
                 .font(Theme.font(size - 0.5)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }

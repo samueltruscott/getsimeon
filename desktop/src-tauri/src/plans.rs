@@ -26,7 +26,7 @@ pub fn list(root: &Path) -> Result<Value, String> {
     let r = engine::run(root, "-c", &[LIST], Duration::from_secs(120));
     if !r.ok {
         let why = engine::last_line(&r.err);
-        return Err(if why.is_empty() { "Couldn't read the plans in the Simeon folder.".into() } else { why });
+        return Err(if why.is_empty() { crate::lang::tr("Couldn't read the plans in the Simeon folder.", "Kunde inte läsa planerna i Simeon-mappen.", "Kon de plannen in de Simeon-map niet lezen.") } else { why });
     }
     let mut list: Value = serde_json::from_str(r.out.lines().last().unwrap_or("[]")).map_err(|e| e.to_string())?;
     let today = crate::backups::load_today();
@@ -77,12 +77,53 @@ fn plan_dirs(root: &Path) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-/// The plan folder a run wrote to: the one with the newest file changed since it started.
+/// What the page and the app write into a plan's folder themselves, which a build's own writing isn't
+/// (Reports.notTheBuilds): its reports, the aim, the Desk, a course library, Simeon's own check.
+pub const NOT_THE_BUILDS: [&str; 6] = ["reports.md", "goal.json", "desk", "library", "build", ".DS_Store"];
+
+fn not_the_builds(name: &std::ffi::OsStr) -> bool {
+    NOT_THE_BUILDS.iter().any(|n| name == *n)
+}
+
+/// Every plan folder in src/subjects by name, finished or not: what a build is given to compare with when it ends.
+pub fn folders(root: &Path) -> Vec<String> {
+    let mut out: Vec<String> = std::fs::read_dir(subjects(root))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|n| !n.starts_with('_') && !n.starts_with('.'))
+        .collect();
+    out.sort();
+    out
+}
+
+/// The plan folders a build made: there now, and not when it began (`before`, in its checkpoint). Newest first.
+pub fn made(root: &Path, before: &[String]) -> Vec<PathBuf> {
+    let at = |p: &Path| p.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+    let mut out: Vec<PathBuf> = folders(root).into_iter().filter(|n| !before.contains(n)).map(|n| subjects(root).join(n)).collect();
+    out.sort_by(|a, b| at(b).cmp(&at(a)));
+    out
+}
+
+/// The plan a build made (Reports.built): the new folder with a plan in it, when the build knows what was there before
+/// it began; else (a checkpoint from before that was kept) the folder changed most recently. The page writing into
+/// another plan meanwhile (the Desk) can't make that one look built (review X1-6).
+pub fn built(root: &Path, since: SystemTime, before: Option<&[String]>) -> Option<PathBuf> {
+    match before {
+        None => touched(root, since),
+        Some(b) => made(root, b).into_iter().find(|p| p.join("__init__.py").is_file() || p.join("subject.json").is_file()),
+    }
+}
+
+/// The plan folder a run wrote to: the one with the newest file changed since it started, leaving out what the page
+/// and the app write there themselves.
 pub fn touched(root: &Path, since: SystemTime) -> Option<PathBuf> {
     let mut best: Option<(PathBuf, SystemTime)> = None;
     for dir in plan_dirs(root) {
         for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-            if e.file_name() == "reports.md" {
+            if not_the_builds(&e.file_name()) {
                 continue;
             }
             if let Ok(at) = e.metadata().and_then(|m| m.modified()) {
@@ -106,7 +147,7 @@ pub fn update_got_anywhere(root: &Path, plan: &str, since: SystemTime, work: &Pa
     let Some(dir) = folder(root, plan) else { return false };
     std::fs::read_dir(&dir).into_iter().flatten().flatten().any(|e| {
         let name = e.file_name();
-        name != "reports.md" && name != "goal.json" && e.metadata().and_then(|m| m.modified()).map(|at| at >= since).unwrap_or(false)
+        (!not_the_builds(&name) || name == "library") && e.metadata().and_then(|m| m.modified()).map(|at| at >= since).unwrap_or(false)
     })
 }
 

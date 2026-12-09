@@ -1,7 +1,7 @@
 // Your own note on a question: saved, shown in Practice, and carried to the phone and other
 // browsers with the marks (progressOut / progressMerge), the newest winning, an emptied one staying emptied.
 const fs = require('fs');
-const html = fs.readFileSync(require('path').join(__dirname, '..', 'Simeon.html'), 'utf8');
+const html = fs.readFileSync(require('./page')(), 'utf8');
 const js = html.match(/<script>\n([\s\S]*)<\/script>/)[1];
 let fails = 0, passes = 0;
 const ok = (l, c, d) => { c ? passes++ : fails++; console.log(`  ${c ? 'PASS' : 'FAIL'}  ${l}${d ? '  → ' + d : ''}`); };
@@ -26,7 +26,7 @@ const A = new Function(...names, js + `
   return { S: () => S, DATA: () => DATA, C, CS, qNoteOf, qNoteBox, qCard, progressOut, progressMerge };`)(...names.map(n => env[n]));
 
 const c = A.DATA().courses[0];
-if(!c){ console.log('  (no plans in this copy: nothing to check)'); process.exit(0); }
+if(!c){ require('./skip')('no plans in this copy'); }
 A.S().course = c.id;
 const q = c.questions[0];
 ok('a question has a note box, empty to start', /Your notes/.test(A.qNoteBox(q)) && A.qNoteOf(q.id) === '');

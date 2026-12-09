@@ -54,19 +54,20 @@ on its own; `--out <file>` writes somewhere other than `Simeon.html`.
 
 | Key | What it does |
 |---|---|
-| `school`, `director`, `years` | Stored for reference; not shown |
+| `school`, `director`, `years` | Stored for reference, not shown on the page; `school` goes into what Ask Simeon is told about the course |
 | `minsPerMark` | Exam pace: minutes per mark, for Test mode's timer (default 3.2) |
 | `srcStyle` | `"plain"` shows provenance as `"<year> · <num>"`. Leave it out for past papers, which then read `"<year> exam · Part <part> · <num>"` |
 | `lang` | `"sv"` for a plan written in Swedish, `"nl"` for one in Dutch (its steps, answers, blurbs and Simeon's lines). Simeon's own buttons follow the student's language setting; a plan's own motivational and Simeon lines only show when the page is in the plan's language. Leave it out for English |
 | `answerSource` | Shown by the model answer, e.g. `"worked in full and checked against the official solutions"` |
 | `mock` | The timed mock exam (below) |
-| `extras` | Extra sidebar sections: `[dict(v="worked", label="Methods", sub="One per question type")]`. `"worked"` needs `worked`. (`"models"` and `"cases"` exist only for BE502's macro data — `cases`, `shocks`, `deriv`) |
+| `extras` | Extra sidebar sections: `[dict(v="worked", label="Methods", sub="One per question type")]`. `"worked"` needs `worked`. |
 | `worked` | Worked examples or methods (below), shown by the `"worked"` extra |
 | `workedTitle`, `workedBlurb`, `workedIntro` | That section's heading, subtitle, and an HTML intro box |
 | `refCards` | Boxes under the formula sheet: `dict(tone="red"\|"gold", title=…, items=[…])` or `body="…"` instead of items. Plain text: no HTML (it shows as tags); a paragraph each goes in `items` |
 | `lines` | What Simeon the squirrel says (below) |
 | `motivation` | This subject's messages for the wide-screen card, ≤ 110 characters each, and not copied from another subject |
 | `examDate`, `examName` | `"YYYY-MM-DD"` and e.g. `"the final"` — adds a countdown to the message card and exam-eve messages |
+| `examTime` | The exam's start time, e.g. `"09:00"`: only passed on when Simeon is asked to fit the calendar's study blocks to the day. No skill writes it; leave it out unless you know it |
 | `unit`, `planName`, `planSub` | Plan in blocks instead of days: `unit="Block"`, `planName="Weekend Plan"`, `planSub="Saturday & Sunday"` |
 
 ## A plan step
@@ -199,7 +200,7 @@ dict(id="m1", set="Q1", num="Method", title="Sets and Venn diagrams", topics=["s
 ## Highlights (the dashboard's two cards)
 
 ```python
-dict(badge="6/6 years", title="IS-MP", body="…", view="models", action="Study the model")
+dict(badge="6/6 years", title="Methods", body="…", view="worked", action="See the methods")
 dict(badge="Sunday", title="The mock", body="…", days=[4, 5, 6], view="day", open=5, action="Open the mock")
 ```
 
@@ -355,6 +356,20 @@ A subject without it is unchanged. With it, Simeon gets:
 - `src/subjects/_template/notes.json` is a complete example.
 - The notes end up in `Simeon.html` with the rest of the subject. Anywhere a plan goes, its
   notes go too.
+
+## The aim it was built for (optional, `goal.json`)
+
+When the Mac app builds or updates a plan, it saves the aim the student chose as `goal.json` beside the plan's files:
+`{"aim": "pass" | "good" | "top", "say": "their words", "at": "<ISO time>"}`. `subjects/__init__.py` carries it as
+`buildGoal`; the page saves it into the plan's progress once, unless the student has set an aim there since. A file
+with any other `aim`, or no `at`, is ignored. Without the file, nothing changes.
+
+## Where a number comes from (optional, `traces.json`)
+
+Written by `python -m course_context traces <id> --work <folder>` at the end of a build: for each question id, how
+the model answer's figures were worked out (`{"v": 1, "questions": {"<qid>": [{"v": value, "f": formula, "in": [{"k", "v", "on"}], "src": source}]}}`),
+kept only where a figure matches one the answer shows. Display only: it never changes a question, answer or marking
+point. `subjects/__init__.py` carries it as `traces`; see **Where a number comes from** in `docs/features.md`.
 
 ## Versions (`history.json`, `source.json`)
 

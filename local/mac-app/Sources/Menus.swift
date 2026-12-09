@@ -26,7 +26,7 @@ struct SimeonCommands: Commands {
             Button(tr("Show Simeon Folder", "Visa Simeon-mappen", "Toon Simeon-map")) {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: About.simeonRoot)])
             }
-            Button(tr("Support Simeon…", "Stöd Simeon…", "Simeon steunen…")) { Links.open(Links.support) }
+            Button(tr("Support Simeon…", "Stöd Simeon…", "Steun Simeon…")) { Links.open(Links.support) }
         }
         // File: the welcome screen's cards
         CommandGroup(replacing: .newItem) {

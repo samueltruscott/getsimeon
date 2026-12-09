@@ -92,16 +92,25 @@ enum HomeChat {
         let t = " " + text.lowercased() + " "
         let plan = mentioned(t, plans: plans) ?? (plans.count == 1 ? plans.first?.id : nil)
         let info = plans.first { $0.id == plan }
-        func has(_ words: [String]) -> Bool { words.contains { t.contains($0) } }
+        // Whole words only ("import" isn't "important", "share" isn't "shares", "version" isn't "conversion");
+        // a phrase is its words in a row, and a last word ending in * is any word starting so ("remind*").
+        // A long sentence is a real question for the assistant, and a lone word that can mean something
+        // in a course too ("progress", "formula") counts only when it's all, or nearly all, that was said.
+        let words = Self.words(text)
+        guard words.count <= 12 else { return nil }
+        let short = words.count <= 3
+        func has(_ phrases: [String]) -> Bool { phrases.contains { Self.said($0, in: words) } }
+        func alone(_ phrases: [String]) -> Bool { short && has(phrases) }
         func page(_ p: String, _ arg: String? = nil) -> Go { .page(plan, p, arg) }
         // the app itself, before anything a plan could mean
         if has(["update simeon", "new version", "update the app", "uppdatera simeon", "ny version", "uppdatera appen"]) {
             return (tr("Here's what's new in Simeon, and the button to update.", "Här är det som är nytt i Simeon, och knappen för att uppdatera.", "Dit is er nieuw in Simeon, en de knop om bij te werken."), [.updates])
         }
-        if has(["backup", "säkerhetskopi"]) {
+        if has(["backup*", "back up", "säkerhetskopi*", "back-up*"]) {
             return (tr("While the app is open, it keeps a copy of your progress on this Mac.", "Medan appen är öppen sparar den en kopia av dina framsteg på den här Macen.", "Zolang de app open is, bewaart hij een kopie van je voortgang op deze Mac."), [.backups, .settings])
         }
-        if has(["version", "go back to", "restore", "återställ", "gå tillbaka"]) {
+        if has(["versions", "older version", "old version", "earlier version", "previous version", "go back to", "restore an", "restore my", "restore the",
+                "versioner", "äldre version", "tidigare version", "återställ*", "gå tillbaka", "oudere versie", "vorige versie", "versies"]) || alone(["version", "restore"]) {
             return (tr("Every version of a plan is kept: go back to any of them.", "Varje version av en plan sparas: gå tillbaka till vilken som helst.", "Elke versie van een plan wordt bewaard: ga terug naar welke je maar wilt."), [.versions(plan)])
         }
         // a page of a plan
@@ -109,45 +118,54 @@ enum HomeChat {
             .map { String(t[$0]).split(separator: " ").last.map(String.init) } ?? nil), let d = Int(n), d >= 1, d <= info.days.count {
             return (tr("\(info.name), day \(d): \(info.days[d - 1]).", "\(info.name), dag \(d): \(info.days[d - 1]).", "\(info.name), dag \(d): \(info.days[d - 1])."), [page("day", n)])
         }
-        if plan != nil && has(["formula", "formel"]) {
+        if plan != nil && (has(["formula sheet", "formulas", "formelblad*", "formler", "formuleblad"]) || alone(["formula", "formel"])) {
             return (tr("The formula sheet, with the points most often lost.", "Formelbladet, med poängen som oftast går förlorade.", "Het formuleblad, met de punten die het vaakst verloren gaan."), [page("ref")])
         }
-        if plan != nil && has(["progress", "how am i doing", "weak", "framsteg", "hur går det", "svag"]) {
+        if plan != nil && (has(["my progress", "how am i doing", "how i'm doing", "weakest", "weak topics", "weak spots", "my weak",
+                                "mina framsteg", "hur går det", "svagast*", "mina svaga", "mijn voortgang", "hoe sta ik ervoor"]) || alone(["progress", "framsteg", "voortgang"])) {
             return (tr("How you're doing, topic by topic.", "Hur det går, ämne för ämne.", "Hoe je ervoor staat, per onderwerp."), [page("prog"), page("chat")])
         }
-        if plan != nil && has(["remind", "påminn", "phone", "ipad", "mobil", "recovery", "laptop", "återställningskod"]) {
+        if plan != nil && has(["remind*", "påminn*", "my phone", "on my phone", "ipad", "mobilen", "min mobil", "recovery code", "recovery", "new laptop",
+                               "återställningskod*", "herinner*", "telefoon", "herstelcode"]) {
             return (tr("Reminders, your iPad and phone and the recovery code are in the plan's settings.", "Påminnelser, din iPad och mobil och återställningskoden finns i planens inställningar.", "Herinneringen, je iPad en telefoon en de herstelcode staan in de instellingen van het plan."), [page("settings")])
         }
-        if plan != nil && has(["desk", "pdf", "läsbord"]) {
+        if plan != nil && has(["the desk", "desk", "my pdf*", "pdf", "pdfs", "läsbord*", "bureau"]) {
             return (tr("The Desk: your own PDFs, to ask about.", "Läsbordet: dina egna PDF:er, att fråga om.", "Het Bureau: je eigen pdf's, om vragen over te stellen."), [page("canvas")])
         }
-        if plan != nil && has(["course map", "map of", "karta"]) {
+        if plan != nil && has(["course map", "map of the course", "karta*", "kurskarta*", "cursuskaart"]) {
             return (tr("How the course fits together.", "Hur kursen hänger ihop.", "Hoe de cursus in elkaar zit."), [page("map")])
         }
-        if plan != nil && has(["exam moved", "behind", "just started", "change the plan", "tentan flyttades", "efter", "precis börjat", "ändra planen"]) {
+        if plan != nil && has(["exam moved", "exam has moved", "fallen behind", "i'm behind", "im behind", "behind schedule", "just started", "change the plan", "change my plan",
+                               "tentan flyttades", "tentan har flyttats", "ligger efter", "kommit efter", "precis börjat", "ändra planen",
+                               "tentamen verplaatst", "loop achter", "plan aanpassen"]) {
             return (tr("Tell me in the chat, and I'll suggest changes to the plan.", "Berätta i chatten, så föreslår jag ändringar i planen.", "Vertel het me in de chat, dan stel ik aanpassingen aan het plan voor."), [page("chat")])
         }
-        if has(["flashcard", "flash card", "anki", "kort", "deck"]) {
+        if has(["flashcard*", "flash card*", "anki", "flashkort", "kortlek*", "deck", "flitskaart*"]) {
             if let info, info.deck > 0, !has(["make", "new", "gör", "nya"]) {
                 return (tr("\(info.deck) cards, ready to study.", "\(info.deck) kort, redo att plugga.", "\(info.deck) kaarten, klaar om te leren."), [page("cards"), .cards(plan)])
             }
             return (tr("Flashcards come from a plan: choose its topics and Simeon writes the deck.",
                        "Flashcards görs från en plan: välj ämnena så skriver Simeon kortleken.", "Flashcards komen uit een plan: kies de onderwerpen en Simeon schrijft de stapel."), [.cards(plan)])
         }
-        if has(["update", "uppdatera", "new lecture", "ny föreläsning", "changed", "ändrats", "missing", "saknas"]) {
+        if has(["update the plan", "update my plan", "update it", "new lecture*", "ny föreläsning", "nya föreläsningar", "uppdatera planen", "uppdatera",
+                "plan is missing", "missing from the plan", "saknas i planen", "plan bijwerken", "nieuwe college*"]) || (has(["update"]) && plan != nil && words.count <= 6) {
             return (tr("Get the latest from Canvas and Simeon adds what's new to the plan, keeping your progress.",
                        "Hämta det senaste från Canvas så lägger Simeon till det nya i planen och behåller dina framsteg.", "Haal het nieuwste uit Canvas en Simeon voegt toe wat er nieuw is aan het plan, met behoud van je voortgang."), [.update(plan)])
         }
-        if has(["share", "dela", "delen", "friend", "kompis", "vriend", "import", "shared plan", "delad plan"]) {
+        if has(["share my plan", "share a plan", "share the plan", "share plans", "share it", "share simeon", "shared plan", "a friend", "my friend",
+                "import a plan", "import my", "import plan*", "dela planen", "dela min plan", "dela en plan", "delad plan", "en kompis", "min kompis",
+                "plan delen", "mijn plan delen", "een vriend", "importera*"]) || alone(["share", "dela", "delen"]) {
             return (tr("Each plan is built from your own course, so plans aren't shared. Tell a friend about Simeon instead, and they'll build theirs from their course.",
                        "Varje plan byggs av din egen kurs, så planer delas inte. Berätta om Simeon för en kompis i stället, så bygger de sin av sin kurs.",
                        "Elk plan wordt gemaakt van je eigen cursus, dus plannen worden niet gedeeld. Vertel een vriend over Simeon, dan maken ze het hunne van hun cursus."), [.share])
         }
-        if has(["new course", "new plan", "build", "start a", "ny kurs", "ny plan", "bygg", "canvas"]) {
+        if has(["new course", "new plan", "build a plan", "build my plan", "build a new", "build one", "ny kurs", "ny plan", "bygg en plan", "bygga en plan",
+                "nieuwe cursus", "nieuw plan", "canvas"]) {
             return (tr("Pick the course on Canvas and Simeon builds the plan, in the background.",
                        "Välj kursen på Canvas så bygger Simeon planen, i bakgrunden.", "Kies de cursus op Canvas en Simeon maakt het plan, op de achtergrond."), [.build, .canvas])
         }
-        if has(["setting", "inställning", "dark mode", "mörkt läge", "language", "språk", "sign in", "logga in"]) {
+        if has(["setting*", "inställning*", "dark mode", "mörkt läge", "change the language", "change language", "byt språk", "sign in", "logga in",
+                "instelling*", "donkere modus", "inloggen"]) || alone(["language", "språk", "taal"]) {
             return (tr("It's all in Settings.", "Allt finns i Inställningar.", "Het staat allemaal in Instellingen."), [.settings])
         }
         // a topic, by name: practise it
@@ -155,13 +173,37 @@ enum HomeChat {
             return (tr("Every \(info.topics[i]) question, in one place.", "Varje fråga om \(info.topics[i]), på ett ställe.", "Elke vraag over \(info.topics[i]), op één plek."),
                     [page("practice", info.tags[i]), page("chat")])
         }
-        if has([" study ", "revise", "plugga", "today", "i dag", "idag", "open", "öppna", "practice", "öva"]) && !plans.isEmpty {
+        // "open my plan", "open simeon", "öppna finance", not "open economy"
+        let opens = ["open", "öppna"].contains(words.first ?? "")
+            && (words.count == 1 || ["my", "the", "simeon", "today", "today's", "min", "mitt", "planen", "dagens", "mijn"].contains(words[1])
+                || Self.mentioned(t, plans: plans) != nil)
+        if (opens || has(["study", "revise", "plugga", "today", "i dag", "idag", "practice", "practise", "öva", "leren", "vandaag"])) && !plans.isEmpty {
             if let plan {
                 return (tr("Today's day is waiting in your plan.", "Dagens dag väntar i din plan.", "De dag van vandaag wacht in je plan."), [.open(plan), .page(plan, "chat", nil)])
             }
             return (tr("Which plan? Open Simeon and pick it.", "Vilken plan? Öppna Simeon och välj den.", "Welk plan? Open Simeon en kies het."), [.open(nil)])
         }
         return nil
+    }
+
+    /// A sentence's words, lower case: letters, digits and apostrophes ("what's", "i'm").
+    static func words(_ text: String) -> [String] {
+        text.lowercased().replacingOccurrences(of: "’", with: "'")
+            .split { !($0.isLetter || $0.isNumber || $0 == "'") }.map(String.init)
+    }
+
+    /// Whether `phrase` (words in a row; a last word ending in * matches any word it starts) is in `words`.
+    static func said(_ phrase: String, in words: [String]) -> Bool {
+        let p = phrase.split(separator: " ").map(String.init)
+        guard !p.isEmpty, words.count >= p.count else { return false }
+        for i in 0...(words.count - p.count) {
+            let hit = p.indices.allSatisfy { j in
+                let w = words[i + j], q = p[j]
+                return q.hasSuffix("*") ? w.hasPrefix(String(q.dropLast())) : w == q
+            }
+            if hit { return true }
+        }
+        return false
     }
 
     /// The plan a sentence names: by its name, its course code, or a word of its title.

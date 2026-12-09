@@ -9,9 +9,11 @@ import Foundation
 /// carries it to the student's phone the way it carries everything else (iCloud, or the account their
 /// own calendars are in).
 ///
-/// It only ever touches that one calendar, and in it only today and later: what's past is left as it
-/// was. Everything in it is Simeon's, so an event the student put there themselves goes with the next
-/// update. macOS asks the student once whether Simeon may use their calendar.
+/// It only ever touches that one calendar, one it made itself (it keeps the calendar's identifier), and in it
+/// only today and later: what's past is left as it was. Everything in that calendar is Simeon's, so an event
+/// the student put there themselves goes with the next update. A calendar of the student's that merely has
+/// the same name (one they made for the downloaded file, a sibling's, a shared one) is never touched.
+/// macOS asks the student once whether Simeon may use their calendar.
 final class CalendarSync {
     static let shared = CalendarSync()
 
@@ -126,9 +128,9 @@ final class CalendarSync {
 
     static func say(_ why: String) -> String {
         switch why {
-        case "denied": return "Simeon isn't allowed in your calendar. Turn it on in System Settings, under Privacy & Security, Calendars."
-        case "nocalendar": return "Couldn't make a calendar called Simeon in Calendar."
-        default: return "Calendar didn't take the changes: " + why
+        case "denied": return tr("Simeon isn't allowed in your calendar. Turn it on in System Settings, under Privacy & Security, Calendars.", "Simeon får inte använda din kalender. Slå på det i Systeminställningar, under Integritet och säkerhet, Kalendrar.", "Simeon mag niet in je agenda. Zet het aan in Systeeminstellingen, onder Privacy en beveiliging, Agenda's.")
+        case "nocalendar": return tr("Couldn't make a calendar called Simeon in Calendar.", "Kunde inte skapa en kalender som heter Simeon i Kalender.", "Kon geen agenda met de naam Simeon maken in Agenda.")
+        default: return tr("Calendar didn't take the changes: ", "Kalender tog inte emot ändringarna: ", "Agenda nam de wijzigingen niet aan: ") + why
         }
     }
 
@@ -197,7 +199,7 @@ final class CalendarSync {
         }
     }
 
-    /// The Simeon calendar goes from Calendar, with everything in it. Only the one this made, or took over.
+    /// The Simeon calendar goes from Calendar, with everything in it. Only the one this made.
     func remove(done: @escaping (String?) -> Void) {
         Self.on = false
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else {
@@ -216,18 +218,22 @@ final class CalendarSync {
         }
     }
 
-    /// The calendar this keeps: the one it made before; else one already called Simeon (the one the
-    /// student made for the downloaded file, which this now takes over, so nothing is there twice);
-    /// else a new one, where the student's own new events go (so it reaches their phone), then iCloud,
-    /// then on this Mac only.
+    /// Which calendar to keep: the one this made before, by the identifier it kept, if it's still there and
+    /// can be written to; else none (nil: make a new one). Never one found by its name: a calendar of the
+    /// student's called Simeon is theirs, and everything in a calendar this keeps is replaced.
+    static func pick(saved: String?, calendars: [(id: String, title: String, writable: Bool)]) -> String? {
+        guard let saved, let c = calendars.first(where: { $0.id == saved }), c.writable else { return nil }
+        return c.id
+    }
+
+    /// The calendar this keeps: the one it made before; else a new one, where the student's own new
+    /// events go (so it reaches their phone), then iCloud, then on this Mac only.
     private func calendar(create: Bool) -> EKCalendar? {
-        if let id = UserDefaults.standard.string(forKey: Self.calendarKey),
-           let cal = store.calendar(withIdentifier: id), cal.allowsContentModifications { return cal }
+        let all = store.calendars(for: .event)
+        if let id = Self.pick(saved: UserDefaults.standard.string(forKey: Self.calendarKey),
+                              calendars: all.map { ($0.calendarIdentifier, $0.title, $0.allowsContentModifications) }),
+           let cal = store.calendar(withIdentifier: id) { return cal }
         guard create else { return nil }
-        if let cal = store.calendars(for: .event).first(where: { $0.title == Self.name && $0.allowsContentModifications && !$0.isSubscribed }) {
-            UserDefaults.standard.set(cal.calendarIdentifier, forKey: Self.calendarKey)
-            return cal
-        }
         var sources: [EKSource] = []
         if let s = store.defaultCalendarForNewEvents?.source { sources.append(s) }
         sources += store.sources.filter { $0.sourceType == .calDAV && $0.title == "iCloud" }

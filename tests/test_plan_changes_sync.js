@@ -1,7 +1,7 @@
 // A plan's changes (Settings → Changes to this plan: an exam moved, a start, days skipped) reach the phone: before, they
 // stayed on the Mac, so a plan whose exam date was set there showed "No date yet" on the phone, and its days could differ.
 const fs = require('fs'), path = require('path');
-const html = fs.readFileSync(path.join(__dirname, '..', 'Simeon.html'), 'utf8');
+const html = fs.readFileSync(require('./page')(), 'utf8');
 const js = html.match(/<script>\n([\s\S]*)<\/script>/)[1];
 let fails = 0, passes = 0;
 const ok = (l, c, d) => { c ? passes++ : fails++; console.log(`  ${c ? 'PASS' : 'FAIL'}  ${l}${d ? '  → ' + d : ''}`); };
@@ -41,7 +41,7 @@ const page = (src, store, hash) => {
   const id = 'C'.repeat(22), key = Buffer.alloc(32, 5).toString('base64url');
   const Mac = page(js, {});
   const c = Mac.DATA.courses.find(x => !x.examDate) || Mac.DATA.courses[0];
-  if(!c){ console.log('  (no plans in this copy: nothing to check)'); process.exit(0); }
+  if(!c){ require('./skip')('no plans in this copy'); }
   Mac.S().phone = { id, key, plans:'', at:0 };
   const macSync = async () => { Mac.LINK.lastAt = 0; await Mac.linkSync(); };
   const later = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), later2 = new Date(Date.now() + 50 * 864e5).toISOString().slice(0, 10);

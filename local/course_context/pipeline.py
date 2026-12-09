@@ -8,6 +8,7 @@ line-delimited JSON (`--progress json`); the SwiftUI app parses the JSON stream.
 from __future__ import annotations
 
 import time
+from pathlib import Path
 from typing import Callable
 
 from .cache import Cache
@@ -20,6 +21,7 @@ from .ingest import ingest
 from .links import build_related
 from .model import LLM
 from . import names
+from .utils import safe_filename
 from .vault import write_vault
 
 # Canonical stage order used for progress numbering.
@@ -143,7 +145,17 @@ def run_build(
         if dry_run:
             log("write (dry-run: skipped)")
         else:
-            out_path = str(write_vault(course, concepts, primer, ai_context, out_dir, cfg, log=log))
+            try:
+                out_path = str(write_vault(course, concepts, primer, ai_context, out_dir, cfg, log=log))
+            except Exception as e:  # noqa: BLE001 - said in words, and no names left behind
+                # a half-written folder (disk full, a file that wouldn't copy) still has the export's list of names
+                # and notes not yet scrubbed: take them out of what's there before saying what went wrong
+                partial = Path(out_dir).expanduser().resolve() / safe_filename(course.name)
+                if scrub and partial.is_dir():
+                    names.scrub_tree(partial, scrub)
+                log(f"write failed: {type(e).__name__}: {e}")
+                emit({"type": "error", "message": f"The course's notes couldn't be written: {e}"})
+                return 1
             if scrub:
                 n = names.scrub_tree(out_path, scrub)
                 log(f"names out: {n} file(s) had names, emails or profile links taken out")

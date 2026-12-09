@@ -24,6 +24,8 @@ import json
 import re
 from pathlib import Path
 
+from .utils import read_text_any
+
 MAX_BODY = 30000          # characters per section: a lecture's notes, not a book
 MAX_FLAGS = 15            # per section, per kind — the lines worth pointing at
 
@@ -59,13 +61,13 @@ def read_notes(path: str | Path) -> dict:
     if ext == ".docx":
         lines = _docx_lines(p)
     elif ext in (".md", ".markdown"):
-        lines = _md_lines(p.read_text(encoding="utf-8", errors="replace"))
+        lines = _md_lines(read_text_any(p))
     elif ext == ".txt":
-        lines = _txt_lines(p.read_text(encoding="utf-8", errors="replace"))
+        lines = _txt_lines(read_text_any(p))
     elif ext == ".pdf":
         lines = _pdf_lines(p)
     elif ext in (".html", ".htm"):
-        lines = _html_lines(p.read_text(encoding="utf-8", errors="replace"))
+        lines = _html_lines(read_text_any(p))
     elif ext in (".apkg", ".colpkg"):
         lines = _anki_lines(p)
     elif not p.is_file():
@@ -287,18 +289,35 @@ def _split(lines: list[tuple], *, fallback: str) -> list[dict]:
             cur["flags"].append({"kind": "highlight", "text": bare[:300]})
 
     out = []
-    for i, s in enumerate(sec for sec in sections if sec["lines"]):
-        body = "\n".join(s["lines"])
-        if len(body) > MAX_BODY:
-            body = body[:MAX_BODY].rsplit("\n", 1)[0] + "\n…"
-        flags, seen = [], set()
-        for f in s["flags"]:
-            key = (f["kind"], f["text"])
-            if key in seen or sum(x["kind"] == f["kind"] for x in flags) >= MAX_FLAGS:
-                continue
-            seen.add(key); flags.append(f)
-        out.append({"id": f"n-{i + 1:02d}", "title": s["title"], "body": body, "flags": flags})
+    for s in (sec for sec in sections if sec["lines"]):
+        # a section longer than MAX_BODY (notes with no headings are one section) goes on in parts: none is dropped
+        parts = _parts("\n".join(s["lines"]))
+        for n, body in enumerate(parts):
+            flags, seen = [], set()
+            for f in s["flags"]:
+                key = (f["kind"], f["text"])
+                if len(parts) > 1 and f["text"] not in body:
+                    continue                           # the part its line is in
+                if key in seen or sum(x["kind"] == f["kind"] for x in flags) >= MAX_FLAGS:
+                    continue
+                seen.add(key); flags.append(f)
+            title = s["title"] if n == 0 else f"{s['title']} (part {n + 1})"
+            out.append({"id": f"n-{len(out) + 1:02d}", "title": title, "body": body, "flags": flags})
     return out
+
+
+def _parts(body: str) -> list[str]:
+    """The body in pieces of at most MAX_BODY characters, cut at a paragraph, else a line, else a space."""
+    parts = []
+    while len(body) > MAX_BODY:
+        head = body[:MAX_BODY]
+        cut = max(head.rfind("\n\n"), 0) or max(head.rfind("\n"), 0) or max(head.rfind(" "), 0) or MAX_BODY
+        if cut < MAX_BODY // 2:                        # no break near the end: take the last line or space anyway
+            cut = max(head.rfind("\n"), head.rfind(" "), MAX_BODY // 2)
+        parts.append(body[:cut].rstrip())
+        body = body[cut:].lstrip("\n ")
+    parts.append(body)
+    return [p for p in parts if p.strip()] or [""]
 
 
 def write_notes(path: str | Path, out_dir: str | Path) -> dict:

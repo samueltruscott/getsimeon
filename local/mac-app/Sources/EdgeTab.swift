@@ -498,6 +498,9 @@ final class EdgeWindowCloser: NSObject, NSWindowDelegate {
             MainActor.assumeIsolated { EdgeTab.tuckAway(sender) }
             return false
         }
+        // a job running: the screen says it runs in the background, so closing the window only puts it out of sight
+        // (the Dock icon brings it back), rather than quitting and stopping the job (review X1-6)
+        if BuildRunner.anyRunning { sender.orderOut(nil); return false }
         return original?.windowShouldClose?(sender) ?? true
     }
 
@@ -760,7 +763,7 @@ struct EdgeTabView: View {
     private var tooltip: String {
         guard let s = model.today else { return tr("Open Simeon once, and today shows here", "Öppna Simeon en gång, så syns dagen här", "Open Simeon één keer, dan staat vandaag hier") }
         let n = EdgeTabLogic.doneCount(s, on: model.date)
-        if n.of == 0 { return tr("Every plan done", "Alla planer klara", "Alle plannen klaar") }
+        if n.of == 0 { return tr("That's everything for today", "Det var allt för i dag", "Dat was alles voor vandaag") }
         return tr("\(n.done) of \(n.of) done today", "\(n.done) av \(n.of) klara i dag", "\(n.done) van \(n.of) klaar vandaag")
     }
 }

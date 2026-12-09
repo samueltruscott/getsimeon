@@ -2,7 +2,8 @@
 // and the one to look at again, and tomorrow's, all from the page's own saves. A line from Simeon: the page's own, in his
 // voice, or his own words from the Mac app (/ask, kind "recap"), asked once a day and kept. Simeon hops the first time.
 const fs = require('fs');
-const html = fs.readFileSync(require('path').join(__dirname, '..', 'Simeon.html'), 'utf8');
+require('./clock').pinDay(14);      // whatever the date, an afternoon: never across midnight (review M-4)
+const html = fs.readFileSync(require('./page')(), 'utf8');
 const js = html.match(/<script>\n([\s\S]*)<\/script>/)[1];
 let fails = 0, passes = 0;
 const ok = (l, c, d) => { c ? passes++ : fails++; console.log(`  ${c ? 'PASS' : 'FAIL'}  ${l}${d ? '  → ' + d : ''}`); };
@@ -31,8 +32,11 @@ const A = new Function(...names, js + `
     recapHTML, recapFacts, recapAfter, recapAsk, isoNow, ungate: () => { gated = false; }, setLang: l => { S.lang = l; langApply(); } };`)(...names.map(n => env[n]));
 
 const plan = A.DATA().courses.find(c => !c.unit && c.plan.length > 1 && c.questions.filter(q => q.day === c.plan[0].day).length >= 2);
-if(!plan){ console.log('  (no plan with two questions on its first day in this copy: nothing to check)'); process.exit(0); }
+if(!plan){ require('./skip')('no plan with two questions on its first day in this copy'); }
 A.S().course = plan.id;
+// Out of the time schedule: on it, a day done with time still left today moves straight on to the next (todayDay), and
+// how much time is left depends on how near the plan's exam is: from mid-January 2027 this failed on its own (review M-3).
+A.CS().goal = { none: true, at: 'test' };
 const d1 = plan.plan[0].day, qs = plan.questions.filter(q => q.day === d1);
 const b = A.CS();
 const now = new Date().toISOString();

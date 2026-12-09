@@ -84,8 +84,10 @@ PHONE_HEAD = """<link rel="manifest" href="/phone.webmanifest">
   m.addEventListener("change", set);
 })();
 </script>"""
-SITE_DESC = ("A study trainer for SSE courses — day-by-day plans, past-paper "
-             "questions with model answers, worked examples and a timed mock.")
+# The page's own description, for link previews (the public demo and phone pages set their own, site/build_site.py
+# public_head). A <meta> can't follow the student's language, so it's English, as the homepage's is.
+SITE_DESC = ("Simeon, your study partner: a plan for every day up to the exam, made from your whole course, "
+             "with past-paper questions, model answers and a timed mock.")
 
 # =====================================================================
 HTML = r"""<!DOCTYPE html>
@@ -122,6 +124,7 @@ __WEBFONT__/* Dark is the default — warm neutrals with a clay accent. */
   --accent-ink:#dd8669; --fill:#c3522c; --fill2:#b74d2a;
   --soft:rgba(217,119,87,.15); --softer:rgba(217,119,87,.08);
   --neut:rgba(250,249,245,.07); --onfill:#fff;
+  --fill-green:#3d7a52;   /* white text on green: 5.1:1 in both themes (--green itself is a soft colour in Dark) */
   --shadow:0 1px 3px rgba(0,0,0,.34),0 6px 20px rgba(0,0,0,.24);
   /* Futura has Medium and Bold and nothing between, and its Bold is too heavy: in Simeon's own font the strongest
      weight is 500 and emphasis is colour (--em). A student's other fonts (Plain, Easy to read, Serif) have a real bold. */
@@ -543,7 +546,7 @@ a.ib{display:inline-block;text-decoration:none}
 .dnum{flex:0 0 36px;height:36px;border-radius:10px;background:var(--bg);display:flex;
   align-items:center;justify-content:center;font-weight:var(--bold);font-size:17px;color:var(--navy);
   border:1px solid var(--line)}
-.day.done .dnum{background:var(--green);color:#fff;border-color:var(--green)}
+.day.done .dnum{background:var(--fill-green);color:#fff;border-color:var(--fill-green)}
 .dbody{flex:1;min-width:0}
 .dbody b{display:block;font-size:15px}
 .dbody span{font-size:13px;color:var(--mut)}
@@ -635,6 +638,8 @@ table.dt.tidy tbody tr:nth-child(even) td{background:var(--softer)}
 .nf-confused::after{content:"unsure";color:var(--gold)}
 html[lang="sv"] .nf-exam::after{content:"tenta"}
 html[lang="sv"] .nf-confused::after{content:"osäker"}
+html[lang="nl"] .nf-exam::after{content:"tentamen"}
+html[lang="nl"] .nf-confused::after{content:"onzeker"}
 .nlink{color:var(--accent-ink);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 /* Ask Simeon's board: little chats on a board, moved and zoomed like the map */
 .bdWrap{position:relative;height:min(74vh,760px);min-height:460px;background-color:var(--panel);
@@ -668,7 +673,7 @@ html[lang="sv"] .nf-confused::after{content:"osäker"}
 .bdLink{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;
   margin:2px 2px;padding:1px 8px;border-radius:999px;border:1px solid var(--accent);
   background:transparent;color:var(--accent-ink);font:inherit;font-size:12.5px;cursor:pointer;line-height:1.5}
-.bdLink:hover{background:var(--hov-a);color:var(--onfill)}
+.bdLink:hover{background:var(--fill);color:var(--onfill)}
 .sgraph{margin:10px 0;padding:10px 10px 8px;background:var(--sink);border:1px solid var(--line);border-radius:10px;width:460px;max-width:100%;box-sizing:border-box}
 .sgraph.bad{font-size:13px;color:var(--mut)}
 .sgraph figcaption{font-size:13px;font-weight:500;margin:0 0 4px 4px;color:var(--ink)}
@@ -942,7 +947,7 @@ body.setPage #app{padding-left:0}
 .tlD .w{font-size:10.5px;color:var(--mut);text-transform:uppercase}
 .tlD .n{font-size:15px;font-weight:500}
 .tlD .c{min-height:30px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
-.tlD .c i{font-style:normal;font-size:12px;font-weight:var(--bold);color:#fff;background:var(--green);border-radius:999px;min-width:20px;padding:0 5px;line-height:18px}
+.tlD .c i{font-style:normal;font-size:12px;font-weight:var(--bold);color:#fff;background:var(--fill-green);border-radius:999px;min-width:20px;padding:0 5px;line-height:18px}
 .tlD .c small{font-size:9.5px;color:var(--mut);line-height:1.15;max-width:40px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tlD.did{border-color:color-mix(in srgb,var(--green) 45%,var(--line))}
 .tlD.plan{background:var(--softer);border-style:dashed;border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
@@ -951,7 +956,7 @@ body.setPage #app{padding-left:0}
 .tlD.free{background:transparent}
 .tlD.today{box-shadow:0 0 0 2px var(--accent);border-color:var(--accent)}
 .tlD.today::after{content:"";position:absolute;bottom:-7px;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--accent)}
-.tlD.exam{background:var(--accent);border-color:var(--accent)}
+.tlD.exam{background:var(--fill);border-color:var(--fill)}
 .tlD.exam .w,.tlD.exam .n,.tlD.exam .c b{color:var(--onfill)}
 .tlD.exam .c b{font-size:10px;font-weight:var(--bold)}
 .tlD.exam .c small{color:var(--onfill);opacity:.85}
@@ -1126,8 +1131,8 @@ body.chatDock #moti{display:none!important}
 .chResize{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;
   background:linear-gradient(135deg,transparent 55%,var(--line2) 55%,var(--line2) 62%,transparent 62%,transparent 72%,var(--line2) 72%,var(--line2) 79%,transparent 79%)}
 /* a change Simeon offers, in an answer: press to make it */
-.bdDo{display:inline-block;margin:4px 4px 2px 0;padding:3px 11px;border-radius:999px;border:1px solid var(--accent);
-  background:var(--accent);color:var(--onfill);font:inherit;font-size:12.5px;cursor:pointer;line-height:1.5}
+.bdDo{display:inline-block;margin:4px 4px 2px 0;padding:3px 11px;border-radius:999px;border:1px solid var(--fill);
+  background:var(--fill);color:var(--onfill);font:inherit;font-size:12.5px;cursor:pointer;line-height:1.5}
 .bdDo:hover{background:var(--fill2);border-color:var(--fill2)}
 .bdDo.done{background:transparent;color:var(--green);border-color:var(--green);cursor:default}
 .bdDo.off{background:transparent;color:var(--mut);border-color:var(--line2);cursor:default}
@@ -1191,7 +1196,7 @@ body.chatDock #moti{display:none!important}
 .whyRow.off{visibility:hidden}
 .whyRow button{font:inherit;font-size:12px;padding:2px 10px;border-radius:99px;border:1px solid var(--line2);background:none;color:var(--mut);cursor:pointer}
 .whyRow button:hover{border-color:var(--hov-a)}
-.whyRow button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff)}
+.whyRow button.on{background:var(--fill);border-color:var(--fill);color:var(--on-accent,#fff)}
 .whyRow button.whyGo{border-style:dashed;color:var(--accent-ink)}
 .mkCauses{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px}
 .mkCauses span{font-size:13px;padding:3px 10px;border-radius:99px;background:var(--neut);color:var(--mut)}
@@ -1416,7 +1421,7 @@ button.cvDot:hover{transform:scale(1.15)}
 /* the handles: round, the same size on screen at any zoom, just outside each thing's top-left */
 .cvHandles{position:absolute;left:0;top:0;transform:translate(calc(-100% - 8px * var(--inv,1)),0) scale(var(--inv,1));
   transform-origin:100% 0;display:flex;flex-direction:column;gap:6px;z-index:6}
-.cvMove{width:32px;height:32px;border-radius:50%;border:0;background:var(--accent);color:var(--onfill);display:grid;place-items:center;
+.cvMove{width:32px;height:32px;border-radius:50%;border:0;background:var(--fill);color:var(--onfill);display:grid;place-items:center;
   cursor:grab;box-shadow:0 3px 10px rgba(0,0,0,.35);padding:0;opacity:.9;transition:transform .12s,opacity .12s}
 .cvMove:hover{opacity:1;transform:scale(1.12)}
 .cvMove:active{cursor:grabbing}
@@ -1459,6 +1464,9 @@ button.cvDot:hover{transform:scale(1.15)}
 #mini{position:fixed;inset:0;z-index:180;pointer-events:none;-webkit-user-select:none;user-select:none;font:500 13px/1.3 var(--gothic);color:#F5F2EA;
   --mbg:#000;--msec:#9A968E;--mtrack:rgba(255,255,255,.16);--mhover:rgba(255,255,255,.08)}
 #mini.off{display:none}
+#mini.hello:not(.open) .mnSurf{animation:mnHello 1.4s ease-in-out 3}
+@keyframes mnHello{0%,100%{transform:none}50%{transform:scale(1.12)}}
+@media (prefers-reduced-motion:reduce){ #mini.hello .mnSurf{animation:none} }
 @media (max-width:700px){ #mini{display:none} }
 /* the phone in the demo (dpMake): an iPhone at its own size over the page, its screen the phone page in a frame */
 #dPhone{position:fixed;left:0;top:0;z-index:175;width:417px;transform-origin:0 0;will-change:transform;-webkit-user-select:none;user-select:none;touch-action:none}
@@ -1492,7 +1500,7 @@ button.cvDot:hover{transform:scale(1.15)}
 #dPhone.tucked .dpLabel{opacity:0;pointer-events:none}
 #dPhone .dpGrip{width:10px;height:16px;flex:none;opacity:.5;background:radial-gradient(circle,currentColor 1.2px,transparent 1.6px) 0 0/5px 5.5px}
 #dPhone .dpTuckBtn{all:unset;display:flex;align-items:center;gap:4px;height:44px;padding:0 12px 0 20px;border-radius:99px;cursor:pointer;
-  background:var(--accent);color:#fff;font:500 17px/1 var(--gothic)}
+  background:var(--fill);color:#fff;font:500 17px/1 var(--gothic)}
 #dPhone .dpTuckBtn:hover,#dPhone .dpTuckBtn:focus-visible{filter:brightness(1.08)}
 #dPhone.left .dpTuckBtn svg{transform:scaleX(-1)}
 #mini > *{position:absolute;pointer-events:none}
@@ -1895,7 +1903,7 @@ body.noTips p.sub.withMore{margin-bottom:22px}
   padding:13px 17px;margin:14px 0;font-size:14px;color:var(--ink)}
 #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(80px);
   background:var(--navy);color:var(--bg);padding:10px 20px;border-radius:9px;font-size:14px;
-  transition:.28s;z-index:99;pointer-events:none;opacity:0}
+  transition:.28s;z-index:300;pointer-events:none;opacity:0}  /* over the home screen (#gate) and the phone's sheets, under the walkthrough */
 #toast.on{transform:translateX(-50%) translateY(0);opacity:1}
 /* ---- narrow screens ----
    The sidebar unrolls into a header: brand row, subject row, then the sections
@@ -2119,6 +2127,9 @@ body.phone .qAct .ib.pri{flex:1 1 100%;min-height:48px;font-size:16px;border-rad
 #boot{position:fixed;inset:0;background:var(--bg);z-index:200;
   transition:opacity .45s ease}
 #boot.out{opacity:0;pointer-events:none}
+#bootErr{position:fixed;inset:0;z-index:190;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg)}
+#bootErr .card{max-width:460px}
+#bootErr .ib{margin:6px 6px 0 0}
 #bootCan{position:absolute;left:0;bottom:38%;
   image-rendering:pixelated;image-rendering:crisp-edges}
 
@@ -2168,7 +2179,7 @@ body.gated{overflow:hidden}
   background:var(--panel);border:2px solid var(--bg);color:var(--mut);font-size:11.5px;line-height:15px}
 .gStk b{font-weight:var(--bold);font-variant-numeric:tabular-nums}
 .gStk svg{fill:currentColor}
-.gAva.lit .gStk{background:var(--accent);color:#fff}
+.gAva.lit .gStk{background:var(--fill);color:#fff}
 .tdStrip{display:flex;align-items:center;gap:18px;width:100%;padding:20px 24px;text-align:left;font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);cursor:pointer;transition:.14s}
 .tdStrip:hover,.tdStrip:focus-visible{border-color:var(--c);transform:translateY(-2px)}
 .tdStripT{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
@@ -2414,6 +2425,8 @@ button.ysStat{cursor:pointer}button.ysStat:hover{background:color-mix(in srgb,va
 .gEmpty b{font-weight:500;color:var(--navy)}
 details.howTo{margin:-4px 0 18px}
 .gEmpty .cvsSteps{margin-top:8px}
+.gEmpty .gNone{margin:12px 0 0;font-size:13.5px;color:var(--mut)}
+.gEmpty .gNone a{color:var(--accent-ink)}
 .gEmpty code{font-family:var(--mono);font-size:12.5px;color:var(--ink)}
 .gGrid{display:grid;gap:20px;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr))}
 /* a column, so cards in a row line up: name at the top, progress at the bottom */
@@ -2565,7 +2578,7 @@ mark.amk.unseen{animation:amkPulse 1.6s ease-in-out infinite}
   color:var(--accent-ink);text-decoration:underline;cursor:pointer;padding:0}
 /* Fix, beside a question that failed (fixBtn) */
 .fixBox{display:inline}
-.fixGo{margin-left:6px;background:var(--accent);color:#fff;border:0;border-radius:7px;font:inherit;font-size:12px;font-weight:600;padding:2px 9px;cursor:pointer}
+.fixGo{margin-left:6px;background:var(--fill);color:#fff;border:0;border-radius:7px;font:inherit;font-size:12px;font-weight:600;padding:2px 9px;cursor:pointer}
 .fixNote{display:block;margin-top:5px;color:var(--ink);font-size:12.5px;line-height:1.45}
 .fixNote .fixGo{margin:4px 6px 0 0}
 /* the reply line: the same as the line a first question is typed on */
@@ -2952,6 +2965,26 @@ if(SUMMARY_ONLY){
   try{ fetch = none; }catch(e){}
 }
 const DATA = __DATA__;
+/* Every number a plan's text puts inside the page's own code (a day in go('day',{day:…}), a version in seenUpdate(…)), as
+   a number, or left out: a plan from outside (a recovered one, the phone's) can't turn one into code. Not inside a map of
+   names (topics: "open" can be a topic's id). The build cleans them too (import_plan.clean_plan); this is the page's own check. */
+const PLAN_NUMS = ["day", "days", "open", "version", "marks", "hours", "minutes", "mins", "minsPerMark"];
+function planNums(o, d){
+  if(!o || typeof o !== "object" || (d = d || 0) > 14) return o;
+  const num = v => typeof v === "number" ? (isFinite(v) ? v : undefined) : typeof v === "string" && v.trim() && isFinite(+v) ? +v : undefined;
+  Object.keys(o).forEach(k => {
+    if(k === "__proto__") return;
+    const v = o[k];
+    if(!Array.isArray(o) && PLAN_NUMS.indexOf(k) >= 0 && v !== null && typeof v !== "boolean" && !(v && typeof v === "object" && !Array.isArray(v))){
+      if(Array.isArray(v)) o[k] = v.map(num).filter(x => x !== undefined);
+      else { const n = num(v); if(n === undefined) delete o[k]; else o[k] = n; }
+      return;
+    }
+    if(v && typeof v === "object" && k !== "topics" && k !== "labels") planNums(v, d + 1);
+  });
+  return o;
+}
+(DATA.courses || []).forEach(c => planNums(c));
 /* The phone page (getsimeon.com/phone) is this page with no plans built in: they arrive
    encrypted, from the student's own Mac. It keeps its progress under its own name, apart
    from the demo on the same site. */
@@ -2975,6 +3008,57 @@ let KEY = DEMO_PHONE ? "simeon_demophone_v1" : PHONE ? "simeon_phone_v1" : "__MA
 const OLD_KEYS = PHONE ? [] : ["be502_trainer_v1"];
 let OLD_STATE = null;
 
+/* What's ticked (a case read, a shock, an exercise) and the highlights' notes, each with when it last changed here:
+   b.seenAt {"caseSeen:0_1": ms}, b.noteAt {id: ms}, and b.noteGone {id: ms} for a note deleted. Worked out on every save
+   and before every merge, from what changed since the last one (as settingsStamp does for the settings), so no place that
+   ticks or edits needs to know. Before these, a tick had no time and only ever came back in, and a note was matched by its
+   whole text: with a phone linked, an unticked case was ticked again after the next sync, a deleted highlight came back,
+   and every answer to a highlight left a second copy of it. */
+const TICKS = ["caseSeen", "shockSeen", "wxSeen"];
+let PROG_SIG = null, PROG_OF = null;                    // what was last stamped: per plan {t: {"k:x": 0|1}, n: {id: json}}, of which S
+const plainObj = o => o && typeof o === "object" && !Array.isArray(o) ? o : {};
+function stampsOf(b, k){ if(!b[k] || typeof b[k] !== "object" || Array.isArray(b[k])) b[k] = {}; return b[k]; }
+function progSig(id){ if(!PROG_SIG || PROG_OF !== S) return null; return PROG_SIG[id] || (PROG_SIG[id] = {t: {}, n: {}}); }
+const NOTE_GONE_MAX = 400;
+function progStamp(){
+  const first = !PROG_SIG || PROG_OF !== S; if(first){ PROG_SIG = {}; PROG_OF = S; }
+  const now = Date.now();
+  Object.keys(S.courses || {}).forEach(id => {
+    const b = S.courses[id]; if(id === "__proto__" || !b || typeof b !== "object") return;
+    const sig = PROG_SIG[id] || (PROG_SIG[id] = {t: {}, n: {}});
+    TICKS.forEach(k => {
+      const m = plainObj(b[k]), keys = new Set(Object.keys(m));
+      Object.keys(sig.t).forEach(sk => { if(sk.indexOf(k + ":") === 0) keys.add(sk.slice(k.length + 1)); });
+      keys.forEach(x => { const sk = k + ":" + x, v = m[x] ? 1 : 0;
+        if(!first && (sig.t[sk] || 0) !== v) stampsOf(b, "seenAt")[sk] = now;
+        sig.t[sk] = v; });
+    });
+    if(!Array.isArray(b.notes)) return;
+    const here = {};
+    b.notes.forEach(n => { if(!n || typeof n !== "object" || !n.id) return; const j = JSON.stringify(n); here[n.id] = 1;
+      if(!first && sig.n[n.id] !== j){ stampsOf(b, "noteAt")[n.id] = now; if(b.noteGone) delete b.noteGone[n.id]; }
+      sig.n[n.id] = j; });
+    Object.keys(sig.n).forEach(nid => { if(here[nid]) return; if(!first) stampsOf(b, "noteGone")[nid] = now; delete sig.n[nid]; });
+    if(b.noteGone && Object.keys(b.noteGone).length > NOTE_GONE_MAX){       // the oldest deletions forgotten, the newest kept
+      const keep = Object.keys(b.noteGone).sort((x, y) => b.noteGone[y] - b.noteGone[x]).slice(0, NOTE_GONE_MAX), o = {};
+      keep.forEach(x => o[x] = b.noteGone[x]); b.noteGone = o;
+    }
+  });
+}
+/* A save from before notes had their times can hold the same highlight more than once (see above): one of each kept, the
+   one with the most answers (the later, on a tie) */
+function notesOnce(list){
+  if(!Array.isArray(list)) return list;
+  const out = [], at = {};
+  list.forEach(n => {
+    if(!n || typeof n !== "object" || !n.id){ out.push(n); return; }
+    const i = at[n.id];
+    if(i === undefined){ at[n.id] = out.length; out.push(n); return; }
+    if(((n.msgs || []).length) >= ((out[i].msgs || []).length)) out[i] = n;
+  });
+  return out;
+}
+
 /* ---------------- state ---------------- */
 const freshCourse = () => ({
   results:{}, caseSeen:{}, shockSeen:{}, wxSeen:{}, notes:[], cards:{}, mock:null, exportedAt:null, exportedCount:0
@@ -2996,6 +3080,7 @@ function migrate(st){
   }
   flat.forEach(k=>delete st[k]);
   delete st.days;
+  Object.keys(st.courses).forEach(id => { const b = st.courses[id]; if(b && typeof b === "object" && Array.isArray(b.notes)) b.notes = notesOnce(b.notes); });
   /* The theme was dark unless switched to light; now Auto follows the system. A save from
      before keeps light if it was picked; its dark was the old default, so it goes to Auto. */
   if(st.themeV !== 2){ if(st.theme !== "light") st.theme = "auto"; st.themeV = 2; }
@@ -3191,18 +3276,24 @@ function setLang(p){
 
 const BROWSER = whichBrowser();
 const SWITCHED = !!(S.browser && S.browser !== BROWSER);
+/* A save the browser refused is tried again on a later save, at most every SAVE_RETRY: before, one refusal (storage full
+   for a moment, a hiccup) stopped saving until the page was reloaded, and everything since went with the tab. Not when the
+   save couldn't be read at load (HEALTH.retry unset): writing then would put this empty session over what's on disk. */
+const SAVE_RETRY = 30 * 1000;
 function save(){
-  if(HEALTH.ok===false) return false;
+  if(HEALTH.ok===false && !(HEALTH.retry && Date.now() - (HEALTH.failAt || 0) >= SAVE_RETRY)) return false;
   S.browser = BROWSER;
   try{
     // another tab saved since this one last did: its marks in first, so neither saves over the other's
     try{ const now = localStorage.getItem(KEY); if(now && now !== TAB_RAW) tabProgress(now); }catch(e){}
-    settingsStamp();
+    settingsStamp(); progStamp();
     const json=JSON.stringify(S);
     localStorage.setItem(KEY, json);
     if(localStorage.getItem(KEY)!==json) throw new Error("write did not persist");
     TAB_RAW = json;
+    const back = HEALTH.retry; HEALTH.retry = false;
     HEALTH.ok=true; HEALTH.lastSave=Date.now();
+    if(back){ HEALTH.why = ""; try{ render(); }catch(e){} }        // saving again: the warning goes
     try{ seasonSent(); }catch(e){}       // the exam season changed: the app hears of it
     try{ remindSent(); }catch(e){}       // …and the reminders' settings
     paintSaved();
@@ -3213,7 +3304,7 @@ function save(){
     calSyncSoon();
     return true;
   }catch(e){
-    HEALTH.ok=false;
+    HEALTH.ok=false; HEALTH.retry=true; HEALTH.failAt=Date.now();
     HEALTH.why = /quota|exceeded/i.test(e.message||"")
       ? tr("Storage quota is full — export a backup now.", "Lagringsutrymmet är fullt – exportera en säkerhetskopia nu.", "De opslag is vol — maak nu een back-up.")
       : tr("Saving failed: ", "Det gick inte att spara: ", "Opslaan mislukt: ")+(e.message||"unknown")+tr(". Export a backup now.", ". Exportera en säkerhetskopia nu.", ". Maak nu een back-up.");
@@ -3310,13 +3401,14 @@ function canon(o, skip){
 
 /* progress, as it travels: per plan, what a student did — not how their screen is set up */
 function progressOut(){
+  progStamp();
   const courses = {};
   Object.keys(S.courses || {}).forEach(id => {
     const b = S.courses[id] || {};
     courses[id] = { results: b.results || {}, cards: b.cards || {}, caseSeen: b.caseSeen || {},
       shockSeen: b.shockSeen || {}, wxSeen: b.wxSeen || {}, notes: b.notes || [], mock: b.mock || null,
       seenVersion: b.seenVersion || 0, rd: b.rd || {}, qn: b.qn || {}, links: b.links || {}, ex: b.ex || {}, goal: b.goal || null, wiped: b.wiped || null, sittings: b.sittings || [],
-      adj: b.adj || {}, adjLog: b.adjLog || [], adjAt: adjStamp(b) };
+      adj: b.adj || {}, adjLog: b.adjLog || [], adjAt: adjStamp(b), seenAt: b.seenAt || {}, noteAt: b.noteAt || {}, noteGone: b.noteGone || {} };
   });
   let days = {}, freeze = null;
   try{ days = dayLog(); freeze = freezeOf(); }catch(e){}
@@ -3389,9 +3481,162 @@ function mergedPaint(){
   if(look) try{ paintChip(); }catch(e){}
 }
 if(typeof document !== "undefined" && document.addEventListener) document.addEventListener("focusout", () => setTimeout(gateCatchUp, 0));
+/* ---- what comes in from outside, cleaned (progressClean) ----
+   Progress from the phone link's box, the recovery code's, Simeon in Claude, another tab or a backup is someone else's
+   writing until it's checked: whoever has the link or the code can put anything in the box. Before it's merged every part
+   gets its type and a size: numbers are numbers, ticks are ticks, ids are plain characters, every time is a real time and no
+   later than tomorrow (one stamped "9999" would beat every real mark for good), lists are capped. So nothing that comes in
+   can be markup on the page (the page that holds PAGE_KEY), or fill this browser's storage. */
+const PC_DAY = 864e5;
+const pcPlain = (o) => !!o && typeof o === "object" && !Array.isArray(o);
+const pcKey = k => typeof k === "string" && k !== "__proto__" && k !== "constructor" && k !== "prototype" && k.length <= 200;
+const pcNum = (v, lo, hi) => typeof v === "number" && isFinite(v) ? Math.max(lo == null ? -1e15 : lo, Math.min(hi == null ? 1e15 : hi, v)) : undefined;
+const pcStr = (v, n) => typeof v === "string" ? v.slice(0, n) : undefined;
+const pcId = v => typeof v === "string" && /^[A-Za-z0-9_.:-]{1,80}$/.test(v) ? v : undefined;
+/* a time as the page writes it (an ISO string), no later than tomorrow */
+function pcIso(v){
+  if(typeof v !== "string" || !/^\d{4}-\d\d-\d\d/.test(v)) return undefined;
+  v = v.slice(0, 40); const t = Date.parse(v); if(!isFinite(t)) return undefined;
+  return t > Date.now() + PC_DAY ? new Date(Date.now() + PC_DAY).toISOString() : v;
+}
+const pcMs = v => { const n = pcNum(v, 0); return n === undefined ? undefined : Math.min(n, Date.now() + PC_DAY); };
+function pcSet(o, k, v){ if(v !== undefined) o[k] = v; }
+/* a mark on a question (the shape markIt, manualSet and Simeon in Claude write) */
+const PC_RES_TEXT = {typed: 8000, line: 200, one: 200, whyM: 200, mixWrong: 120};
+function pcResult(b){
+  if(!pcPlain(b)) return undefined;
+  const o = {};
+  Object.keys(b).forEach(k => {
+    if(!pcKey(k)) return;
+    const v = b[k];
+    if(k === "at") pcSet(o, k, pcIso(v));
+    else if(k === "hits") pcSet(o, k, Array.isArray(v) ? v.slice(0, 200).map(x => !!x) : undefined);
+    else if(k === "why") pcSet(o, k, Array.isArray(v) ? v.slice(0, 200).map(x => typeof x === "string" && /^[a-z_]{1,30}$/.test(x) ? x : null) : undefined);
+    else if(k === "hit" || k === "tot") pcSet(o, k, pcNum(v, 0, 1e4));
+    else if(k === "spent") pcSet(o, k, v === null ? null : pcNum(v, 0, 1e6));
+    else if(k === "how") pcSet(o, k, typeof v === "string" && /^[a-z]{0,20}$/.test(v) ? v : undefined);
+    else if(k === "via") pcSet(o, k, ["Claude", "Codex", "ChatGPT"].indexOf(v) >= 0 ? v : undefined);   // CHAT_VIA, which comes later
+    else if(PC_RES_TEXT[k]) pcSet(o, k, pcStr(v, PC_RES_TEXT[k]));
+    else if(typeof v === "boolean" || (typeof v === "number" && isFinite(v))) o[k] = v;
+    else if(typeof v === "string") o[k] = v.slice(0, 200).replace(/[<>"'&]/g, "");
+  });
+  return o;
+}
+/* a flashcard's state (cardKnow, srsGrade): numbers, and its days as plain dates */
+function pcCard(b){
+  if(!pcPlain(b)) return undefined;
+  const o = {};
+  Object.keys(b).forEach(k => {
+    if(!pcKey(k)) return;
+    const v = b[k];
+    if(k === "t" || k === "last") pcSet(o, k, pcMs(v));
+    else if(typeof v === "number") pcSet(o, k, pcNum(v));
+    else if(typeof v === "boolean") o[k] = v;
+    else if(typeof v === "string" && /^[0-9T:.Z+-]{0,40}$/.test(v)) o[k] = v;
+  });
+  return o;
+}
+/* a sitting before a clean start (seasonSitting) */
+function pcSitting(x){
+  if(!pcPlain(x) || !pcIso(x.at)) return undefined;
+  const o = {at: pcIso(x.at), exam: typeof x.exam === "string" && isoDay(x.exam) ? x.exam : ""};
+  ["done", "total", "got", "of"].forEach(k => { o[k] = pcNum(x[k], 0, 1e5) || 0; });
+  o.marks = {};
+  if(pcPlain(x.marks)) Object.keys(x.marks).slice(0, 2000).forEach(q => {
+    const m = x.marks[q];
+    if(pcKey(q) && Array.isArray(m) && m.length >= 2) o.marks[q] = [pcNum(m[0], 0, 1e4) || 0, pcNum(m[1], 0, 1e4) || 0];
+  });
+  return o;
+}
+/* a highlight's thread (askSend): its id goes into the page's own selectors, so plain characters only */
+function pcNote(n){
+  if(!pcPlain(n)) return undefined;
+  if(n.id !== undefined && !pcId(n.id)) return undefined;
+  const o = {};
+  if(n.id !== undefined) o.id = n.id;
+  pcSet(o, "text", pcStr(n.text, 6000)); pcSet(o, "place", pcStr(n.place, 200)); pcSet(o, "nth", pcNum(n.nth, 0, 1e6));
+  pcSet(o, "at", pcIso(n.at)); if(n.unseen) o.unseen = true;
+  o.msgs = (Array.isArray(n.msgs) ? n.msgs : []).slice(0, 100).filter(pcPlain).map(m => {
+    const x = {}; pcSet(x, "q", pcStr(m.q, 6000)); pcSet(x, "a", pcStr(m.a, 40000)); pcSet(x, "err", pcStr(m.err, 500));
+    return x; });
+  return o;
+}
+/* a map of ticks or times: plain keys, plain values */
+function pcMap(m, val, max){
+  const o = {}; if(!pcPlain(m)) return o;
+  Object.keys(m).slice(0, max || 5000).forEach(k => { if(!pcKey(k)) return; const v = val(m[k]); if(v !== undefined) o[k] = v; });
+  return o;
+}
+const pcTick = v => typeof v === "boolean" || (typeof v === "number" && isFinite(v)) ? v : typeof v === "string" && /^[A-Za-z0-9 _.:-]{0,40}$/.test(v) ? v : undefined;
+function pcCourse(R){
+  if(!pcPlain(R)) return {};
+  const o = {};
+  o.results = pcMap(R.results, pcResult);
+  o.cards = pcMap(R.cards, pcCard);
+  TICKS.forEach(k => { o[k] = pcMap(R[k], pcTick); });
+  ["seenAt", "noteAt", "noteGone"].forEach(k => { o[k] = pcMap(R[k], pcMs); });
+  if(Array.isArray(R.notes)) o.notes = R.notes.slice(-400).map(pcNote).filter(Boolean);
+  if(Array.isArray(R.sittings)) o.sittings = R.sittings.slice(-20).map(pcSitting).filter(Boolean);
+  if(pcPlain(R.mock)){ const m = {}; ["start", "end"].forEach(k => pcSet(m, k, R.mock[k] === null ? null : pcMs(R.mock[k]))); pcSet(m, "day", pcNum(R.mock.day, 0, 1e4)); o.mock = m; }
+  pcSet(o, "seenVersion", pcNum(R.seenVersion, 0, 1e6));
+  o.rd = pcMap(R.rd, b => pcPlain(b) ? {s: pcNum(b.s, 0, 9) || 0, ...(pcIso(b.at) ? {at: pcIso(b.at)} : {})} : undefined);
+  pcSet(o, "wiped", pcIso(R.wiped));
+  pcSet(o, "adjAt", pcIso(R.adjAt));
+  // cleaned where they're merged (qnClean's slice, links, EX_V, adjClean, goalClean): passed on as they are
+  ["qn", "links", "ex", "adj", "adjLog", "goal"].forEach(k => { if(R[k] !== undefined) o[k] = R[k]; });
+  if(pcPlain(R.goal)) o.goal = Object.assign({}, R.goal, {at: pcIso(R.goal.at) || ""});
+  return o;
+}
+function progressClean(r){
+  if(!pcPlain(r) || !pcPlain(r.courses)) return null;
+  const o = Object.assign({}, r), courses = {};
+  Object.keys(r.courses).slice(0, 500).forEach(id => { if(pcKey(id) && pcId(id)) courses[id] = pcCourse(r.courses[id]); });
+  o.courses = courses;
+  o.pomCount = pcNum(r.pomCount, 0, 1e6);
+  // your time, the dates away and the exams: the newest wins, so none stamped later than tomorrow
+  ["time", "away", "season"].forEach(k => { if(pcPlain(r[k])) o[k] = Object.assign({}, r[k], {at: pcIso(r[k].at) || ""}); });
+  return o;
+}
+/* Ask Simeon's chats and a cheat sheet, from a backup or the recovery box: plain values only, as they were (the page escapes
+   their text where it shows it), but what goes into the page's own code checked: a chat's id (its onclicks), its place (a
+   number), never the demo's example; the sheet's settings (they go into its classes) only what the page offers. A student's
+   own chat or sheet comes through unchanged, so two Macs keeping the same copy don't take turns sending it. */
+function pcCopy(v, d){
+  d = d || 0;
+  if(v === null || typeof v === "boolean") return v;
+  if(typeof v === "number") return isFinite(v) ? v : undefined;
+  if(typeof v === "string") return v.slice(0, 60000);
+  if(d > 8 || typeof v !== "object") return undefined;
+  if(Array.isArray(v)) return v.slice(0, 500).map(x => pcCopy(x, d + 1)).filter(x => x !== undefined);
+  const o = {}; Object.keys(v).slice(0, 300).forEach(k => { if(!pcKey(k)) return; const x = pcCopy(v[k], d + 1); if(x !== undefined) o[k] = x; });
+  return o;
+}
+function chatClean(ch){
+  if(!pcPlain(ch) || !pcId(ch.id)) return null;
+  const o = pcCopy(ch);
+  delete o.demo; if(o.kind === "links") delete o.links;
+  ["x", "y"].forEach(k => { if(k in o) o[k] = pcNum(o[k], -1e5, 1e5) || 0; });
+  if(!Array.isArray(o.t)) o.t = [];
+  o.t = o.t.filter(pcPlain);
+  return o;
+}
+function cheatClean(c){
+  if(!pcPlain(c) || !pcPlain(c.sheet)) return null;
+  const o = pcCopy(c), op = pcPlain(o.opts) ? o.opts : (o.opts = {});
+  const int = (v, lo, hi, def) => Number.isInteger(v) && v >= lo && v <= hi ? v : def;
+  op.pages = int(op.pages, 1, 6, 2); op.cols = int(op.cols, 1, 4, 3);
+  if(op.size !== undefined && op.size !== "s" && op.size !== "xs") op.size = "s";
+  if(op.font !== undefined && !(typeof op.font === "string" && /^[a-z0-9-]{1,24}$/.test(op.font))) op.font = "simeon";
+  if(op.presets !== undefined) op.presets = (Array.isArray(op.presets) ? op.presets : []).filter(x => typeof x === "string" && /^[a-z]{1,20}$/.test(x));
+  if(op.topics !== undefined) op.topics = (Array.isArray(op.topics) ? op.topics : []).filter(x => typeof x === "string");
+  if(op.focus !== undefined && typeof op.focus !== "string") op.focus = "";
+  return o;
+}
 /* the other device's progress into this one's: every question keeps its newest mark */
 function progressMerge(r){
-  if(!r || !r.courses) return false;
+  r = progressClean(r);
+  if(!r) return false;
+  progStamp();                                     // what changed here since the last save, stamped before anything comes in
   let changed = false;
   Object.keys(r.courses).forEach(id => {
     const R = r.courses[id] || {};
@@ -3417,13 +3662,46 @@ function progressMerge(r){
     if(Array.isArray(R.sittings)) R.sittings.forEach(x => {
       if(!x || !x.at || (L.sittings || []).some(y => y.at === x.at)) return;
       L.sittings = (L.sittings || []).concat([x]).sort((p, q) => String(p.at).localeCompare(String(q.at))).slice(-5); changed = true; });
-    // what's ticked carries no time: only from a side that knew of the last clearing
-    if(knew) ["caseSeen","shockSeen","wxSeen"].forEach(k => Object.keys(R[k] || {}).forEach(x => {
-      if(R[k][x] && !L[k][x]){ L[k][x] = R[k][x]; changed = true; }
-    }));
+    // what's ticked: each tick or untick the newer side's (progStamp). One with no time on either side (from before
+    // these had one) is only added, and only from a side that knew of the last clearing
+    const LA = plainObj(L.seenAt), RA = plainObj(R.seenAt), sig = progSig(id);
+    TICKS.forEach(k => {
+      const rk = plainObj(R[k]), keys = new Set(Object.keys(rk));
+      Object.keys(RA).forEach(sk => { if(sk.indexOf(k + ":") === 0) keys.add(sk.slice(k.length + 1)); });
+      keys.forEach(x => {
+        if(x === "__proto__") return;
+        const sk = k + ":" + x, ta = +LA[sk] || 0, tb = +RA[sk] || 0, on = !!rk[x];
+        if(tb > ta){
+          if(tb <= cutT) return;                   // from before the last clearing
+          if(on) L[k][x] = rk[x]; else delete L[k][x];
+          stampsOf(L, "seenAt")[sk] = tb; if(sig) sig.t[sk] = on ? 1 : 0; changed = true;
+        } else if(!tb && !ta && knew && on && !L[k][x]){ L[k][x] = rk[x]; if(sig) sig.t[sk] = 1; changed = true; }
+      });
+    });
+    // the highlights' notes, by id: the newer version of each, a deleted one staying deleted unless changed since
     if(!Array.isArray(L.notes)) L.notes = [];
-    const have = new Set(L.notes.map(n => JSON.stringify(n)));
-    (R.notes || []).forEach(n => { if(!have.has(JSON.stringify(n))){ L.notes.push(n); changed = true; } });
+    const NA = plainObj(R.noteAt), NG = plainObj(R.noteGone), have = new Set(L.notes.map(n => JSON.stringify(n)));
+    const noteAt = nid => +plainObj(L.noteAt)[nid] || 0, goneAt = nid => +plainObj(L.noteGone)[nid] || 0;
+    (Array.isArray(R.notes) ? R.notes : []).forEach(n => {
+      if(!n || typeof n !== "object") return;
+      if(!n.id){ if(!have.has(JSON.stringify(n))){ L.notes.push(n); changed = true; } return; }    // a note with no id: as before
+      if(n.id === "__proto__") return;
+      const tb = +NA[n.id] || 0, i = L.notes.findIndex(x => x && x.id === n.id), j = JSON.stringify(n);
+      if(goneAt(n.id) && goneAt(n.id) >= tb) return;             // deleted here, after that version
+      const ta = noteAt(n.id);
+      if(i >= 0 && !(tb > ta || (!tb && !ta && (n.msgs || []).length > (L.notes[i].msgs || []).length))) return;
+      if(i >= 0 && JSON.stringify(L.notes[i]) === j){ if(tb > ta){ stampsOf(L, "noteAt")[n.id] = tb; changed = true; } return; }
+      if(i >= 0) L.notes[i] = n; else L.notes.push(n);
+      if(tb) stampsOf(L, "noteAt")[n.id] = tb;
+      if(L.noteGone) delete L.noteGone[n.id];
+      if(sig) sig.n[n.id] = j; changed = true;
+    });
+    Object.keys(NG).forEach(nid => {
+      const tg = +NG[nid] || 0; if(!tg || nid === "__proto__" || tg <= noteAt(nid)) return;      // changed here since: kept
+      if(tg > goneAt(nid)){ stampsOf(L, "noteGone")[nid] = tg; changed = true; }
+      const i = L.notes.findIndex(x => x && x.id === nid);
+      if(i >= 0){ L.notes.splice(i, 1); if(sig) delete sig.n[nid]; changed = true; }
+    });
     const mt = m => m ? Math.max(m.start || 0, m.end || 0) : 0;
     if(R.mock && mt(R.mock) > mt(L.mock) && mt(R.mock) > cutT){ L.mock = R.mock; changed = true; }
     if((R.seenVersion || 0) > (L.seenVersion || 0)){ L.seenVersion = R.seenVersion; changed = true; }
@@ -3599,12 +3877,16 @@ function recMergeExtras(r){
   Object.keys(r.courses || {}).forEach(id => {
     if(id === "__proto__") return;
     const R = r.courses[id] || {}, L = S.courses[id] || (S.courses[id] = freshCourse());
-    if(Array.isArray(R.chats) && !(Array.isArray(L.chats) && L.chats.length)) L.chats = R.chats;
-    if(R.adj && !(L.adj && Object.keys(L.adj).length)){ L.adj = R.adj; L.adjLog = R.adjLog || []; }
-    if(R.cheat && R.cheat.sheet && !(L.cheat && L.cheat.sheet)) L.cheat = R.cheat;
+    // from the box: cleaned as progress is (progressClean)
+    if(Array.isArray(R.chats) && !(Array.isArray(L.chats) && L.chats.length)) L.chats = R.chats.slice(0, 500).map(chatClean).filter(Boolean);
+    if(pcPlain(R.adj) && !(L.adj && Object.keys(L.adj).length)){ L.adj = adjClean(R.adj); L.adjLog = adjLogClean(R.adjLog); }
+    const ch = cheatClean(R.cheat);
+    if(ch && !(L.cheat && L.cheat.sheet)) L.cheat = ch;
   });
-  if(r.look && !(S.look && Object.keys(S.look).length)) S.look = r.look;
-  if(Array.isArray(r.order) && !(Array.isArray(S.order) && S.order.length)) S.order = r.order;
+  if(pcPlain(r.look) && !(S.look && Object.keys(S.look).length)){
+    S.look = {}; Object.keys(r.look).forEach(id => { if(pcId(id) && pcPlain(r.look[id])) S.look[id] = lookClean(r.look[id]); });
+  }
+  if(Array.isArray(r.order) && !(Array.isArray(S.order) && S.order.length)) S.order = r.order.filter(x => typeof x === "string").slice(0, 500);
   if(Array.isArray(r.hidden) && !(Array.isArray(S.hidden) && S.hidden.length) && !S.hiddenAt) S.hidden = r.hidden.filter(x => typeof x === "string");
 }
 /* another Mac's version of a plan this one has, and newer: when its plan changed is later than this one's (each
@@ -3670,6 +3952,12 @@ async function recSync(){
       const keptCourses = kept && Array.isArray(kept.courses) ? kept.courses : [];
       REC.missing = keptCourses
         .filter(c => c && c.id && others.has(c.id) && !DATA.courses.some(x => x.id === c.id) && !deletedPlan(c.id));
+      // this Mac's own kept plans that this page hasn't: still kept, unless deleted here (S.gone). Before, a page that came up
+      // without its plans (an empty or partial rebuild, a plans folder lost while the browser kept its storage) put its
+      // shorter list in the box four seconds later, and the recovery code then brought back progress with no plans
+      const goneHere = id => Array.isArray(S.gone) && S.gone.indexOf(id) >= 0;
+      REC.mine = keptCourses
+        .filter(c => c && typeof c.id === "string" && !others.has(c.id) && !DATA.courses.some(x => x.id === c.id) && !goneHere(c.id));
       // a plan both have, newer in the box and put there by another Mac (`by`): offered here (recCard), never this
       // Mac's own copy coming back, so a version gone back to on purpose stays
       REC.by = kept && kept.by && typeof kept.by === "object" ? kept.by : {};
@@ -3679,9 +3967,11 @@ async function recSync(){
     }
     // what goes in the box: each plan this Mac has, unless another Mac's newer version of it is there (kept as it is,
     // so the two don't take turns replacing each other's), and those only another Mac has; `by` says whose copy each is
-    const newer = REC.theirs || [], by = {}, from = Object.assign({}, REC.from || {}, {[dev]: DATA.courses.map(c => c.id)});
+    const kept = (REC.mine || []).filter(c => !(Array.isArray(S.gone) && S.gone.indexOf(c.id) >= 0));
+    const newer = REC.theirs || [], by = {}, from = Object.assign({}, REC.from || {}, {[dev]: DATA.courses.map(c => c.id).concat(kept.map(c => c.id))});
     const courses = DATA.courses.map(c => { const n = newer.find(x => x.id === c.id); by[c.id] = n ? REC.by[c.id] : dev; return n || c; })
-      .concat((REC.missing || []).map(c => { by[c.id] = (REC.by || {})[c.id] || ""; return c; }));
+      .concat((REC.missing || []).map(c => { by[c.id] = (REC.by || {})[c.id] || ""; return c; }))
+      .concat(kept.map(c => { by[c.id] = (REC.by || {})[c.id] || dev; return c; }));
     const plans = {v: 1, courses, from, by}, ph = await plansHash(plans);
     // an emptied box (a new store, or one that expired) gets them again, so a recovery code always has something to bring back
     if(!theirPlans || ph !== keptPlans){
@@ -4010,7 +4300,7 @@ async function devDo(what){
 async function linkOpenPlans(text){
   const p = await unseal(text);
   LINK.plansV = await sha(JSON.stringify(p));
-  DATA.courses.splice(0, DATA.courses.length, ...(p.courses || []));
+  DATA.courses.splice(0, DATA.courses.length, ...(Array.isArray(p.courses) ? p.courses : []).filter(c => c && typeof c === "object" && typeof c.id === "string").map(c => planNums(c)));
   // the Mac's names, colours, icons and order for its plans: the newest of its and the phone's (a page from before sent none: keep the phone's)
   lookMerge(p, true); LOOK_IN = false;
   planNames();
@@ -4545,9 +4835,9 @@ const themeNow = () => ["light", "dark", "midnight"].includes(S.theme) ? S.theme
 /* The public demo (build_app.py --demo) looks lived in. Its plan's exam is always a few weeks off, so the
    streak, the goal and Today's widgets show; and the first visit, with nothing saved, is given a week behind
    it: the first six days marked over the last seven dates (one day off, which the streak lets off), and a question
-   of the seventh marked earlier today (a quarter of an hour on it, so the goal is half met), mixed
+   of the seventh marked earlier today (a quarter of an hour on it, so today's goal is begun), mixed
    marks so Progress has strong and weak topics, most of them timed (a little slower than exam pace, as a
-   student is), half an hour a day as the goal, which most of those days met, and some focus blocks.
+   student is), a time a day the plan fits in as the goal (whole hours, so it never says Doesn't fit), and some focus blocks.
    Only the demo build: a plan anywhere else is never touched. */
 const DEMO_DONE = 6, DEMO_WHY = ["know", "slip", "method", "read"];
 if(__DEMO__){
@@ -4600,7 +4890,14 @@ if(__DEMO__){
       // the week behind it isn't the visitor's work, so it doesn't ask them to back it up
       b.exportedAt = new Date().toISOString(); b.exportedCount = Object.keys(b.results).length;
     });
-    if(S.time === undefined) S.time = {hours: 0.5, weekend: 0.5, off: [], at: new Date().toISOString()};
+    // the goal is one the plan fits in: the fewest whole hours a day that cover what's left before the exam (two, as it stands)
+    if(S.time === undefined){
+      const at = new Date().toISOString();
+      for(let h = 1; h <= 4; h++){
+        S.time = {hours: h, weekend: h, off: [], at};
+        try{ if(goalRun(false, null, true).ps.every(p => p.state !== "short" && p.state !== "nodays")) break; }catch(e){ S.time = {hours: 2, weekend: 2, off: [], at}; break; }
+      }
+    }
     if(!S.pomCount) S.pomCount = 7;
     // saved with the page's first save (too early here: the backups aren't set up yet)
   }
@@ -4824,8 +5121,9 @@ document.querySelectorAll("#modeSeg button").forEach(x=>x.classList.toggle("on",
 let view="dash", ctx={}, gated=true;
 
 /* The sections a course carries. Every course has these five; `extras` slot in
-   between Practice and Reference, so a macro course gets its models and a
-   finance course gets its worked examples without either knowing about the other. */
+   between Practice and Reference (today only "worked", a course's worked examples; the old
+   "models" and "cases" pages were one course's and are gone, so a plan that still names them
+   just doesn't show them). */
 /* one small line icon for each page in the sidebar (24×24, drawn in the text's colour) */
 const NAV_ICON = {
   dash: '<rect x="3.5" y="3.5" width="7" height="9" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.5"/>',
@@ -4834,8 +5132,6 @@ const NAV_ICON = {
   readings: '<path d="M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5V20"/>',
   reading: '<path d="M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5V20"/>',
   worked: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/>',
-  models: '<path d="M3.5 3.5v17h17"/><path d="M6.5 17c4.5-1 6.5-8.5 12.5-11"/><path d="M6.5 7c4.5 1 7 7.5 12.5 10"/>',
-  cases: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.8 3 2.8 14 0 17M12 3.5c-2.8 3-2.8 14 0 17"/>',
   summary: '<path d="M6.5 3.5h8l3.5 3.5v13.5h-11.5z"/><path d="M9.5 11h6M9.5 14.5h6M9.5 18h4"/>',
   cards: '<rect x="3.5" y="7.5" width="13" height="13" rx="2"/><path d="M7.5 3.5h11a2 2 0 0 1 2 2v11"/>',
   notes: '<path d="M6 3.5h11a2 2 0 0 1 2 2v15H8a2 2 0 0 1-2-2z"/><path d="M10 8.5h5M10 12.5h5"/>',
@@ -4857,7 +5153,7 @@ function navItems(){
      count: c.questions.filter(q => !isDone(q.id)).length || ""},
   ].concat(hasReadings(c) ? [{v:"readings", label:tr("Readings", "Läsningar", "Literatuur"),
       sub:tr(`${c.readings.length} articles`, `${c.readings.length} texter`, `${c.readings.length} artikelen`),
-      count: c.readings.filter(r => rdState(r.id, c) < 1).length || ""}] : [], c.extras||[], hasCards(c) ? [{v:"cards", label:"Flashcards",
+      count: c.readings.filter(r => rdState(r.id, c) < 1).length || ""}] : [], (c.extras||[]).filter(x => x.v !== "models" && x.v !== "cases"), hasCards(c) ? [{v:"cards", label:"Flashcards",
       sub:c.flashcards.cards.length+tr(" cards", " kort", " kaarten"), count: c.flashcards.cards.length}]
     // no deck yet: still here, to say what they are and how to make some (on the Mac)
     : cardsMakeable() ? [{v:"cards", label:"Flashcards", sub:tr("Make a deck", "Gör en kortlek", "Maak een stapel")}] : [],
@@ -5037,7 +5333,7 @@ function whatsNew(){
     <h3 style="margin:9px 0 4px">${tr("Updated from Canvas", "Uppdaterad från Canvas", "Bijgewerkt vanuit Canvas")}${when?" · "+esc(when):""}</h3>
     ${u.summary?`<p style="margin:0;color:var(--mut);font-size:14px">${esc(u.summary)}</p>`:""}
     ${items.length?`<ul>${items.join("")}</ul>`:""}
-    <button class="ib" onclick="seenUpdate(${u.version})">${tr("Got it", "Uppfattat", "Begrepen")}</button>
+    <button class="ib" onclick="seenUpdate(${+u.version || 0})">${tr("Got it", "Uppfattat", "Begrepen")}</button>
   </div>`;
 }
 function seenUpdate(v){ CS().seenVersion=v; save(); render(); }
@@ -5060,7 +5356,7 @@ function missingCard(inSettings){
       <h3 style="margin:0">${tr("Not in your Canvas export", "Inte med i din Canvas-export", "Niet in je Canvas-export")} <span class="mono" style="font-size:13px;color:var(--mut)">${items.length}</span></h3>
       ${inSettings
         ? `<button class="ib" onclick="delete CS().missingSeen;save();go('dash')">${tr("Show on the dashboard", "Visa på översikten", "Toon op het dashboard")}</button>`
-        : `<button class="ib" onclick="CS().missingSeen='${esc(M.made)}:${items.length}';save();render();toast(tr('Hidden: it is under Settings, Your plans','Dold: den finns under Inställningar, Dina planer', 'Verborgen: het staat onder Instellingen, Je plannen'))"
+        : `<button class="ib" onclick="CS().missingSeen=${jsq(M.made + ":" + items.length)};save();render();toast(tr('Hidden: it is under Settings, Your plans','Dold: den finns under Inställningar, Dina planer', 'Verborgen: het staat onder Instellingen, Je plannen'))"
              title="${tr("It moves to Settings, under Your plans", "Den flyttas till Inställningar, under Dina planer", "Het gaat naar Instellingen, onder Je plannen")}">${tr("Hide", "Dölj", "Verbergen")}</button>`}</div>
     <p class="sub" style="margin:6px 0 10px">${tr("The course names these, but they weren't in what Simeon got from Canvas, so the plan is built without them.",
       "Kursen nämner de här, men de fanns inte i det Simeon fick från Canvas, så planen är byggd utan dem.", "De cursus noemt deze, maar ze zaten niet in wat Simeon uit Canvas kreeg, dus het plan is zonder ze gemaakt.")}</p>
@@ -5891,7 +6187,7 @@ function fitDays(c){
   const was = S.course; S.course = c.id;
   try{
     const R = CS().results, all = paceSamples(), mock = (c.mock || {}).day, today = todayDay();
-    return c.plan.filter(p => !skipped(p.day, c) && p.day !== mock && p.day !== today && !dayQs(p.day).some(q => R[q.id])).map(p => {
+    return c.plan.filter(p => !skipped(p.day, c) && p.day !== mock && p.day !== today && !dayQs(p.day).some(q => R[q.id] && R[q.id].done)).map(p => {
       const qs = dayQs(p.day);
       const m = dayLeftMins(p, all);
       return {day: p.day, m, key: qs.some(q => q.note), reading: !qs.length};
@@ -5987,7 +6283,8 @@ function fitUndo(id){
   const a = adj(C()), log = adjLog(C());
   if(u.skip) a.skip = u.skip.slice(); else delete a.skip;
   b.adjLog = log.filter(e => (u.log || []).indexOf(e.id) < 0); b.adjAt = new Date().toISOString();
-  if(u.timeSet){ if(u.time) S.time = Object.assign({}, u.time, {at: new Date().toISOString()}); else delete S.time; }
+  // no time set before: "none", stamped, as Remove does (goalRemove), so another device's copy of the time doesn't come back
+  if(u.timeSet) S.time = u.time ? Object.assign({}, u.time, {at: new Date().toISOString()}) : {none: true, at: new Date().toISOString()};
   delete b.fitUndo;
   save(); if(REM.app) remSync(); toast(tr("Undone", "Ångrat", "Ongedaan gemaakt")); paintAny();
 }
@@ -6264,9 +6561,20 @@ function ownSet(id, v){
   const b = S.courses[id] || (S.courses[id] = freshCourse()), g = goalClean(b.goal), at = new Date().toISOString(), m = ownClean(v);
   const base = (g && g.base) || (g && g.aim) || "good", aim = (g && g.aim) || "good", say = (g && g.say) || "";
   b.goal = goalClean(m ? {aim, say, at, base, mins: m} : {none: true, aim, say, at, base});
-  const t = timeClean(S.time), owns = DATA.courses.filter(c => goalIn(c)).reduce((a, c) => a + ownMins(c), 0);
+  let owns = DATA.courses.filter(c => goalIn(c)).reduce((a, c) => a + ownMins(c), 0);
+  // a day has at most 14 hours (timeClean): own times adding up to more are cut back here, this plan's own, so your time
+  // isn't wiped (a day over 14 h isn't a time) and the Mac app's slider can't be asked for more than it holds
+  if(m && owns > 14 * 60){
+    const cut = Math.floor(Math.max(0, m - (owns - 14 * 60)) / 15) * 15;
+    b.goal = goalClean(cut >= 15 ? {aim, say, at, base, mins: cut} : {none: true, aim, say, at, base});
+    owns = DATA.courses.filter(c => goalIn(c)).reduce((a, c) => a + ownMins(c), 0);
+    toast(tr(`Your courses' own times can add up to 14 hours a day at most, so this one is ${fmtHours(ownMins(DATA.courses.find(c => c.id === id) || {id}) / 60)}.`,
+      `Dina kursers egna tider kan bli högst 14 timmar om dagen, så den här får ${fmtHours(ownMins(DATA.courses.find(c => c.id === id) || {id}) / 60)}.`,
+      `De eigen tijden van je cursussen kunnen samen hoogstens 14 uur per dag zijn, dus deze krijgt ${fmtHours(ownMins(DATA.courses.find(c => c.id === id) || {id}) / 60)}.`));
+  }
+  const t = timeClean(S.time);
   if(t && !t.none && owns > t.hours * 60){
-    S.time = timeClean(Object.assign({}, t, {hours: Math.ceil(owns / 15) / 4, at}));
+    S.time = timeClean(Object.assign({}, t, {hours: Math.min(14, Math.ceil(owns / 15) / 4), at})) || t;
     toast(tr(`Time a day is now ${fmtHours(S.time.hours)}: your courses' own times add up to that.`, `Tid om dagen är nu ${fmtHours(S.time.hours)}: dina kursers egna tider blir så mycket.`, `Tijd per dag is nu ${fmtHours(S.time.hours)}: de eigen tijden van je cursussen komen daarop uit.`));
   }
   timeTouched(); save(); if(REM.app) remSync(); paintAny();
@@ -6291,14 +6599,22 @@ async function timeSend(){
 /* the app's, taken: each part checked, a plan this page doesn't have left alone */
 function timeShareTake(j){
   if(!j || !(+j.at > (+S.timeShareAt || 0))) return false;
-  const at = new Date(+j.at).toISOString();
+  const at = new Date(+j.at).toISOString(), given = [];
   if(j.hours != null){ const was = timeClean(S.time), t = timeClean(Object.assign({}, was && !was.none ? was : {weekend: null, off: []}, {hours: +j.hours, at})); if(t) S.time = t; }
   Object.entries(j.own && typeof j.own === "object" ? j.own : {}).forEach(([id, v]) => {
     const c = DATA.courses.find(x => x.id === id); if(!c || deletedPlan(id) || typeof v !== "number") return;
     const b = S.courses[id] || (S.courses[id] = freshCourse()), g = goalClean(b.goal), aim = (g && g.aim) || "good", say = (g && g.say) || "", base = (g && g.base) || aim;
     const now = !aimOf(c) ? -1 : ownMins(c); if(now === v) return;
     b.goal = goalClean(v < 0 ? {none: true, aim, say, at, base} : {aim, say, at, base, mins: ownClean(v)});
+    if(v > 0) given.push(id);
   });
+  // a day has 14 hours at most (timeClean), as ownSet keeps it: own times from an app adding up to more are cut back,
+  // the last one it changed first, so Your time is never asked for a day longer than that (H-2)
+  { let over = DATA.courses.filter(c => goalIn(c)).reduce((a, c) => a + ownMins(c), 0) - 14 * 60;
+    given.slice().reverse().forEach(id => { if(over <= 0) return;
+      const b = S.courses[id], g = b && goalClean(b.goal); if(!g || g.none || !g.mins) return;
+      const cut = Math.floor(Math.max(0, g.mins - over) / 15) * 15; over -= g.mins - cut;
+      b.goal = goalClean(cut >= 15 ? Object.assign({}, g, {mins: cut}) : Object.assign({}, g, {none: true})); }); }
   // the weekend's hours and the weekdays off: only with your hours set (on Simeon's guess there's nothing to change)
   { const t = timeClean(S.time);
     if(t && !t.none && ("weekend" in j || Array.isArray(j.off))){
@@ -6550,7 +6866,8 @@ function manualSet(d, on){
   const R = CS().results, at = new Date().toISOString();
   dayQs(d).forEach(q => {
     if(on && !isDone(q.id)) R[q.id] = {done: true, manual: true, hits: [], hit: 0, tot: 0, at};
-    if(!on && R[q.id] && R[q.id].manual) delete R[q.id];
+    // taken back: a mark that says so (done: false), newer than the tick, so another device's copy of the tick doesn't bring it back
+    if(!on && R[q.id] && R[q.id].manual && R[q.id].done) R[q.id] = {done: false, manual: true, hits: [], hit: 0, tot: 0, at};
   });
   save(); if(REM.app) remSync(); render();
 }
@@ -6668,7 +6985,7 @@ function planClear(id){
 function clearCard(){
   if(onDemo()) return "";
   const c = C();
-  return setRow(tr("Start it again", "Börja om med den", "Opnieuw beginnen", "Voortgang wissen"), tr("Start this plan again from nothing done: your marks, flashcard reviews, mock and readings go. Your notes stay.",
+  return setRow(tr("Start it again", "Börja om med den", "Opnieuw beginnen"), tr("Start this plan again from nothing done: your marks, flashcard reviews, mock and readings go. Your notes stay.",
       "Börja om planen från början: dina poäng, flashcard-repetitioner, provtenta och läsningar försvinner. Dina anteckningar finns kvar.", "Begin dit plan opnieuw bij nul: je punten, flashcardherhalingen, proeftentamen en literatuur verdwijnen. Je aantekeningen blijven."),
     `<button class="ib danger" onclick="planClear('${c.id}')">${tr("Clear progress", "Rensa framsteg", "Voortgang wissen")}&hellip;</button>`);
 }
@@ -6995,16 +7312,19 @@ function vHome(){
       : shown.length ? tr("Pick a plan.", "Välj en plan.", "Kies een plan.") : tr("Every plan is hidden.", "Alla planer är dolda.", "Alle plannen zijn verborgen.")}
 </p>
   ${!DATA.courses.length && PHONE ? (linkOK() && !LINK.err ? "" : `<div class="gEmpty">${LINK.err ? `<b>${esc(LINK.err)}</b>`
-    : tr(`<b>Your plans come from Simeon on your Mac:</b>
-    <ol class="cvsSteps"><li>On your Mac, open Simeon, then <b>Settings</b> (the gear on the home screen).</li>
+    : tr(`<b>Your plans come from Simeon on your computer:</b>
+    <ol class="cvsSteps"><li>On your Mac or Windows PC, open Simeon, then <b>Settings</b> (the gear on the home screen).</li>
       <li>Under <b>On your iPad &amp; phone</b>, press <b>Set up your iPad or phone</b>.</li>
-      <li>Scan the code with this device's camera.</li></ol>`, `<b>Dina planer kommer från Simeon på din Mac:</b>
-    <ol class="cvsSteps"><li>Öppna Simeon på din Mac och sedan <b>Inställningar</b> (kugghjulet på startsidan).</li>
+      <li>Scan the code with this device's camera.</li></ol>
+    <p class="gNone">Don't have Simeon yet? <a href="/">Get it at getsimeon.com</a> · <a href="/demo">Try the demo</a></p>`, `<b>Dina planer kommer från Simeon på din dator:</b>
+    <ol class="cvsSteps"><li>Öppna Simeon på din Mac eller Windows-dator och sedan <b>Inställningar</b> (kugghjulet på startsidan).</li>
       <li>Under <b>På din iPad och i mobilen</b> trycker du på <b>Ställ in din iPad eller mobil</b>.</li>
-      <li>Skanna koden med enhetens kamera.</li></ol>`, `<b>Je plannen komen van Simeon op je Mac:</b>
-    <ol class="cvsSteps"><li>Open Simeon op je Mac, en dan <b>Instellingen</b> (het tandwiel op het beginscherm).</li>
+      <li>Skanna koden med enhetens kamera.</li></ol>
+    <p class="gNone">Har du inte Simeon än? <a href="/sv">Skaffa den på getsimeon.com</a> · <a href="/demo">Prova demon</a></p>`, `<b>Je plannen komen van Simeon op je computer:</b>
+    <ol class="cvsSteps"><li>Open Simeon op je Mac of Windows-pc, en dan <b>Instellingen</b> (het tandwiel op het beginscherm).</li>
       <li>Kies onder <b>Op je iPad en telefoon</b> voor <b>Je iPad of telefoon instellen</b>.</li>
-      <li>Scan de code met de camera van dit apparaat.</li></ol>`)}</div>`) : DATA.courses.length ? "" : `<div class="gEmpty">${tr(`
+      <li>Scan de code met de camera van dit apparaat.</li></ol>
+    <p class="gNone">Heb je Simeon nog niet? <a href="/nl">Download het op getsimeon.com</a> · <a href="/demo">Probeer de demo</a></p>`)}</div>`) : DATA.courses.length ? "" : `<div class="gEmpty">${tr(`
     <b>Simeon builds a plan from a Canvas course:</b>
     <ol class="cvsSteps">
       <li>Export the course with the <b>Missing a course?</b> card below.</li>
@@ -7094,6 +7414,7 @@ function sittingsOf(id){ const a = (S.courses[id] || {}).sittings; return Array.
 function seasonLast(id){ const a = sittingsOf(id); return a.length ? a[a.length - 1] : null; }
 /* Last time, for a plan: the questions done and the marks got */
 function seasonLastLine(s){
+  s = {done: +s.done || 0, total: +s.total || 0, got: +s.got || 0, of: +s.of || 0};   // numbers, whatever came in
   const pct = s.of ? Math.round(100 * s.got / s.of) : null;
   return tr(`Last time: ${s.done} of ${s.total} questions`, `Förra gången: ${s.done} av ${s.total} frågor`, `Vorige keer: ${s.done} van ${s.total} vragen`) + (pct === null ? "" : ` · ${pct}%`);
 }
@@ -7101,6 +7422,7 @@ function seasonLastLine(s){
 function qPast(q){
   const a = sittingsOf(C().id); let m = null;
   for(let i = a.length - 1; i >= 0 && !m; i--) m = (a[i].marks || {})[q.id] || null;
+  if(m) m = [+m[0] || 0, +m[1] || 0];
   return m ? `<p class="qPast">${tr(`Last time: ${m[0]} of ${m[1]} marks`, `Förra gången: ${m[0]} av ${m[1]} poäng`, `Vorige keer: ${m[0]} van ${m[1]} punten`)}</p>` : "";
 }
 function seasonBringOpen(id){ SEASONB = {id, date: "", clean: true}; SEASONP = true; SEASONE = true; paintAny(); }
@@ -7132,13 +7454,14 @@ function seasonBring(){
   SEASONB = null; SEASOND = null; SEASONP = false; save(); paintAny();
   toast(tr(`${planShort(c)} is back`, `${planShort(c)} är tillbaka`, `${planShort(c)} is terug`));
 }
-function seasonLeave(id){ youAim(id, ""); }
 function seasonBack(id){ const g = goalClean((S.courses[id] || {}).goal); youAim(id, (g && g.aim) || "good"); }
 /* the plan an exam written down is about: its name, the plan's subject, code or title, the same or one inside the other */
-function seasonMatch(name, plans){
+function seasonMatch(name, plans, exact){
   const n = seasonNorm(name); if(n.length < 3) return null;
-  return (plans || seasonPlans()).find(c => [c.subject, c.code, c.title].some(x => { const m = seasonNorm(x);
-    return m.length >= 3 && (m === n || (Math.min(m.length, n.length) >= 4 && (m.includes(n) || n.includes(m)))); })) || null;
+  const list = plans || seasonPlans(), same = c => [c.subject, c.code, c.title].some(x => seasonNorm(x) === n);
+  // the same name first; one name inside the other only after that ("Statistics I" inside "Statistics II"), and never when `exact`
+  return list.find(same) || (exact ? null : list.find(c => [c.subject, c.code, c.title].some(x => { const m = seasonNorm(x);
+    return m.length >= 3 && Math.min(m.length, n.length) >= 4 && (m.includes(n) || n.includes(m)); }))) || null;
 }
 /* A plan built for an exam written down takes over from it, and its date if the plan has none. True when something changed.
    Only a plan built that day or later can: its history's first entry, a dated build. A plan that was already there never does,
@@ -7180,7 +7503,13 @@ function seasonAdd(){
   const d = SEASOND || {}, name = String(d.name || "").trim(), date = isoDay(String(d.date || "")) ? d.date : "";
   if(!name){ toast(tr("Write the exam's name first", "Skriv tentans namn först", "Schrijf eerst de naam van het tentamen")); return; }
   if(date && date < isoNow()){ toast(tr("That date has passed", "Det datumet har varit", "Die datum is al geweest")); return; }
-  const c = seasonMatch(name, seasonPlans().concat(seasonPlans(true)));
+  const all = seasonPlans().concat(seasonPlans(true));
+  let c = seasonMatch(name, all, true);
+  // only like a plan's name ("Statistics I" and Statistics II, "Finance" and Corporate Finance): asked, not taken for it
+  const like = !c && seasonMatch(name, all);
+  if(like && typeof confirm === "function" && confirm(tr(`Is “${name.slice(0, 80)}” your ${planShort(like)} exam? OK moves that plan's exam${date ? " to this date" : ""}; Cancel adds it as an exam of its own.`,
+      `Är ”${name.slice(0, 80)}” din tenta i ${planShort(like)}? OK flyttar den planens tenta${date ? " till det här datumet" : ""}; Avbryt lägger till den som en egen tenta.`,
+      `Is “${name.slice(0, 80)}” je tentamen voor ${planShort(like)}? OK verplaatst het tentamen van dat plan${date ? " naar deze datum" : ""}; Annuleren voegt het toe als een eigen tentamen.`))) c = like;
   if(c){ if(date && date !== examDateOf(c)) adjApply("exam", date, c); if(!aimOf(c)) seasonBack(c.id); toast(tr(`That's ${planShort(c)}, already on the list`, `Det är ${planShort(c)}, som redan finns på listan`, `Dat is ${planShort(c)}, al op de lijst`)); }
   else seasonPut(seasonOf().exams.concat([{id: "x" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: name.slice(0, 80), date, at: isoNow()}]));
   SEASOND = null; paintAny();
@@ -7398,8 +7727,15 @@ async function calSyncSend(force){
   if(force !== true && (sig === CALSYNC.sig || sig === CALSYNC.tried)) return;
   CALSYNC.busy = true; CALSYNC.tried = sig; if(force === true) calSyncPaint();
   try{
-    const r = await fetch(ASK_URL + "/calendar", {method: "POST", headers: {"Content-Type": "application/json", "X-Simeon": PAGE_KEY}, body: JSON.stringify({events})});
+    // turnOn only when pressed here (the switch, Try again): the app refuses a list without it while it's off, so a tab
+    // that hasn't heard it was switched off can't switch it back on (H-10)
+    const r = await fetch(ASK_URL + "/calendar", {method: "POST", headers: {"Content-Type": "application/json", "X-Simeon": PAGE_KEY},
+      body: JSON.stringify(force === true ? {events, turnOn: true} : {events})});
     const j = await r.json().catch(() => ({}));
+    if(r.status === 409 && j.why === "off"){      // switched off elsewhere: this page follows, as calSyncFollow does
+      S.seasonCal = Object.assign(seasonCalOf(), {sync: false}); CALSYNC.err = ""; CALSYNC.sig = CALSYNC.tried = "";
+      CALSYNC.busy = false; save(); paintAny(); return;
+    }
     if(!r.ok) CALSYNC.err = j.why === "denied" ? tr("Simeon isn't allowed in your calendar. On your Mac, open System Settings → Privacy & Security → Calendars, give Simeon full access, then press Try again.",
         "Simeon får inte komma åt din kalender. Öppna Systeminställningar → Integritet och säkerhet → Kalendrar på din Mac, ge Simeon full åtkomst och tryck sedan på Försök igen.",
         "Simeon mag niet bij je agenda. Open op je Mac Systeeminstellingen → Privacy en beveiliging → Agenda's, geef Simeon volledige toegang en kies dan Opnieuw proberen.")
@@ -7730,7 +8066,26 @@ function dayLog(){
 /* the dates studied on, with how much (questions and cards), for the streak */
 function studiedDates(){ const L = dayLog(), o = {}; Object.keys(L).forEach(d => { const k = (L[d].n || 0) + (L[d].c || 0); if(k > 0) o[d] = k; }); return o; }
 /* what the streak needs besides the dates: your days off, and the freezes the old rule gave */
-function streakRule(){ const t = timeOf(); return {off: t ? t.off.slice() : [], away: awayOf(), grant: freezeOf().grant.slice()}; }
+/* Days off apply to the streak's past too, so changing them (or Remove, back to Simeon's guess) would rewrite it: a day
+   that was off, not studied, becomes a missed one. So when they change, the days of the streak as it stood that were off
+   then, or frozen, are kept as freezes given (S.freeze.grant, which the apps' streaks read too), and the streak stays. */
+function streakRule(){
+  const t = timeOf(), off = t ? t.off.slice().sort() : [], f = freezeOf(), was = Array.isArray(f.off) ? f.off : null;
+  if(was && was.join() !== off.join()){
+    const dates = studiedDates(), today = isoNow(), before = streakOf(dates, today, {off: was, away: awayOf(), grant: f.grant.slice()});
+    if(before.days && before.start){
+      const add = [];
+      for(let d = before.start, i = 0; d < today && i < 4000; i++){
+        if(!((dates[d] || 0) > 0) && was.indexOf(new Date(d + "T12:00:00").getDay()) >= 0) add.push(d);
+        const n = new Date(d + "T12:00:00"); n.setDate(n.getDate() + 1); d = isoOf(n);
+      }
+      const more = add.filter(d => f.grant.indexOf(d) < 0);
+      if(more.length) f.grant = f.grant.concat([...new Set(more)]).sort();
+    }
+  }
+  if(!was || was.join() !== off.join()) f.off = off;
+  return {off, away: awayOf(), grant: f.grant.slice()};
+}
 function streakNow(){ return streakOf(studiedDates(), isoNow(), streakRule()); }
 /* ---- the heatmap ----
    Every day of the term as a square, GitHub's way: Monday to Sunday down, the weeks across. How bright: with your time
@@ -8102,8 +8457,11 @@ function openDay(id, day){
 
 /* Marks saved from a chat with Claude or Codex (simeon-mcp's save_mark), which the Mac app keeps until this page
    takes them (ChatMarks.swift): into progress as if ticked here, the newest mark for a question winning, as a mark
-   from another device would. Only a question this Simeon has, with as many points as it has; the rest are let go. */
-const CHAT_VIA = ["Claude", "Codex", "ChatGPT"];
+   from another device would. Only a question this Simeon has, with as many points as it has. The app is told a mark
+   is taken (and lets it go) only once it's in progress here, or can never be: not a mark at all, a plan deleted here, or
+   a month old. One for a plan or a question this page doesn't have yet (a tab from before an update or a new plan)
+   waits in the app for a page that has it (H-7). */
+const CHAT_VIA = ["Claude", "Codex", "ChatGPT"], CHAT_MARK_WAIT = 30 * 864e5;
 async function chatMarksTake(){
   try{
     const r = await fetch(ASK_URL + "/marks", {headers:{"X-Simeon": PAGE_KEY}});
@@ -8114,10 +8472,14 @@ async function chatMarksTake(){
     let n = 0, via = "Claude";
     marks.forEach(m => {
       if(!m || typeof m.id !== "string") return;
-      done.push(m.id);
+      const when = /^\d{4}-\d\d-\d\dT/.test(String(m.at || "")) ? Date.parse(m.at) : NaN;
+      // never a mark, whoever opens it: let go now
+      if(!isFinite(when) || !Array.isArray(m.hits) || !m.hits.length || !m.hits.every(h => typeof h === "boolean")
+         || typeof m.plan !== "string" || deletedPlan(m.plan)) return void done.push(m.id);
       const c = DATA.courses.find(x => x.id === m.plan), q = c && (c.questions || []).find(x => x.id === m.q);
-      if(!q || deletedPlan(c.id) || !Array.isArray(m.hits) || m.hits.length !== q.points.length
-         || !m.hits.every(h => typeof h === "boolean") || !/^\d{4}-\d\d-\d\dT/.test(String(m.at || ""))) return;
+      // not for this page (yet): left in the app for a page that has it, for a month
+      if(!q || m.hits.length !== q.points.length){ if(Date.now() - when > CHAT_MARK_WAIT) done.push(m.id); return; }
+      done.push(m.id);
       via = CHAT_VIA.indexOf(m.via) >= 0 ? m.via : "Claude";
       const res = got[c.id] = got[c.id] || {results:{}};
       res.results[q.id] = {done:true, hits:m.hits.slice(), hit:m.hits.filter(Boolean).length, tot:q.points.length,
@@ -8834,11 +9196,17 @@ function vQ(){
    numbers. No AI and no data of its own; a number worked out in the head appears nowhere else, and the label
    offers to ask Simeon. Nothing shows until a number is tapped. */
 const NUM_RE = /(?<![\w.,\/])[-\u2212]?\d{1,3}(?:[ \u00a0\u202f\u2009]\d{3})+(?:[.,]\d+)?(?![\w])|(?<![\w.,\/])[-\u2212]?\d+(?:[.,]\d+)?(?![\w])/g;
+/* which mark is the decimal point (as the engine's traces._separators, which must agree): with both '.' and ',' the
+   last one is ("1.234,56", "1,234.56"); a comma after a leading 0 is one ("0,125"); a lone ",ddd", or more than one of
+   a mark, groups thousands */
+function numSep(s){
+  const dot = s.lastIndexOf("."), comma = s.lastIndexOf(",");
+  if(dot >= 0 && comma >= 0) return comma > dot ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+  if(comma >= 0) return (s.split(",").length > 2 || (/,\d{3}$/.test(s) && !/^-?0,/.test(s))) ? s.replace(/,/g, "") : s.replace(",", ".");
+  return s.split(".").length > 2 ? s.replace(/\./g, "") : s;
+}
 function numNorm(raw){
-  let s = String(raw).replace(/\u2212/g, "-").replace(/[ \u00a0\u202f\u2009]/g, "");
-  const commas = (s.match(/,/g) || []).length;
-  if(s.includes(".") || commas > 1 || /,\d{3}$/.test(s)) s = s.replace(/,/g, "");   // commas grouping thousands
-  else s = s.replace(",", ".");                                                     // a decimal comma
+  const s = numSep(String(raw).replace(/\u2212/g, "-").replace(/[ \u00a0\u202f\u2009]/g, ""));
   const n = parseFloat(s);
   return isFinite(n) ? String(n) : "";
 }
@@ -9534,123 +9902,6 @@ function finishQ(id){
   else go('day',{day: run.day});
 }
 
-/* ------- models ------- */
-function vModels(){
-  return `<h2 class="pg">IS · MP · AS · AD</h2>
-  <p class="sub">Roughly 43 of the 75 marks. B1 and B3 have used these models in all six papers, 2021–2026.</p>
-
-  <div class="card">
-    <h3 style="margin-top:0">The three equations</h3>
-    <div class="eq">IS:        ỹ_t = ā − b̄ (R_t − r̄)</div>
-    <div class="eq">MP:        R_t = r̄ + m̄ (π_t − π*)</div>
-    <div class="eq">Phillips:  π_t = π_{t−1} + v̄ ỹ_t + ō_t</div>
-    <div class="eq">AD (sub MP into IS):  ỹ_t = ā − b̄ m̄ (π_t − π*)</div>
-  </div>
-
-  <div class="card">
-    <h3 style="margin-top:0">What is inside ā and b̄</h3>
-    <p style="font-size:14.5px;margin-top:0">Write every demand component as a share of potential output:</p>
-    <div class="eq">C/Y*  = a_c  − b_c(R − r̄)
-I/Y*  = a_i  − b_i(R − r̄)
-G/Y*  = a_g
-NX/Y* = a_nx − b_nx(R − r̄)</div>
-    <p style="font-size:14.5px">Sum them, impose that shares total 1 at potential, and collect:</p>
-    <div class="eq">ā = a_c + a_i + a_g + a_nx − 1        b̄ = b_c + b_i + b_nx</div>
-    <ul class="tight" style="font-size:14.5px">
-      <li><b>ā</b> is the demand-shock parameter. Every story about demand rising or falling is a story about ā.</li>
-      <li><b>b̄</b> is the interest sensitivity. Bigger b̄ ⇒ flatter IS and AD ⇒ monetary policy is more powerful.</li>
-      <li>Do not forget the <b>−1</b>. It is the single most common algebra slip on this question.</li>
-    </ul>
-    <h4>The five derivation steps <span style="font-weight:400;color:var(--mut);font-size:12.5px">— asked directly in 2021 B3(a) and 2025 B1(a)</span></h4>
-    <ol class="tight" style="font-size:14.5px">
-      <li>Write each demand component as a share of potential output.</li>
-      <li>Impose Y = C + I + G + NX and divide by Y*.</li>
-      <li>Note (Y − Y*)/Y* = ỹ, so the left side becomes 1 + ỹ.</li>
-      <li>Collect constants into ā (with the −1) and interest coefficients into b̄.</li>
-      <li>State the result: ỹ = ā − b̄(R − r̄).</li>
-    </ol>
-    <div class="note">If the question adds an extra term — euro savings in 2021 B3, interest-sensitive
-    consumption in 2025 B1 — say explicitly whether it enters <b>ā</b> (if it multiplies a foreign or exogenous
-    variable) or <b>b̄</b> (if it multiplies the domestic rate). That distinction is worth marks on its own.</div>
-  </div>
-
-  <div class="card">
-    <h3 style="margin-top:0">Phillips curve intuition</h3>
-    <ul class="tight" style="font-size:14.5px">
-      <li><b>π_{t−1}</b> — adaptive expectations baked into wage and price setting.</li>
-      <li><b>v̄ ỹ</b> — a positive gap tightens markets, raises marginal costs, so prices rise faster.</li>
-      <li><b>ō</b> — cost shocks: oil, tariffs, supply chains, exchange-rate pass-through.</li>
-    </ul>
-    <div class="note"><b>The empirical point examiners keep testing:</b> v̄ is <b>small</b> — the Phillips curve
-    is flat. The Riksbank study assigned in the course makes this point for Sweden. So when asked whether an
-    inflation move could have come from the output gap alone, the answer is usually no — you need a cost shock.
-    Cite this explicitly; it was decisive in 2022 B3(d) and 2024 B3(c).</div>
-  </div>
-
-  <h3>The canonical shocks</h3>
-  <p class="sub">Each one with its parameter translation and a diagram checklist. Marks are awarded for correctly
-  labelled diagrams even when the prose is thin.</p>
-  ${C().shocks.map((s,i)=>`
-    <div class="card">
-      <div style="display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
-        <h4 style="margin:0;font-size:16px">${esc(s.name)}</h4>
-        <span class="src">${esc(s.src)}</span>
-        ${s.src.includes("NEW")?`<span class="badge new">new in 2026</span>`:""}
-      </div>
-      <div class="kv" style="margin-bottom:12px">
-        <b>Trigger</b><span>${esc(s.trigger)}</span>
-        <b>Parameters</b><span>${esc(s.params)}</span>
-        <b>Curves</b><span><b>${esc(s.curves)}</b></span>
-        <b>If policy sleeps</b><span>${esc(s.unchanged)}</span>
-        <b>Optimal policy</b><span>${esc(s.policy)}</span>
-      </div>
-      <h4 style="margin-bottom:6px">Your diagram must contain</h4>
-      ${s.diagram.map((d,j)=>{
-        const k=i+"_"+j, on=CS().shockSeen[k];
-        return `<label class="mp ${on?"hit":""}"><input type="checkbox" ${on?"checked":""}
-          onchange="CS().shockSeen['${k}']=this.checked;save();render()"><span>${esc(d)}</span></label>`;
-      }).join("")}
-    </div>`).join("")}
-
-  <div class="card">
-    <h3 style="margin-top:0">Deriving a modified AD curve</h3>
-    <span class="badge warn">2025 B3(f) and 2026 B3(e) — two years running</span>
-    <p style="font-size:14.5px">The last part of B3 now asks you to re-derive AD under a non-standard policy
-    rule. This recipe works for any rule they invent.</p>
-    <ol class="tight" style="font-size:14.5px">${derivSteps()}</ol>
-    <div class="note"><b>The general lesson, worth stating explicitly:</b> adding any term that responds to a
-    variable which itself depends on R makes AD <b>steeper</b> and makes shifts <b>smaller</b>, because the
-    central bank is now leaning against a second margin. Report both effects — they are separate marks.</div>
-    <h4 style="margin-top:20px">Worked examples</h4>
-    ${C().deriv.worked.map(w=>`
-      <div style="border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:11px">
-        <div style="display:flex;gap:9px;align-items:center;margin-bottom:8px">
-          <b>${esc(w.name)}</b><span class="src">${esc(w.src)}</span></div>
-        <div class="eq">${esc(w.rule)}</div>
-        ${w.work.map(x=>`<div class="eq" style="margin:4px 0">${esc(x)}</div>`).join("")}
-        <p style="font-size:14px;margin:9px 0 4px"><b>Result:</b> ${esc(w.result)}</p>
-        <p style="font-size:14px;margin:0;color:var(--mut)"><b>Interpretation:</b> ${esc(w.interp)}</p>
-      </div>`).join("")}
-  </div>
-
-  <div class="card">
-    <h3 style="margin-top:0">Shock identification — the decision table</h3>
-    <table class="ftab">
-      <tr><td><b>ỹ ↑ and π ↑</b></td><td>AD shifted RIGHT — positive demand shock (ā ↑)</td></tr>
-      <tr><td><b>ỹ ↓ and π ↓</b></td><td>AD shifted LEFT — negative demand shock (ā ↓)</td></tr>
-      <tr><td><b>ỹ ↓ and π ↑</b></td><td>AS shifted UP — positive cost shock (ō &gt; 0)</td></tr>
-      <tr><td><b>ỹ ↑ and π ↓</b></td><td>AS shifted DOWN — negative cost shock (ō &lt; 0)</td></tr>
-      <tr><td><b>Neither fits</b></td><td>BOTH curves shifted — say so and identify each</td></tr>
-    </table>
-    <div class="note"><b>The caveat that earns marks:</b> you cannot identify shocks without taking a stand on
-    the slopes. Compute the slope implied by assuming no shift; if it is inconsistent across periods, a shift
-    must have occurred. The 2024 answer key does exactly this — no shift in 20–21 requires a slope of −1.1/3,
-    but no shift in 22–23 requires −1.9/0.6. They differ, so AD must have moved.</div>
-    <button class="ib pri" style="margin-top:12px" onclick="go('cases')">Practise on the real datasets →</button>
-  </div>`;
-}
-function derivSteps(){ return C().deriv.steps.map(s=>`<li>${s.replace(/</g,"&lt;")}</li>`).join(""); }
-
 /* ------- worked examples -------
    The homework solutions, reorganised. Each one leads with the technique it
    teaches, because that is the part that transfers to the exam; the numbers
@@ -9739,42 +9990,6 @@ function wxCard(w){
       ${seen?`<button class="ib" onclick="wxMark('${w.id}',false)">${tr("Mark unopened", "Markera som oöppnad", "Markeer als ongeopend")}</button>`:""}
     </div>
   </div>`;
-}
-
-/* ------- country cases ------- */
-function vCases(){
-  return `<h2 class="pg">Country Cases</h2>
-  <p class="sub">All five AS-AD datasets that have appeared as question B3, with the official shock readings.
-  Work out each transition yourself before revealing.</p>
-  ${C().cases.map((c,ci)=>`
-    <div class="card">
-      <div style="display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:11px">
-        <h3 style="margin:0">${esc(c.country)}</h3>
-        <span class="src">${esc(c.src)}</span>
-        <span class="badge">target ${c.target}%</span>
-      </div>
-      <table class="dt"><tr><th>Year</th><th>GDP gap</th><th>Inflation</th><th>vs target</th></tr>
-      ${c.rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1].toFixed(1)}</td><td>${r[2].toFixed(1)}</td>
-        <td style="color:${r[2]>c.target?'var(--red)':'var(--green)'}">${(r[2]-c.target>0?"+":"")+(r[2]-c.target).toFixed(1)}</td></tr>`).join("")}
-      </table>
-      <div class="writing">For each consecutive pair: which curve moved, in which direction, and what does that
-      require you to assume about the slopes? Write it out before revealing.</div>
-      ${c.reading.map((rd,ri)=>{
-        const k=ci+"_"+ri, on=CS().caseSeen[k];
-        return `<div style="border:1px solid var(--line);border-radius:9px;padding:11px 14px;margin-bottom:7px">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-            <b style="font-size:14.5px">${esc(rd[0])}</b>
-            <button class="ib" onclick="CS().caseSeen['${k}']=!CS().caseSeen['${k}'];save();render()">
-              ${on?"Hide":"Reveal"}</button></div>
-          ${on?`<p style="font-size:14px;margin:9px 0 0;color:var(--ink)">${esc(rd[1])}</p>`:""}
-        </div>`;}).join("")}
-      <button class="ib pri" style="margin-top:8px" onclick="openCaseQ(${jsq(c.src)})">Open the full question →</button>
-    </div>`).join("")}`;
-}
-function openCaseQ(src){
-  const m = src.match(/(\d{4})\s+(\S+)/);
-  const q = C().questions.find(x=>x.year==m[1] && x.num===m[2]);
-  if(q) go('q',{id:q.id}); else toast(tr("Question not in bank", "Frågan finns inte i banken", "Vraag niet in de vragenbank"));
 }
 
 /* ------- practice ------- */
@@ -10391,6 +10606,7 @@ const CHEAT_PRESETS = [
 function cheatState(id){ const b = id ? (S.courses[id] || (S.courses[id] = freshCourse())) : CS(); if(!b.cheat || typeof b.cheat !== "object") b.cheat = {}; const c = b.cheat;
   if(!c.opts) c.opts = {pages: 2, cols: 3, size: "s", presets: ["formulas", "methods", "traps"], topics: [], focus: ""};
   if(!c.opts.font) c.opts.font = "simeon";              // Simeon's own type, unless they choose another
+  if(c.sheet && !c.sheet.plain) cheatMend(c.sheet);
   return c; }
 function cheatOn(){ return !PHONE; }
 function cheatSafe(h){
@@ -10405,12 +10621,33 @@ function cheatHTML(sh, o, editable){
       ${(sec.items || []).map((it, j) => `<p${editable && CHEAT.changed && CHEAT.changed.has(i + "," + j) ? ' class="csNew"' : ""}><b${ed(i, j, "k")}>${cheatSafe(it.k)}</b> <span${ed(i, j, "v")}>${cheatSafe(it.v)}</span></p>`).join("")}</section>`).join("")}
   </div>`;
 }
+/* What a line holds is its text, with only the few tags it may have (b, i, sup, sub, br) as tags: cheatHTML escapes it
+   when it's drawn. The edited line is read back the same way: its tags kept, everything else as the characters it shows.
+   (Before, it was kept escaped and escaped again when drawn: every click in and out made "don't" into "don&#39;t", then
+   "don&amp;#39;t", and so on.) */
+function cheatUnesc(h){
+  return String(h).replace(/&(nbsp|lt|gt|quot|apos|amp|#39|#x27|#34);/g, (m, e) => ({nbsp: " ", lt: "<", gt: ">", quot: '"', apos: "'", amp: "&", "#39": "'", "#x27": "'", "#34": '"'}[e]));
+}
+function cheatRead(el){
+  return cheatUnesc(String(el.innerHTML || "").replace(/<(?!\/?(b|i|sup|sub|br)\b)[^>]*>/gi, "")
+    .replace(/<(\/?)(b|i|sup|sub|br)\b[^>]*>/gi, (m, sl, t) => `<${sl}${t.toLowerCase()}>`)).replace(/\u00a0/g, " ").trim();
+}
+/* A sheet edited before this: each of its lines unescaped as often as it was escaped (at most a few times), once. */
+function cheatMend(sh){
+  if(!sh || sh.plain) return;
+  const fix = v => { let x = String(v == null ? "" : v); for(let n = 0; n < 6 && /&(amp|lt|gt|quot|#39);/.test(x); n++) x = cheatUnesc(x); return x; };
+  (sh.sections || []).forEach(sec => (sec.items || []).forEach(it => { if(it && typeof it.v === "string") it.v = fix(it.v); }));
+  sh.plain = 1;
+}
 function cheatEdit(i, j, f, el){
   const sh = cheatState().sheet; if(!sh) return;
-  const v = cheatSafe(el.innerHTML.replace(/<(?!\/?(b|i|sup|sub|br)\b)[^>]*>/gi, "").replace(/&nbsp;/g, " ")).replace(/&amp;(lt|gt|amp);/g, "&$1;");
-  if(f === "t") sh.title = el.textContent.trim();
-  else if(f === "h"){ if(sh.sections[i]) sh.sections[i].h = el.textContent.trim(); }
-  else if(sh.sections[i] && sh.sections[i].items[j]) sh.sections[i].items[j][f] = f === "k" ? el.textContent.trim() : v;
+  const sec = sh.sections[i], it = sec && sec.items[j];
+  const now = f === "t" ? sh.title : f === "h" ? (sec || {}).h : it ? it[f] : undefined;
+  const v = f === "v" ? cheatRead(el) : String(el.textContent || "").trim();
+  if(now === undefined || v === String(now == null ? "" : now)) return;      // clicked in and out: nothing to save
+  if(f === "t") sh.title = v;
+  else if(f === "h") sec.h = v;
+  else it[f] = v;
   sh.edited = Date.now(); save(); cheatPagesPaint();
 }
 /* About how many A4 pages it fills: the sheet flowed into one column of the printed width. */
@@ -10471,6 +10708,7 @@ async function cheatMake(change){
     const reply = String(sh.reply || "").trim().slice(0, 2000); delete sh.reply;
     // into the plan's save as it is now: another tab may have saved meanwhile (and S with it)
     const now = cheatState(cid), before = now.sheet;
+    sh.plain = 1;                                  // its lines as text, with only their tags (cheatMend)
     const d = before ? cheatDiff(before, sh) : null;
     const same = d && !d.added && !d.changed && !d.removed && (before.title || "") === (sh.title || "");
     if(!same){
@@ -11245,7 +11483,8 @@ function vSettings(){
   <div class="card"><h3 style="margin-top:0">${tr("Backup", "Säkerhetskopia", "Back-up")}</h3>
     ${setRow(tr("A file of your progress", "En fil med dina framsteg", "Een bestand met je voortgang"), tr(`Before clearing browsing data, or to move to another computer.`, `Innan du rensar webbdata, eller för att flytta till en annan dator.`, `Voordat je browsegegevens wist, of om naar een andere computer te gaan.`), `<button class="ib pri${HEALTH.ok===false ? " now" : ""}" onclick="expJSON()">${tr("Export progress", "Exportera framsteg", "Voortgang exporteren")}</button>
       <label class="ib" style="cursor:pointer">${tr("Import progress", "Importera framsteg", "Voortgang importeren")}
-        <input type="file" accept="application/json" style="display:none" onchange="impJSON(this)"></label>`)}
+        <input type="file" accept="application/json" style="display:none" onchange="impJSON(this)"></label>${importUndoAt()
+        ? ` <button class="ib" onclick="importUndo()" title="${esc(tr("Back to how this browser was before the import of ", "Tillbaka till hur den här webbläsaren var före importen ", "Terug naar hoe deze browser was vóór de import van ") + backupWhen(importUndoAt()))}">${tr("Undo the import", "Ångra importen", "Import ongedaan maken")}</button>` : ""}`)}
     ${setRow(tr("Storage", "Lagring", "Opslag"), `<span style="color:${HEALTH.ok===false?'var(--red)':'var(--green)'}">${HEALTH.ok===false?tr("Not saving — ", "Sparar inte – ", "Slaat niet op — ")+esc(HEALTH.why):tr("Saving", "Sparar", "Slaat op")}</span>${HEALTH.lastSave?" · "+tr("last save", "senast sparat", "laatst opgeslagen")+" "+esc(timeAgo(HEALTH.lastSave)):""}`, "")}
     <details class="quietMore"${HEALTH.ok===false?" open":""}><summary>${tr("Storage details", "Lagringsdetaljer", "Opslagdetails")}</summary>
     <div class="kv" style="font-size:14px">
@@ -11305,8 +11544,14 @@ function vSettings(){
     <div class="setMain">${groups.map(g => setGroup(g[0], g[1], g[2], g[3], g[0] === cur)).join("")}</div>
   </div>`;
 }
+/* What a progress file carries: everything but what belongs to this browser alone. The phone link's key and the recovery
+   code open the student's copies on getsimeon.com, so a file sent to someone (a friend helping move computers, a bug
+   report) mustn't hand them over; which browser this is, and the name and photo the phone was given, are this device's.
+   An older file that has them is read without them (importCheck), and every way a copy comes back in keeps this browser's. */
+const LOCAL_ONLY = ["phone", "recover", "browser", "me"];
+function exportState(){ const o = Object.assign({}, S); LOCAL_ONLY.forEach(k => delete o[k]); return o; }
 function expJSON(){
-  const blob=new Blob([JSON.stringify(S,null,2)],{type:"application/json"});
+  const blob=new Blob([JSON.stringify(exportState(),null,2)],{type:"application/json"});
   const a=document.createElement("a");
   a.href=URL.createObjectURL(blob);
   a.download="simeon-progress-"+String(C().code||C().id).replace(/[^A-Za-z0-9-]/g,"")+"-"+new Date().toISOString().slice(0,10)+".json";
@@ -11315,12 +11560,72 @@ function expJSON(){
   CS().exportedCount=C().questions.filter(q=>isDone(q.id)).length;
   save(); toast(tr("Backup downloaded", "Säkerhetskopian är nedladdad", "Back-up gedownload")); render();
 }
+/* Import progress: the file checked (a Simeon progress file, not any JSON), asked about, then merged the way Restore… merges
+   (backupRestore: every mark keeps its newest, so nothing newer here is lost), with a copy of this browser as it was kept
+   beside the save (KEY + "_before_import") until the next import, so Undo the import can put it back. Before, the file
+   replaced everything without asking: last week's export wiped every mark since, and the wrong file wiped all of it. */
+const IMPORT_UNDO_DAYS = 30;
+function importCheck(text){
+  let o; try{ o = JSON.parse(text); }catch(e){ return null; }
+  if(!o || typeof o !== "object" || Array.isArray(o)) return null;
+  const isObj = v => v && typeof v === "object" && !Array.isArray(v);
+  if(!isObj(o.courses) && !isObj(o.results)) return null;           // a save from before plans were kept apart had results at the top
+  LOCAL_ONLY.forEach(k => delete o[k]);
+  return o;
+}
 function impJSON(inp){
   const f=inp.files[0]; if(!f) return;
   const r=new FileReader();
-  r.onload=e=>{ try{ S=Object.assign(fresh(),JSON.parse(e.target.result)); save(); applyTheme(); render();
-    toast(tr("Imported", "Importerat", "Geïmporteerd")); }catch(err){ toast(tr("Could not read that file", "Kunde inte läsa filen", "Kon dat bestand niet lezen")); } };
+  r.onload=e=>{ try{ inp.value = ""; }catch(x){} importText(String(e.target.result || ""), f.lastModified); };
+  r.onerror=()=>toast(tr("Could not read that file", "Kunde inte läsa filen", "Kon dat bestand niet lezen"));
   r.readAsText(f);
+}
+function importText(text, modified){
+  const o = importCheck(text);
+  if(!o){ toast(tr("That isn't a Simeon progress file", "Det är ingen fil med Simeon-framsteg", "Dat is geen Simeon-voortgangsbestand")); return false; }
+  const when = modified ? backupWhen(modified) : "", n = progressCount(o), here = progressCount(S);
+  if(!confirm(when
+      ? tr(`Bring in the progress from this file, saved ${when} (${n} things)?\n\nYour progress here (${here} things) is kept: each mark keeps its newest, so anything newer here stays, and the file's newer marks and settings take the place of older ones. A copy of this browser as it is now is kept, so you can undo it.`,
+           `Hämta in framstegen från den här filen, sparad ${when} (${n} saker)?\n\nDina framsteg här (${here} saker) finns kvar: varje poäng behåller sin nyaste, så allt nyare här stannar, och filens nyare poäng och inställningar ersätter äldre. En kopia av webbläsaren som den är nu sparas, så du kan ångra det.`,
+           `De voortgang uit dit bestand binnenhalen, opgeslagen ${when} (${n} dingen)?\n\nJe voortgang hier (${here} dingen) blijft: elk punt houdt zijn nieuwste, dus alles wat hier nieuwer is blijft, en de nieuwere punten en instellingen uit het bestand komen in de plaats van oudere. Een kopie van deze browser zoals hij nu is wordt bewaard, zodat je het ongedaan kunt maken.`)
+      : tr(`Bring in the progress from this file (${n} things)?\n\nYour progress here (${here} things) is kept: each mark keeps its newest, so anything newer here stays, and the file's newer marks and settings take the place of older ones. A copy of this browser as it is now is kept, so you can undo it.`,
+           `Hämta in framstegen från den här filen (${n} saker)?\n\nDina framsteg här (${here} saker) finns kvar: varje poäng behåller sin nyaste, så allt nyare här stannar, och filens nyare poäng och inställningar ersätter äldre. En kopia av webbläsaren som den är nu sparas, så du kan ångra det.`,
+           `De voortgang uit dit bestand binnenhalen (${n} dingen)?\n\nJe voortgang hier (${here} dingen) blijft: elk punt houdt zijn nieuwste, dus alles wat hier nieuwer is blijft, en de nieuwere punten en instellingen uit het bestand komen in de plaats van oudere. Een kopie van deze browser zoals hij nu is wordt bewaard, zodat je het ongedaan kunt maken.`))) return false;
+  importKeep();
+  backupRestore(o, false, tr("Imported. Anything newer here was kept.", "Importerat. Allt nyare här finns kvar.", "Geïmporteerd. Alles wat hier nieuwer was, is gebleven."));
+  return true;
+}
+let IMPORT_UNDO = null;                                // {at, state}: in memory too, for a browser with no room for the copy
+function importKeep(){
+  IMPORT_UNDO = {at: Date.now(), state: JSON.stringify(S)};
+  try{ localStorage.setItem(KEY + "_before_import", JSON.stringify(IMPORT_UNDO)); }catch(e){
+    try{ localStorage.removeItem(KEY + "_before_import"); }catch(x){} }
+}
+function importUndoGet(){
+  if(IMPORT_UNDO) return IMPORT_UNDO;
+  let u = null; try{ u = JSON.parse(localStorage.getItem(KEY + "_before_import") || "null"); }catch(e){}
+  if(!u || typeof u.at !== "number" || typeof u.state !== "string") return null;
+  if(Date.now() - u.at > IMPORT_UNDO_DAYS * 864e5){ importForget(); return null; }   // a month on, the copy goes
+  return IMPORT_UNDO = u;
+}
+function importUndoAt(){ if(PHONE) return 0; const u = importUndoGet(); return u ? u.at : 0; }
+function importForget(){ IMPORT_UNDO = null; try{ localStorage.removeItem(KEY + "_before_import"); }catch(e){} }
+function importUndo(){
+  const u = importUndoGet(); if(!u) return false;
+  if(!confirm(tr(`Put this browser back as it was before the import of ${backupWhen(u.at)}? Anything done since then is undone too.`,
+                 `Lägga tillbaka webbläsaren som den var före importen ${backupWhen(u.at)}? Allt du gjort sedan dess ångras också.`,
+                 `Deze browser terugzetten zoals hij was vóór de import van ${backupWhen(u.at)}? Alles wat je sindsdien hebt gedaan, wordt ook ongedaan gemaakt.`))) return false;
+  let st; try{ st = JSON.parse(u.state); }catch(e){ importForget(); return false; }
+  const mine = S;
+  S = migrate(Object.assign(fresh(), st));
+  LOCAL_ONLY.forEach(k => { if(mine[k] === undefined) delete S[k]; else S[k] = mine[k]; });     // this browser's link and code, as they are now
+  importForget();
+  BACKUP.ready = true;
+  save(); langApply(); applyTheme(); applyMath();
+  if(!DATA.courses.some(c => c.id === S.course)) S.course = DATA.courses.length ? DATA.courses[0].id : null;
+  backupPaint();
+  toast(tr("Back as it was before the import", "Tillbaka som före importen", "Terug zoals vóór de import"));
+  return true;
 }
 
 /* ---------------- motivation panel ----------------
@@ -11522,9 +11827,9 @@ function canvasAsk(id, type, extra){
   return new Promise(resolve => {
     canvasWait[id] = resolve;
     try{ window.postMessage(Object.assign({ simeon:"page", id, type }, extra||{}), "*"); }
-    catch(e){ delete canvasWait[id]; resolve({ ok:false, error:"Couldn't reach the Simeon extension." }); return; }
+    catch(e){ delete canvasWait[id]; resolve({ ok:false, error:tr("Couldn't reach the Simeon extension.", "Når inte Simeon-tillägget.", "Kan de Simeon-extensie niet bereiken.") }); return; }
     setTimeout(() => { if(canvasWait[id]){ delete canvasWait[id];
-      resolve({ ok:false, error:"The Simeon extension didn't answer. Reload the page and try again." }); } }, 60000);
+      resolve({ ok:false, error:tr("The Simeon extension didn't answer. Reload the page and try again.", "Simeon-tillägget svarade inte. Ladda om sidan och försök igen.", "De Simeon-extensie gaf geen antwoord. Laad de pagina opnieuw en probeer het nog eens.") }); } }, 60000);
   });
 }
 function canvasOnMessage(e){
@@ -11552,7 +11857,7 @@ async function canvasLoad(opts){
     CANVAS.courses = r.courses || []; CANVAS.host = r.host || CANVAS.host;
     if(!CANVAS.courses.some(c => c.id === CANVAS.pick)) CANVAS.pick = CANVAS.courses.length ? CANVAS.courses[0].id : "";
   } else if(r.noTab){ CANVAS.idle = true; }
-  else { CANVAS.error = r.error || "Couldn't load your Canvas courses."; CANVAS.login = !!r.login; }
+  else { CANVAS.error = canvasSays(r, "error") || tr("Couldn't load your Canvas courses.", "Kunde inte läsa in dina Canvas-kurser.", "Kan je Canvas-cursussen niet laden."); CANVAS.login = !!r.login; }
   paintCanvas();
 }
 function canvasRetry(){ Object.assign(CANVAS, { courses:null, error:"", idle:false }); canvasLoad(); }
@@ -11560,18 +11865,53 @@ function canvasOpen(){ canvasAsk("c"+(++canvasSeq), "open-canvas"); }
 async function canvasExport(){
   if(!CANVAS.pick || CANVAS.job) return;
   const id = "c"+(++canvasSeq);
-  Object.assign(CANVAS, { job:id, done:null, bad:false, status:"Starting…" });
+  Object.assign(CANVAS, { job:id, done:null, bad:false, status:tr("Starting…", "Startar…", "Starten…") });
   paintCanvas();
   const r = await canvasAsk(id, "export", { courseId: CANVAS.pick, includeFiles: CANVAS.files });
   if(!r.ok && CANVAS.job === id){
-    Object.assign(CANVAS, { job:null, bad:true, status: r.error || "The export didn't start.", login: !!r.login });
+    Object.assign(CANVAS, { job:null, bad:true, status: canvasSays(r, "error") || tr("The export didn't start.", "Exporten startade inte.", "De export is niet begonnen."), login: !!r.login });
     paintCanvas();
   }
 }
+/* What mapper.js says it's doing (its `step`, extension/mapper.js generateMap) or what went wrong (its
+   `code`), in the student's language; its English `text` only for a step or code this page doesn't know.
+   The Mac app (CanvasExporter.says) and Windows (exportSays) word the same steps. */
+function canvasSays(m, field){
+  m = m || {};
+  const n = +m.n || 0, d = +m.done || 0, t = +m.total || 0, f = +m.failed || 0;
+  const of = t ? ` (${d}/${t})` : "", bad = f ? tr(` · ${f} failed`, ` · ${f} misslyckades`, ` · ${f} mislukt`) : "";
+  const step = {
+    course: () => tr("Fetching the course…", "Hämtar kursen…", "De cursus ophalen…"),
+    load: () => tr(`Reading “${m.name || ""}”…`, `Läser ”${m.name || ""}”…`, `“${m.name || ""}” lezen…`),
+    modules: () => tr(`Fetching what's in ${n} module${n === 1 ? "" : "s"}…`, `Hämtar innehållet i ${n} ${n === 1 ? "modul" : "moduler"}…`, `De inhoud van ${n} module${n === 1 ? "" : "s"} ophalen…`),
+    pages: () => tr(`Fetching ${n} page${n === 1 ? "" : "s"}…`, `Hämtar ${n} ${n === 1 ? "sida" : "sidor"}…`, `${n} pagina${n === 1 ? "" : "'s"} ophalen…`),
+    topics: () => tr(`Fetching ${n} discussion${n === 1 ? "" : "s"}…`, `Hämtar ${n} ${n === 1 ? "diskussion" : "diskussioner"}…`, `${n} discussie${n === 1 ? "" : "s"} ophalen…`),
+    replies: () => tr(`Fetching the replies in ${n} discussion${n === 1 ? "" : "s"}…`, `Hämtar svaren i ${n} ${n === 1 ? "diskussion" : "diskussioner"}…`, `De reacties in ${n} discussie${n === 1 ? "" : "s"} ophalen…`),
+    resolve: () => tr(`Finding ${n} more file${n === 1 ? "" : "s"}…`, `Letar upp ${n} ${n === 1 ? "fil" : "filer"} till…`, `Nog ${n} bestand${n === 1 ? "" : "en"} opzoeken…`),
+    notes: () => tr("Writing the notes…", "Skriver anteckningarna…", "De aantekeningen schrijven…"),
+    nofiles: () => n ? tr(`No files to download: ${n} ${n === 1 ? "is" : "are"} closed to students.`, `Inga filer att ladda ner: ${n} ${n === 1 ? "är stängd" : "är stängda"} för studenter.`, `Geen bestanden om te downloaden: ${n} ${n === 1 ? "is" : "zijn"} afgesloten voor studenten.`)
+                     : tr("No files to download in this course.", "Inga filer att ladda ner i den här kursen.", "Geen bestanden om te downloaden in deze cursus."),
+    files: () => !d && m.size ? tr(`Downloading ${t} files (~${m.size})…`, `Laddar ner ${t} filer (~${m.size})…`, `${t} bestanden downloaden (~${m.size})…`)
+                              : tr(`Downloading files${of}${bad}…`, `Laddar ner filer${of}${bad}…`, `Bestanden downloaden${of}${bad}…`),
+    external: () => tr(`Downloading files from outside Canvas${of}${bad}…`, `Laddar ner filer utanför Canvas${of}${bad}…`, `Bestanden van buiten Canvas downloaden${of}${bad}…`),
+    zip: () => tr("Packing it up…", "Packar ihop…", "Inpakken…"),
+    save: () => tr(`Saving it${m.size ? ` (${m.size})` : ""}…`, `Sparar${m.size ? ` (${m.size})` : ""}…`, `Opslaan${m.size ? ` (${m.size})` : ""}…`),
+  }[m.step];
+  if(step) return step();
+  const code = {
+    login: () => m.kind === "error" ? tr("Your Canvas sign-in has run out. Log in to Canvas again, then get the course again.", "Din inloggning på Canvas har gått ut. Logga in på Canvas igen och hämta sedan kursen igen.", "Je inlog bij Canvas is verlopen. Log opnieuw in bij Canvas en haal de cursus dan opnieuw op.")
+                                    : tr("Log in to Canvas, then try again.", "Logga in på Canvas och försök sedan igen.", "Log in bij Canvas en probeer het dan opnieuw."),
+    course: () => tr(`Canvas wouldn't open this course${m.status ? ` (${m.status})` : ""}.`, `Canvas ville inte öppna den här kursen${m.status ? ` (${m.status})` : ""}.`, `Canvas wilde deze cursus niet openen${m.status ? ` (${m.status})` : ""}.`),
+    nocourse: () => tr("Canvas didn't send this course.", "Canvas skickade inte den här kursen.", "Canvas heeft deze cursus niet gestuurd."),
+    notcourse: () => tr("That isn't a Canvas course.", "Det är ingen Canvas-kurs.", "Dat is geen Canvas-cursus."),
+  }[m.code];
+  if(code) return code();
+  return String((field === "error" ? m.error : m.text) || "");
+}
 function canvasEvent(m){
-  if(m.kind === "progress") CANVAS.status = m.text || CANVAS.status;
+  if(m.kind === "progress") CANVAS.status = canvasSays(m) || CANVAS.status;
   else if(m.kind === "done") Object.assign(CANVAS, { job:null, bad:false, status:"", done:{ name:m.name||"", file:m.file||"" } });
-  else if(m.kind === "error") Object.assign(CANVAS, { job:null, bad:true, status: m.text || "The export failed." });
+  else if(m.kind === "error") Object.assign(CANVAS, { job:null, bad:true, status: canvasSays(m) || tr("The export failed.", "Exporten misslyckades.", "De export is mislukt.") });
   paintCanvas();
 }
 function paintCanvas(){
@@ -11639,7 +11979,7 @@ function canvasInner(){
   const inSimeon = c => DATA.courses.some(s => (c.code + " " + c.name).includes(s.code));
   return head + `
     <div class="cvsRow">
-      <select id="cvsPick" aria-label="Canvas course" onchange="CANVAS.pick=this.value"${busy ? " disabled" : ""}>
+      <select id="cvsPick" aria-label="${tr("Canvas course", "Canvas-kurs", "Canvas-cursus")}" onchange="CANVAS.pick=this.value"${busy ? " disabled" : ""}>
         ${CANVAS.courses.map(c => `<option value="${esc(c.id)}"${c.id === CANVAS.pick ? " selected" : ""}>${esc(c.name)}${c.term ? " · " + esc(c.term) : ""}${inSimeon(c) ? tr(" (in Simeon)", " (i Simeon)", " (in Simeon)") : ""}</option>`).join("")}
       </select>
       <button class="ib pri" onclick="canvasExport()"${busy ? " disabled" : ""}>${busy ? tr("Exporting…", "Exporterar…", "Exporteren…") : tr("Export", "Exportera", "Exporteren")}</button>
@@ -11665,6 +12005,8 @@ function sideApply(){
 function sideToggle(){
   S.sideMin = !S.sideMin; save(); sideApply();
   if(document.activeElement && document.activeElement.blur) document.activeElement.blur();   // so it folds away at once
+  // the demo's miniSimeon (and its phone) rest against the sidebar's edge: there again once it has folded (.16s)
+  if(__DEMO__ && MINI.el) setTimeout(() => { miniLayout(); if(DP.el) dpTo(); }, 220);
 }
 function paintChip(){
   const el=document.getElementById("courseChip"); if(!el) return;
@@ -12017,10 +12359,21 @@ function backupTake(st){
   if(!st || !st.courses) return false;
   let changed = progressMerge(st);
   if(settingsMerge(st)) changed = true;
+  if(extrasMerge(st)) changed = true;
+  return changed;
+}
+/* What progressMerge leaves out, from another copy of the whole of Simeon: Ask Simeon's chats, by their ids (the longer one
+   kept), and the cheat sheet (the newer one). `restoring`: the copy taken in is this browser's own from before a restore,
+   so a sheet edited since (sh.edited) is kept, on a tie too, and so are the Desk's cards, notes and PDFs it had that the
+   restored copy hasn't. (Not from another browser: the Desk has no record of what was deleted, and they'd come back.) */
+function cheatAge(c){ const sh = c && c.sheet; return sh ? Math.max(Date.parse(sh.at || "") || 0, +sh.edited || 0) : 0; }
+function extrasMerge(st, restoring){
+  if(!st || !st.courses || typeof st.courses !== "object") return false;
+  let changed = false;
   Object.keys(st.courses).forEach(id => {
     const R = st.courses[id] || {}, L = S.courses[id]; if(!L || !Array.isArray(R.chats) || deletedPlan(id)) return;
     if(!Array.isArray(L.chats)) L.chats = [];
-    R.chats.forEach(ch => { if(!ch || !ch.id) return;
+    R.chats.forEach(c0 => { const ch = chatClean(c0); if(!ch) return;
       const i = L.chats.findIndex(x => x && x.id === ch.id);
       if(i < 0){ L.chats.push(ch); changed = true; }
       else if((ch.t || []).length > (L.chats[i].t || []).length){ L.chats[i] = ch; changed = true; }
@@ -12028,9 +12381,21 @@ function backupTake(st){
   });
   // the cheat sheet: the newer one
   Object.keys(st.courses).forEach(id => {
-    const R = (st.courses[id] || {}).cheat, L = S.courses[id];
-    if(!L || !R || !R.sheet || !R.sheet.at) return;
+    const R = cheatClean((st.courses[id] || {}).cheat), L = S.courses[id];
+    if(id === "__proto__" || !L || !R || !R.sheet || deletedPlan(id)) return;
+    if(restoring){ if(!L.cheat || !L.cheat.sheet || cheatAge(R) >= cheatAge(L.cheat)){ L.cheat = R; changed = true; } return; }
+    if(!R.sheet.at) return;
     if(!L.cheat || !L.cheat.sheet || String(L.cheat.sheet.at || "") < R.sheet.at){ L.cheat = R; changed = true; }
+  });
+  if(restoring) Object.keys(st.courses).forEach(id => {
+    const R = (st.courses[id] || {}).canvas, L = S.courses[id];
+    if(id === "__proto__" || !L || !R || typeof R !== "object" || deletedPlan(id)) return;
+    if(!L.canvas || typeof L.canvas !== "object"){ L.canvas = R; changed = true; return; }
+    ["pdfs", "cards", "notes", "arrows", "areas", "marks"].forEach(k => {
+      if(!Array.isArray(R[k])) return;
+      if(!Array.isArray(L.canvas[k])) L.canvas[k] = [];
+      R[k].forEach(x => { if(x && x.id && !L.canvas[k].some(y => y && y.id === x.id)){ L.canvas[k].push(x); changed = true; } });
+    });
   });
   return changed;
 }
@@ -12041,15 +12406,26 @@ if(typeof document !== "undefined" && document.addEventListener)
   document.addEventListener("visibilitychange", () => { if(BACKUP.ready && BACKUP.app && (document.visibilityState === "visible" || BACKUP.timer)) backupSoon(0); });
 function backupPaint(){ if(gated) repaintGate(); else render(); }
 /* Put the app's backup back: its progress and settings, with anything marked here since. */
-function backupRestore(st, byItself){
-  const here = progressOut();
-  S = migrate(Object.assign(fresh(), st));
+/* Before, only the marks came back across (progressOut): chats, cheat sheets, the Desk and settings changed since went back to
+   the copy's, and a copy from before the phone was linked or the recovery code turned on dropped both, quietly. Now the whole
+   of this browser as it was is merged back in, every part with its own rule, and what belongs to this browser stays its own. */
+function backupRestore(st, byItself, said){
+  const here = progressOut(), mine = JSON.parse(JSON.stringify(S));
+  S = migrate(Object.assign(fresh(), JSON.parse(JSON.stringify(st))));
+  LOCAL_ONLY.forEach(k => { if(mine[k] === undefined) delete S[k]; else S[k] = mine[k]; });
+  if(mine.course) S.course = mine.course;
+  if(Array.isArray(mine.gone)){                    // plans deleted here stay deleted
+    if(!Array.isArray(S.gone)) S.gone = [];
+    mine.gone.forEach(id => { if(S.gone.indexOf(id) < 0) S.gone.push(id); });
+  }
   progressMerge(here);
+  extrasMerge(mine, true);
+  settingsMerge(mine);
   BACKUP.ready = true;
   save(); langApply(); applyTheme(); applyMath();
   if(!DATA.courses.some(c => c.id === S.course)) S.course = DATA.courses.length ? DATA.courses[0].id : null;
   backupPaint();
-  toast(byItself ? tr("Your progress is back, from the Simeon app", "Dina framsteg är tillbaka, från Simeon-appen", "Je voortgang is terug, uit de Simeon-app")
+  toast(said ? said : byItself ? tr("Your progress is back, from the Simeon app", "Dina framsteg är tillbaka, från Simeon-appen", "Je voortgang is terug, uit de Simeon-app")
                  : tr("Your progress is back", "Dina framsteg är tillbaka", "Je voortgang is terug"));
 }
 const backupWhen = at => { const d = new Date(at);
@@ -13447,7 +13823,7 @@ function notesBody(sec){
     const line = raw.trim(); if(!line) return;
     const bullet = /^[-•*]\s+/.test(line), head = /^#{1,6}\s+/.test(line);
     const text = line.replace(/^[-•*]\s+/, "").replace(/^#{1,6}\s+/, "");
-    const k = flagged[text] || flagged[line];
+    const k0 = flagged[text] || flagged[line], k = Object.prototype.hasOwnProperty.call(NOTE_KIND_EN, k0) ? k0 : "";
     const cls = k ? ` class="nf nf-${k}" title="${esc(NOTE_KIND[k])}"` : "";
     if(bullet){ if(!list){ out.push("<ul>"); list = true; } out.push(`<li${cls}>${esc(text)}</li>`); return; }
     if(list){ out.push("</ul>"); list = false; }
@@ -14894,7 +15270,16 @@ function chatKey(e){
   else if(e.key === "Escape" && view !== "chat"){ chatMinimise(); }
 }
 function chatCanType(){ const ch = chatSel(); return ASK.up && ASK.chat && !onDemo() && !(ch && ch.t.length >= chatMax(ch)); }
-function chatIdea(b){ const q = document.getElementById(view === "chat" ? "chatQFull" : "chatQ"); if(q){ q.value = b.textContent; chatSend(); } }
+function chatIdea(b){
+  // the demo can't reach anyone's Mac, but miniSimeon answers these from the plan itself: asked there, not left in a greyed-out box
+  if(onDemo() && __DEMO__ && miniMake()){
+    if(view !== "chat") chatClose();
+    if(!MINI.open) miniOpen(true);
+    MINI.asking = true; MINI.turns = []; miniCard(); miniAsk(b.textContent);
+    return;
+  }
+  const q = document.getElementById(view === "chat" ? "chatQFull" : "chatQ"); if(q){ q.value = b.textContent; chatSend(); }
+}
 /* Asked here: a follow-up in the chat that's open (while it has room), or a new chat, which goes
    on the board below the others and opens. */
 function chatSend(e){
@@ -15004,7 +15389,8 @@ function chatSync(raw){
   Object.keys(o.courses).forEach(id => {
     const mine = S.courses[id], theirs = o.courses[id];
     if(!mine || !theirs) return;
-    ["chats", "adj", "adjLog", "cheat"].forEach(k => {
+    // the Desk (canvas) too: the other tab's save is the newer write, so this tab's next save doesn't put its own back
+    ["chats", "adj", "adjLog", "cheat", "canvas"].forEach(k => {
       if(theirs[k] !== undefined && JSON.stringify(theirs[k]) !== JSON.stringify(mine[k])){ mine[k] = theirs[k]; changed = true; }
     });
   });
@@ -15923,7 +16309,7 @@ function cvPdfHTML(p){
     <div class="cvHandles">${cvMoveBtn(p.id)}
       <button class="cvMove cvFold" onclick="cvMin('${p.id}',true)" title="${tr("Minimise into an icon, with its chats and notes", "Fäll ihop till en ikon, med dess chattar och lappar", "Minimaliseer tot een icoon, met zijn chats en notities")}" aria-label="${tr("Minimise", "Fäll ihop", "Minimaliseren")}">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg></button></div>
-    <div class="cvHead" data-drag="${p.id}"><b ondblclick="cvRename('${p.id}')" title="${tr("Double-click to rename it on the Desk", "Dubbelklicka för att byta namn på den på skrivbordet", "Dubbelklik om hem op het bureau een andere naam te geven")}">${esc(cvTitle(p))}</b><span>${cvPagesWord(p.n)}</span>
+    <div class="cvHead" data-drag="${p.id}"><b ondblclick="cvRename('${p.id}')" title="${tr("Double-click to rename it on the Desk", "Dubbelklicka för att byta namn på den på Läsbordet", "Dubbelklik om hem op het bureau een andere naam te geven")}">${esc(cvTitle(p))}</b><span>${cvPagesWord(p.n)}</span>
       <button class="bdX" onclick="cvMin('${p.id}',true)" title="${tr("Minimise", "Fäll ihop", "Minimaliseren")}" aria-label="${tr("Minimise", "Fäll ihop", "Minimaliseren")}">–</button>
       <button class="bin" onclick="cvBin(this,'${p.id}')" title="${tr("Take this PDF off the board", "Ta bort den här PDF:en från tavlan", "Haal deze pdf van het bord")}" aria-label="${tr("Remove", "Ta bort", "Weghalen")}">${BIN}</button></div>
     ${p.missing ? `<div class="cvGone">${tr("This file isn't stored in this browser. With the Simeon app open, it comes back from the plan's folder; otherwise add it again.", "Den här filen finns inte sparad i den här webbläsaren. Med Simeon-appen öppen hämtas den från planens mapp; annars lägg till den igen.", "Dit bestand is niet in deze browser bewaard. Met de Simeon-app open komt het terug uit de map van het plan; anders voeg je het opnieuw toe.")}</div>` : ""}
@@ -16452,7 +16838,7 @@ function cvRename(id){
   const p = cvFind(id), b = document.querySelector("#cv-" + id + " .cvHead b"); if(!p || !b) return;
   const i = document.createElement("input");
   i.className = "cvName"; i.value = cvTitle(p); i.maxLength = 120;
-  i.setAttribute("aria-label", tr("Name on the Desk", "Namn på skrivbordet", "Naam op het bureau"));
+  i.setAttribute("aria-label", tr("Name on the Desk", "Namn på Läsbordet", "Naam op het bureau"));
   let done = false;
   const end = keep => {
     if(done) return; done = true;
@@ -17488,8 +17874,8 @@ function render(){
   if(!DATA.courses.length) return;
   planNames();
   const w=document.getElementById("wrap");
-  const V={dash:vDash,plan:vPlan,day:vDay,q:vQ,practice:vPractice,readings:vReadings,reading:vReading,models:vModels,
-           cases:vCases,worked:vWorked,cards:vCards,summary:vSummary,cheat:vCheat,notes:vNotes,map:vMap,board:vBoard,canvas:vCanvas,ref:vRef,prog:vProg,settings:vSettings,
+  const V={dash:vDash,plan:vPlan,day:vDay,q:vQ,practice:vPractice,readings:vReadings,reading:vReading,
+           worked:vWorked,cards:vCards,summary:vSummary,cheat:vCheat,notes:vNotes,map:vMap,board:vBoard,canvas:vCanvas,ref:vRef,prog:vProg,settings:vSettings,
            chat:vChat};
   const sfEl = document.activeElement, sfHad = sfEl && sfEl.id === "setFindIn" ? {from: sfEl.selectionStart, to: sfEl.selectionEnd} : null;   // Settings' search, being typed in
   w.innerHTML=crumbs()+banners()+(V[view]||vDash)();
@@ -17568,10 +17954,18 @@ function brandSqPaint(){
 const MINI = {open: false, t: 0, push: 0, anim: null, menu: false, off: false, drag: null, at: null, el: null, asking: false, turns: [], draft: ""};
 const MINI_TAB = {w: 46, h: 58}, MINI_CARD = 340, MINI_PX = 1.25, MINI_M = 14;
 function miniSide(){ const m = S.mini || {}; return {right: m.side === "right", place: typeof m.place === "number" ? Math.max(0, Math.min(1, m.place)) : 0.62}; }
+/* on the left, his tab rests against the sidebar's edge, not over its icons (the card still opens from the window's edge) */
+function miniInset(right){
+  if(right) return 0;
+  const s = typeof document.getElementById === "function" && document.getElementById("side");
+  if(!s || typeof s.getBoundingClientRect !== "function") return 0;
+  const r = s.getBoundingClientRect(), W = window.innerWidth || 1024;
+  return r.width > 0 && r.left <= 1 && r.right > 0 && r.right < W / 2 ? Math.round(r.right) : 0;
+}
 function miniGeo(cardH){
   const W = window.innerWidth || 1024, H = window.innerHeight || 768, {right, place} = miniSide(), m = MINI_M;
   const mid = (1 - place) * H, ty = Math.max(m, Math.min(H - MINI_TAB.h - m, mid - MINI_TAB.h / 2));
-  const tab = {x: right ? W - MINI_TAB.w : 0, y: ty, w: MINI_TAB.w, h: MINI_TAB.h};
+  const tab = {x: right ? W - MINI_TAB.w : miniInset(right), y: ty, w: MINI_TAB.w, h: MINI_TAB.h};
   const cw = Math.min(MINI_CARD, W - 2 * m), ch = Math.min(cardH || 450, H - 2 * m);
   const cy = Math.max(m, Math.min(H - ch - m, ty + MINI_TAB.h / 2 - ch / 2));
   return {right, tab, card: {x: right ? W - cw : 0, y: cy, w: cw, h: ch}};
@@ -17834,21 +18228,25 @@ function miniQuick(text){
     `<b>Det här är en demo</b>, så jag kan bara svara på de enkla här (i dag, en dag, dina framsteg, ett ämne). I din egen Simeon svarar jag på allt om din kurs, med ditt eget Claude eller ChatGPT. <a href="/sv#download">Skaffa Simeon</a>`,
     `<b>Dit is een demo</b>, dus ik kan hier alleen de simpele beantwoorden (vandaag, een dag, je voortgang, een onderwerp). In je eigen Simeon beantwoord ik alles over je cursus, met je eigen Claude of ChatGPT. <a href="/nl#download">Download Simeon</a>`), links: []};
 }
-function miniOpen(){
+function miniOpen(quiet){
   if(MINI.open || !MINI.el) return;
   MINI.open = true; MINI.menu = false; MINI.asking = false; MINI.turns = []; MINI.k = miniToday();
   MINI.cardH = miniH();
   miniCard(); MINI.el.classList.add("open");
   if(MINI.anim) MINI.anim.stop();
   MINI.anim = spring(MINI.t, 1, {response: 0.46, damping: 0.78, eps: 0.002, velocity: MINI.anim ? MINI.anim.v : 0}, x => { MINI.t = x; miniLayout(); });
-  const f = MINI.el.querySelector(".mnCard button"); if(f) try{ f.focus({preventScroll: true}); }catch(e){}
+  // opened by himself (miniAuto): the keyboard stays where the visitor had it
+  const f = !quiet && MINI.el.querySelector(".mnCard button"); if(f) try{ f.focus({preventScroll: true}); }catch(e){}
 }
-/* In the demo he opens by himself once, three seconds after the home screen shows, and goes back to his tab when a plan
-   opens (MINI.auto): left to himself, he'd only be a black tab. */
+/* In the demo he says hello once, three seconds after the home screen shows: left to himself, he'd only be a black tab.
+   In a wide window, with room beside the home screen's cards, he opens (without taking the keyboard) and goes back to
+   his tab when a plan opens (MINI.auto); anywhere narrower he'd cover the Today card a visitor is reading, so his tab
+   only waves (a pulse) to say he's there. */
 function miniAuto(){
   if(!__DEMO__ || PHONE || !gated || MINI.open || MINI.drag || TOUR.on || (window.innerWidth || 0) <= 700) return;
   if(!miniMake() || miniBusy() || MINI.el.classList.contains("off")) return;
-  MINI.auto = true; miniOpen();
+  if(!dpRoom()){ MINI.el.classList.add("hello"); setTimeout(() => { if(MINI.el) MINI.el.classList.remove("hello"); }, 4200); return; }
+  MINI.auto = true; miniOpen(true);
 }
 function miniClose(now){
   if(!MINI.open) return;
@@ -17881,13 +18279,22 @@ function miniPaint(){
    syncs with the Mac. Only in the demo build, and only on a window wide enough for it. */
 const DP = {el: null, x: 0, y: 0, sx: null, sy: null, drag: null};
 const DP_W = 393, DP_H = 852, DP_BEZ = 12, DP_LABEL = 68, DP_M = 20, DP_TOP = 64, DP_PEEK = 44;   // DP_TOP: below the page's corner (Options, light or dark)
-function dpState(){ const d = S.dphone || {}; return {right: d.side !== "left", place: typeof d.place === "number" ? Math.max(0, Math.min(1, d.place)) : 0.5, tucked: !!d.tucked}; }
+/* The phone sits beside the page only where there's room for it beside the page's content (a wide window); anywhere
+   narrower it starts tucked at the side, a tab to bring it out, so it never covers what the demo is showing. Once moved
+   or tucked by hand, it stays as it was left. On a touch screen (an iPad) there's no phone at all: a phone in a tablet. */
+const DP_ROOM = 1680;
+function dpRoom(){ return (window.innerWidth || 1280) >= DP_ROOM; }
+function dpTouch(){ try{ return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches); }catch(e){ return false; } }
+function dpState(){ const d = S.dphone || {}; return {right: d.side !== "left", place: typeof d.place === "number" ? Math.max(0, Math.min(1, d.place)) : 0.5,
+  tucked: typeof d.tucked === "boolean" ? d.tucked : !dpRoom()}; }
+/* its page loads when it's first brought out: the demo isn't loaded twice for a phone nobody opened */
+function dpLoad(){ const f = DP.el && DP.el.querySelector("#dpFrame"); if(f && !f.getAttribute("src") && f.dataset && f.dataset.src) f.setAttribute("src", f.dataset.src); }
 function dpGeo(st){
   st = st || dpState();
   const W = window.innerWidth || 1280, H = window.innerHeight || 800, fw = DP_W + 2 * DP_BEZ, fh = DP_H + 2 * DP_BEZ + DP_LABEL;
   const k = Math.min(1, (H - DP_TOP - DP_M) / fh), w = fw * k, h = fh * k;
   // clear of miniSimeon's tab, when they're on the same side
-  const off = !MINI.off && miniSide().right === st.right ? MINI_TAB.w + 8 : 0;
+  const off = !MINI.off && miniSide().right === st.right ? miniInset(st.right) + MINI_TAB.w + 8 : 0;
   const x = st.tucked ? (st.right ? W - off - DP_PEEK : off + DP_PEEK - fw * k) : st.right ? W - DP_M - off - w : DP_M + off;
   return {W, H, k, w, h, x, y: DP_TOP + st.place * Math.max(0, H - DP_TOP - DP_M - h)};
 }
@@ -17905,7 +18312,7 @@ function dpTo(vx, vy){
   DP.sy = spring(DP.y, g.y, Object.assign({velocity: vy || 0}, opt), y => { DP.y = y; dpPlace(); });
   dpPlace();
 }
-function dpTuck(on){ const st = dpState(); S.dphone = {side: st.right ? "right" : "left", place: st.place, tucked: on}; save(); dpTo(); }
+function dpTuck(on){ const st = dpState(); S.dphone = {side: st.right ? "right" : "left", place: st.place, tucked: on}; save(); if(!on) dpLoad(); dpTo(); }
 function dpClock(){
   const el = DP.el && DP.el.querySelector(".dpTime"); if(!el) return;
   el.textContent = new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}).replace(/\s?[AP]\.?M\.?$/i, "");
@@ -17916,11 +18323,11 @@ function dpTone(){
   if(b && DP.el) DP.el.classList.toggle("lightScr", b.classList.contains("light"));
 }
 function dpMake(){
-  if(!__DEMO__ || DP.el || PHONE || typeof document.createElement !== "function" || !document.body || (window.innerWidth || 0) <= 700) return;
+  if(!__DEMO__ || DP.el || PHONE || typeof document.createElement !== "function" || !document.body || (window.innerWidth || 0) <= 700 || dpTouch()) return;
   const el = document.createElement("div"); el.id = "dPhone";
   const say = tr("Simeon on your iPad & phone", "Simeon på din iPad och i mobilen", "Simeon op je iPad en telefoon");
   el.innerHTML = `<div class="dpBody"><i class="dpBtn a"></i><i class="dpBtn u"></i><i class="dpBtn d"></i><i class="dpBtn p"></i>
-    <div class="dpScr"><iframe id="dpFrame" title="${esc(say)}" src="${esc(location.pathname)}?phone"></iframe>
+    <div class="dpScr"><iframe id="dpFrame" title="${esc(say)}" ${dpState().tucked ? "data-src" : "src"}="${esc(location.pathname)}?phone"></iframe>
       <div class="dpStatus" aria-hidden="true"><span class="dpTime"></span><span class="dpIcons">
         <svg viewBox="0 0 18 12" width="18" height="12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
         <svg viewBox="0 0 16 12" width="16" height="12"><path d="M8 2.6c2.3 0 4.4.9 6 2.4l1.2-1.2A10.2 10.2 0 0 0 8 .9 10.2 10.2 0 0 0 .8 3.8L2 5a8.6 8.6 0 0 1 6-2.4zm0 3.4c1.4 0 2.7.5 3.6 1.4l1.2-1.2A6.8 6.8 0 0 0 8 4.3 6.8 6.8 0 0 0 3.2 6.2l1.2 1.2c.9-.9 2.2-1.4 3.6-1.4zm0 3.4c-.6 0-1.1.2-1.4.6L8 11.4l1.4-1.4c-.3-.4-.8-.6-1.4-.6z"/></svg>
@@ -17965,11 +18372,12 @@ function dpMake(){
     const tucked = x + g.w > g.W + g.w / 3 || x < -g.w / 3, right = x + g.w / 2 >= g.W / 2;
     const span = Math.max(1, g.H - DP_TOP - DP_M - g.h);
     S.dphone = {side: right ? "right" : "left", place: Math.max(0, Math.min(1, (y - DP_TOP) / span)), tucked}; save();
+    if(!tucked) dpLoad();
     dpTo(v.x, v.y); };
   ["dpBody", "dpLabel"].forEach(c => { const t = el.querySelector("." + c);
     t.addEventListener("pointerdown", down); t.addEventListener("pointermove", move);
     t.addEventListener("pointerup", up); t.addEventListener("pointercancel", up); });
-  window.addEventListener("resize", () => { if(!DP.drag) dpTo(); });
+  window.addEventListener("resize", () => { if(DP.drag) return; if(!dpState().tucked) dpLoad(); dpTo(); });
 }
 /* Marks made on the demo's phone show on the page round it and back, as the real phone and the Mac sync: each
    saves its progress under one key the other listens for, newest mark winning (progressMerge). */
@@ -18017,6 +18425,21 @@ function bootDone(){
   setTimeout(()=>{ if(b.parentNode) b.parentNode.removeChild(b); }, 600);
 }
 
+function bootFail(e){
+  try{ console.error(e); }catch(_){}
+  try{
+    if(document.getElementById("bootErr")) return;
+    const d = document.createElement("div");
+    d.id = "bootErr"; d.setAttribute("role", "alert");
+    d.innerHTML = `<div class="card"><h3>${tr("Simeon couldn't open properly", "Simeon kunde inte öppnas ordentligt", "Simeon kon niet goed openen")}</h3>
+      <p>${tr("Your progress is still saved in this browser. Export it to keep a copy, then try again.", "Dina framsteg finns kvar i den här webbläsaren. Exportera dem för att ha en kopia, och försök sedan igen.", "Je voortgang staat nog in deze browser. Exporteer hem om een kopie te hebben en probeer het dan opnieuw.")}</p>
+      <p class="sub">${esc(String((e && e.message) || e || "").slice(0, 300))}</p>
+      <button class="ib pri" type="button" onclick="expJSON()">${tr("Export progress", "Exportera framsteg", "Voortgang exporteren")}</button>
+      <button class="ib" type="button" onclick="location.reload()">${tr("Try again", "Försök igen", "Opnieuw proberen")}</button></div>`;
+    document.body.appendChild(d);
+  }catch(_){}
+  try{ bootDone(); }catch(_){}
+}
 function bootGo(){
   const b=document.getElementById("boot"), c=document.getElementById("bootCan");
   if(!b) return;
@@ -18064,8 +18487,9 @@ try{ if(!PHONE && /^#\/season/.test(location.hash || "")){ SEASOND = {name: "", 
 try{ if(!PHONE && seasonLink()) save(); }catch(e){}     // a plan built for an exam written down
 try{ if(!PHONE && adjSettle()) save(); }catch(e){}     // an exam moved by hand, against the course's date now
 try{ if(!PHONE && goalFromBuild()) save(); }catch(e){}     // an aim chosen when the plan was built
-openGate();
-render();
+// One error while the first screen draws (an odd saved value, a plan the page can't read) must never leave the start-up
+// cover up for good over a blank page: the cover still lifts (bootGo, below), and a card says so and offers the export.
+try{ openGate(); render(); }catch(e){ bootFail(e); }
 navQuiet=false;
 if(SUMMARY_ONLY) summaryHandOver();
 try{ navBoot(navStart); }catch(e){}        // an address with a page in it opens that page
@@ -18111,6 +18535,12 @@ document.addEventListener("keydown",e=>{
 
 # PDF.js, for the Desk: gzipped and base64'd into two inert blocks, which the page
 # only unpacks when the Desk opens. Not in the phone page (no Desk).
+def _worktree():
+    """True for a build in a git worktree (its .git is a file: .claude/worktrees/…) with no data folder of its own
+    (SIMEON_DATA_DIR): a second copy of the code, never the student's Simeon, so it writes nothing in the Simeon folder."""
+    return not os.environ.get("SIMEON_DATA_DIR") and os.path.isfile(os.path.join(_HERE, "..", ".git"))
+
+
 def _page_key():
     """The key the Simeon app and this page share (the app's data folder, page-key), so only the student's own
     page may use the app's helper on 127.0.0.1. Made here if there isn't one yet (the app makes it too).
@@ -18134,6 +18564,8 @@ def _page_key():
             return key
     except OSError:
         pass
+    if _worktree():
+        return ""          # a git worktree reads the Simeon folder's key, never makes one there (_plans_json)
     key = secrets.token_urlsafe(32)
     try:
         os.makedirs(folder, exist_ok=True)
@@ -18178,9 +18610,12 @@ def _pdfjs():
                    + base64.b64encode(gzip.compress(raw, 9, mtime=0)).decode() + "</script>")
     return "\n".join(out)
 
-# "</" written as "<\/", the same string to JSON: no plan's text, a recovered one's included, can end the script
-html = (HTML.replace("__DATA__", json.dumps(DATA, ensure_ascii=False).replace("</", "<\\/"))
-            .replace("__SQCSS__", squirrel.CSS.strip())
+# Every plan, a plan built on this Mac too, cleaned as a recovered one is (import_plan.clean_plan): its text comes from course
+# files and an assistant, and it's built into the page that holds PAGE_KEY, so nothing in it may run.
+import import_plan
+_PAGE_DATA = import_plan.clean_plan(DATA)
+assert HTML.count("__DATA__") == 1, "the template has __DATA__ more than once"
+html = (HTML.replace("__SQCSS__", squirrel.CSS.strip())
             .replace("__SQJS__", squirrel.build())
             .replace("__FAVICON__", _FAV)
             .replace("__TOUCHICON__", _TOUCH)
@@ -18204,6 +18639,10 @@ html = (HTML.replace("__DATA__", json.dumps(DATA, ensure_ascii=False).replace("<
             .replace("__ASKPORT__", os.environ.get("SIMEON_ASK_PORT", "8765") if os.environ.get("SIMEON_ASK_PORT", "8765").isdigit() else "8765")
             .replace("__LINKAPI__", os.environ.get("SIMEON_API", "https://getsimeon.com/api/box"))
             .replace("__LINKPAGE__", os.environ.get("SIMEON_PHONE_PAGE", "https://getsimeon.com/phone")))
+# The plans go in last, so no placeholder in a plan's own text (__PAGEKEY__, __PDFJS__ …) is ever filled in.
+# "</" written as "<\/", the same string to JSON: no plan's text, a recovered one's included, can end the script
+assert html.count("__DATA__") == 1, "a placeholder's value holds __DATA__"
+html = html.replace("__DATA__", json.dumps(_PAGE_DATA, ensure_ascii=False).replace("</", "<\\/"))
 _default = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Simeon.html")
 out = _args.out or _default
 out = os.path.normpath(out)
@@ -18242,6 +18681,12 @@ def _plans_json():
     if _args.demo or _args.phone or os.environ.get("SIMEON_TEST_COPY"):
         return
     if _args.out and not os.environ.get("SIMEON_DATA_DIR"):
+        return
+    # A git worktree (its .git is a file: .claude/worktrees/…) is a second copy of the code, never the student's
+    # Simeon: without a data folder of its own its build writes nothing there, or the real plans.json would point
+    # simeon-mcp at this worktree's page and its plans. The main checkout and a student's copy build as always.
+    if _worktree():
+        print("A git worktree: plans.json for simeon-mcp left as it is (set SIMEON_DATA_DIR to write one)", file=sys.stderr)
         return
     home = os.path.expanduser("~")
     folder = os.environ.get("SIMEON_DATA_DIR") or (os.path.join(os.environ.get("APPDATA") or home, "Simeon")

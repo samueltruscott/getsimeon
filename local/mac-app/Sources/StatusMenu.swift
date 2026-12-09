@@ -68,7 +68,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         if let s = today {
             let n = EdgeTabLogic.doneCount(s, on: date)
             let line = s.plans.isEmpty ? tr("No plans yet.", "Inga planer än.", "Nog geen plannen.")
-                : n.of == 0 ? tr("Every plan done", "Alla planer klara", "Alle plannen klaar")
+                : n.of == 0 ? tr("That's everything for today", "Det var allt för i dag", "Dat was alles voor vandaag")
                 : tr("\(n.done) of \(n.of) done today", "\(n.done) av \(n.of) klara i dag", "\(n.done) van \(n.of) klaar vandaag")
             menu.addItem(heading(line))
             for p in EdgeTabLogic.plans(s, onlyLeft: false, on: date) {

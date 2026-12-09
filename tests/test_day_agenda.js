@@ -1,7 +1,7 @@
 // How the day runs, worked out: a day with no agenda of its own gets one from its readings and questions, at your pace,
 // in sittings of about 50 minutes with breaks, adding up to its start times; a plan's own agenda stays as written.
 const fs = require('fs');
-const html = fs.readFileSync(require('path').join(__dirname, '..', 'Simeon.html'), 'utf8');
+const html = fs.readFileSync(require('./page')(), 'utf8');
 const js = html.match(/<script>\n([\s\S]*)<\/script>/)[1];
 let fails = 0, passes = 0;
 const ok = (l, c, d) => { c ? passes++ : fails++; console.log(`  ${c ? 'PASS' : 'FAIL'}  ${l}${d ? '  → ' + d : ''}`); };

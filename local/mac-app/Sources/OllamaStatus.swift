@@ -43,7 +43,7 @@ final class OllamaStatus: ObservableObject {
 
             if let d = mdl.stdout.data(using: .utf8),
                let obj = try? JSONDecoder().decode(ModelsResult.self, from: d) {
-                models = obj.models
+                models = obj.models.filter { !Assistant.ollamaIsDerived($0) }   // Simeon's own copies with a longer context: never offered
             }
 
             // Vision mode: the selected local vision model must be installed.
@@ -55,7 +55,7 @@ final class OllamaStatus: ObservableObject {
                 if !installed {
                     ready = false
                     problems.append(
-                        "vision model '\(visionModel)' not pulled — run: ollama pull \(visionModel)")
+                        tr("The vision model \(visionModel) isn't downloaded. In Terminal, run: ollama pull \(visionModel)", "Bildmodellen \(visionModel) är inte nedladdad. Kör i Terminal: ollama pull \(visionModel)", "Het beeldmodel \(visionModel) is niet gedownload. Voer in Terminal uit: ollama pull \(visionModel)"))
                 }
             }
 

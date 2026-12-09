@@ -25,6 +25,10 @@ class Traces_(unittest.TestCase):
         self.assertEqual(norm("0,5"), "0.5")
         self.assertEqual(norm("11.70"), "11.7")
         self.assertEqual(norm("−5"), "-5")
+        # E-11: a decimal comma after a leading 0, and both marks (the last is the decimal point)
+        self.assertEqual(norm("0,125"), "0.125")
+        self.assertEqual(norm("1.234,56"), "1234.56")
+        self.assertEqual(norm("1,234.56"), "1234.56")
 
     def raw(self, *adds):
         with tempfile.TemporaryDirectory() as d:
@@ -45,6 +49,13 @@ class Traces_(unittest.TestCase):
     def test_a_ratio_shown_as_a_percentage(self):
         out, _ = build(PLAN, self.raw(("Q2", 300 / 1200, "profit ÷ sales", {"profit": 300, "sales": 1200})))
         self.assertIn(out["Q2"][0]["v"], ("0.25", "25"))
+
+    def test_a_value_isnt_found_as_an_unrelated_figure(self):
+        # review E-12: 0.5 isn't "50" unless a % follows it; an exact match wins over a rounded one
+        from course_context.traces import _find, _shown
+        self.assertIsNone(_find(0.5, _shown("The cost is 50 and 500 units")))
+        self.assertEqual(_find(0.5, _shown("The margin is 50% of sales")), "50")
+        self.assertEqual(_find(11.68, _shown("about 11.7, exactly 11.68")), "11.68")
 
     def test_a_figure_the_answer_doesnt_show_is_dropped(self):
         out, n = build(PLAN, self.raw(("Q1", 12.4, "something else", {"EBIE": 5567})))

@@ -133,7 +133,7 @@ enum EngineProcess {
         do {
             try p.run()
         } catch {
-            return (-1, "", "launch failed: \(error.localizedDescription)")
+            return (-1, "", tr("Couldn't start the engine: \(error.localizedDescription)", "Kunde inte starta motorn: \(error.localizedDescription)", "Kon de engine niet starten: \(error.localizedDescription)"))
         }
         let outData = out.fileHandleForReading.readDataToEndOfFile()
         let errData = err.fileHandleForReading.readDataToEndOfFile()

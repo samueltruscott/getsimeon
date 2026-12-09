@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import CryptoKit
 import Foundation
 
 /// Runs Simeon's build-subject procedure in the Simeon folder, unattended, with whichever
@@ -11,7 +12,29 @@ final class BuildRunner: ObservableObject {
     /// What this runner does, for the anonymous counts (Counts.swift): build, plan_update or cards.
     let job: String
     private var startedAt = Date()
-    init(job: String = "build") { self.job = job }
+    init(job: String = "build") { self.job = job; Self.live.add(self) }
+
+    /// Every runner there is, for quitting (CourseContextApp): one still running is paused first (review X1-6, F-3).
+    static let live = NSHashTable<BuildRunner>.weakObjects()
+    static var anyRunning: Bool { live.allObjects.contains { $0.isRunning } }
+    /// Pause every job that runs: what quitting does once the student says so. Each keeps its checkpoint.
+    static func pauseAll() { for r in live.allObjects where r.isRunning { r.pause() } }
+
+    /// The longest a job may run before Simeon pauses it, keeping its checkpoint, so one that can't get past a check
+    /// doesn't use up the student's allowance overnight (review X1-8): three times what it usually takes, and never
+    /// under two hours. `timeLimit` set (a test) overrides it.
+    var timeLimit: TimeInterval?
+    static func limit(estimate: TimeInterval) -> TimeInterval { max(2 * 3600, 3 * estimate) }
+    private var clockKind: String { job == "plan_update" ? "update" : job }
+    /// How long a build in small steps takes, learned apart from the single job's (JobClock): hours, not minutes.
+    static let stepsClock = "build_steps"
+    /// This job is a build in small steps (the engine runs, not the assistant).
+    @Published private(set) var stepped = false
+    /// It ran past its limit and Simeon paused it.
+    @Published var timedOut = false
+    /// Simeon's own program files it changed (CodeGuard): the job is stopped there and nothing of it is run.
+    @Published var tampered: [String] = []
+    private var guardBefore: [String: String] = [:]
 
     @Published var isRunning = false
     @Published var logLines: [LogLine] = []
@@ -30,6 +53,11 @@ final class BuildRunner: ObservableObject {
     /// Continue building (or updating) carries on from the last step it finished.
     @Published var paused = false
     private var pausing = false
+    /// Simeon's own check of the plan once the assistant finished (PlanCheck); nil when none ran.
+    @Published var check: PlanCheck.Result?
+    /// What to check once the assistant has finished cleanly, asked then (the plan it wrote is known only then); nil
+    /// from it, or no closure, and the job ends as it always did. While the check runs the job is still running.
+    var checkAfter: (() -> PlanCheck.Job?)?
 
     private var nextLogID = 0
     /// The Mac went to sleep while it ran (the lid closed: Simeon holds off idle sleep, but
@@ -139,12 +167,22 @@ final class BuildRunner: ObservableObject {
             + "there as the procedure says (PROGRESS.md, after every step), so the build can be continued if it's stopped."
     }
 
+    /// On Continue, once step 6 had made the plan's folder: carry on with it (review X1-3). Without this, the procedure's
+    /// rule for a course that already has a plan made a second one, `<code>b`, beside the half-written one.
+    /// jobs::resume_plan_line on Windows says the same.
+    static func resumePlanLine(_ folder: String) -> String {
+        "This build's plan is already in src/subjects/\(folder): step 6 made it before the stop. Carry on with that folder "
+            + "and its id; don't start another plan beside it, and don't read it as another plan of this course."
+    }
+
     static func prompt(source: String, examDate: Date?, notes: String, imageHeavy: Bool = false, extraChecks: Bool = false,
                        lectures: Bool = false, keepLibrary: Bool = false, notesFile: String = "", ownFiles: [String] = [], workFolder: String = "", resume: Bool = false,
-                       goal: BuildGoal = BuildGoal(), assistant: Assistant, simeonRoot: String) -> String {
+                       unchecked: [String] = [], goal: BuildGoal = BuildGoal(), planFolder: String = "", assistant: Assistant, simeonRoot: String) -> String {
         var body: [String] = []
         let work = workLine(workFolder, resume: resume)
         if !work.isEmpty { body.append(work) }
+        if resume, !planFolder.isEmpty { body.append(resumePlanLine(planFolder)) }
+        if resume, !unchecked.isEmpty { body.append(PlanCheck.resumeLine(unchecked)) }
         if imageHeavy { body.append(imageHeavyLine) }
         if extraChecks { body.append(extraChecksLine) }
         if lectures { body.append(lecturesLine) }
@@ -217,15 +255,110 @@ final class BuildRunner: ObservableObject {
         return out
     }
 
+    // MARK: - a build in small steps (course_context build-steps)
+
+    /// The model a stepped build on Ollama runs on, and its room: Assistant.ollamaJobModel, which asks Ollama (a test
+    /// sets its own). nil when no model fits this Mac, or Ollama isn't answering.
+    static var ollamaJobModel: (String) -> (model: String, ctx: Int)? = { Assistant.ollamaJobModel(chosen: $0) }
+
+    /// Hours as the engine is given them: at most two decimals, "3" not "3.0" (jobs::hours_arg says the same).
+    static func hoursArg(_ x: Double) -> String {
+        let r = (x * 100).rounded() / 100
+        return r == r.rounded() ? String(Int(r)) : "\(r)"
+    }
+
+    /// The student's time for the engine: the hours this course has in total (the goal's minutes), and a study day
+    /// (that total over its days when both are known, else the hours a day they set); nil for what isn't known.
+    static func stepsHours(_ g: BuildGoal) -> (perDay: Double?, total: Double?) {
+        let total = g.total.map { Double($0) / 60 }
+        if let m = g.total, let n = g.days, n > 0 { return (Double(m) / Double(n) / 60, total) }
+        if let t = g.time, t.hours > 0 { return (t.hours, total) }
+        return (nil, total)
+    }
+
+    /// How the engine asks the model: Ollama itself (its model and room), or Codex as a program (`--runner command`).
+    /// nil when it can't: Ollama with no model that fits.
+    static func stepsRunner(_ a: Assistant, bin: String, model: String, ollama: (model: String, ctx: Int)?) -> [String]? {
+        switch a {
+        case .ollama:
+            guard let o = ollama else { return nil }
+            return ["--runner", "ollama", "--model", o.model, "--ctx", String(o.ctx)]
+        default:
+            let argv = Assistant.codexStepArgv(bin: bin, model: model)
+            let json = (try? JSONSerialization.data(withJSONObject: argv, options: [.withoutEscapingSlashes]))
+                .map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+            return ["--runner", "command", "--argv", json, "--ctx", String(Assistant.codexStepCtx)]
+        }
+    }
+
+    /// The engine's arguments for a build (after `-m course_context build-steps`; `-o` is added as it starts). The plan
+    /// and the progress lines in the app's language; `again` when Continue follows Simeon's check finding things.
+    /// jobs::steps_arguments on Windows: the same.
+    static func stepsArguments(source: String, work: String, examDate: Date?, notes: String, goal: BuildGoal,
+                               lang: String, ui: String, runner: [String], again: Bool) -> [String] {
+        var a = [source, "--work", work]
+        if let d = examDate {
+            let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX")
+            a += ["--exam-date", f.string(from: d)]
+        }
+        // the student's own words: what they told the build, and what they said of their aim
+        let say = [goal.say, notes].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if !say.isEmpty { a += ["--say", say.joined(separator: "\n")] }
+        a += ["--lang", lang, "--ui", ui]
+        let h = stepsHours(goal)
+        if let x = h.perDay { a += ["--hours-per-day", hoursArg(x)] }
+        if let x = h.total { a += ["--total-hours", hoursArg(x)] }
+        a += runner
+        if again { a.append("--again") }
+        return a
+    }
+
+    /// Said in the log when a stepped build is given what it can't do: those options are kept, not used.
+    static func stepsIgnoredLine(_ a: Assistant) -> String {
+        tr("Extra checks, lecture by lecture, the course library, image-heavy slides, your notes file and your own files aren't used when a plan is built in small steps on \(a.name).",
+           "Extra kontroller, föreläsning för föreläsning, kursbiblioteket, bildtunga bilder, din anteckningsfil och dina egna filer används inte när en plan byggs i små steg med \(a.name).",
+           "Extra controles, college voor college, de cursusbibliotheek, beeldrijke dia's, je notitiebestand en je eigen bestanden worden niet gebruikt als een plan in kleine stappen wordt gemaakt met \(a.name).")
+    }
+
+    /// Ollama with no model that fits, or not answering: the build isn't started.
+    static var noOllamaModelMessage: String {
+        tr("Ollama isn't running, or has no model that fits this Mac. Open the Ollama app, or press Set up Ollama in Settings → AI connection, then try again.",
+           "Ollama körs inte, eller har ingen modell som passar den här Macen. Öppna Ollama-appen, eller tryck på Installera Ollama i Inställningar → AI-anslutning, och försök sedan igen.",
+           "Ollama draait niet, of heeft geen model dat bij deze Mac past. Open de Ollama-app, of kies Ollama instellen in Instellingen → AI-verbinding, en probeer het dan opnieuw.")
+    }
+
+    /// A stepped build, prepared: the engine's Python, and what it's given.
+    struct Steps: Equatable {
+        var python: String
+        var arguments: [String]
+    }
+
     func run(bin: String, assistant: Assistant = .claude, simeonRoot: String, source: String,
              examDate: Date?, notes: String, imageHeavy: Bool = false, extraChecks: Bool = false, lectures: Bool = false, keepLibrary: Bool = false,
-             notesFile: String = "", ownFiles: [String] = [], workFolder: String = "", resume: Bool = false, goal: BuildGoal = BuildGoal(), model: String, effort: String) {
+             notesFile: String = "", ownFiles: [String] = [], workFolder: String = "", resume: Bool = false, unchecked: [String] = [], goal: BuildGoal = BuildGoal(),
+             planFolder: String = "", model: String, effort: String, python: String = "") {
         let sourceDir = URL(fileURLWithPath: source).deletingLastPathComponent().path
         if !workFolder.isEmpty { try? FileManager.default.createDirectory(atPath: workFolder, withIntermediateDirectories: true) }
+        // Ollama (and Codex, with the switch on): Simeon's engine builds it in small steps, the model answering each
+        if job == "build" && assistant.steppedBuild {
+            guard !isRunning else { return }
+            guard let runner = Self.stepsRunner(assistant, bin: bin, model: model,
+                                                ollama: assistant == .ollama ? Self.ollamaJobModel(model) : nil) else {
+                errorMessage = Self.noOllamaModelMessage; return
+            }
+            let args = Self.stepsArguments(source: source, work: workFolder, examDate: examDate, notes: notes, goal: goal,
+                                           lang: Lang.code, ui: Lang.code, runner: runner, again: resume && !unchecked.isEmpty)
+            run(bin: bin, assistant: assistant, simeonRoot: simeonRoot, prompt: "", readDir: sourceDir,
+                model: model, effort: effort, steps: Steps(python: python, arguments: args))
+            if isRunning && (imageHeavy || extraChecks || lectures || keepLibrary || !notesFile.isEmpty || !ownFiles.isEmpty) {
+                appendLog(Self.stepsIgnoredLine(assistant))
+            }
+            return
+        }
         run(bin: bin, assistant: assistant, simeonRoot: simeonRoot,
             prompt: Self.prompt(source: source, examDate: examDate, notes: notes,
                                 imageHeavy: imageHeavy, extraChecks: extraChecks, lectures: lectures, keepLibrary: keepLibrary, notesFile: notesFile, ownFiles: ownFiles,
-                                workFolder: workFolder, resume: resume, goal: goal,
+                                workFolder: workFolder, resume: resume, unchecked: unchecked, goal: goal, planFolder: planFolder,
                                 assistant: assistant, simeonRoot: simeonRoot),
             readDir: sourceDir, alsoRead: Self.alsoRead(sourceDir: sourceDir, notesFile: notesFile, ownFiles: ownFiles),
             model: model, effort: effort)
@@ -233,9 +366,17 @@ final class BuildRunner: ObservableObject {
 
     /// Run a prompt already made, in the Simeon folder. `readDir` is a folder outside it
     /// the assistant may read — where the export was downloaded — or "" for none.
+    ///
+    /// `steps`: a build in small steps instead, Simeon's engine run in the assistant's place (`python -m course_context
+    /// build-steps`, from local/) through the same machinery: the check on Simeon's own files, Pause, the time limit,
+    /// the sleep watch, job.log, the counts and Simeon's check after. Nothing of Codex's own (updating it, its sandbox).
     func run(bin: String, assistant: Assistant, simeonRoot: String, prompt: String,
-             readDir: String, alsoRead: [String] = [], model: String, effort: String) {
+             readDir: String, alsoRead: [String] = [], model: String, effort: String, steps: Steps? = nil) {
         guard !isRunning else { return }
+        // the assistant changed Simeon's own files in an earlier job, and they haven't been put back: nothing runs
+        if let why = CodeGuard.blocked(simeonRoot: simeonRoot) {
+            errorMessage = why; return
+        }
         // the engine, in the folder the job runs in: `local/.venv/bin/python -m course_context` from there.
         // Not the Working dir setting's folder: Simeon can be pointed at a Simeon folder other than its own
         BundledPython.prepare(local: simeonRoot + "/local")
@@ -244,9 +385,10 @@ final class BuildRunner: ObservableObject {
         Counts.event(job + "_start", ["a": assistant.rawValue])
         if assistant == .claude { UserDefaults.standard.set(model, forKey: "claudeRequestedModel") }
         logLines = []; nextLogID = 0
-        overall = 0; stageLabel = ""; errorMessage = nil; report = nil
+        overall = 0; stageLabel = ""; errorMessage = nil; report = nil; check = nil
         lastStep = 0; lastStepOf = 8; lastStepLabel = ""; stoppedForUsage = false; resets = ""
-        paused = false; pausing = false
+        paused = false; pausing = false; timedOut = false; tampered = []
+        guardBefore = CodeGuard.fingerprint(simeonRoot: simeonRoot)
         buffer = Data()
         self.assistant = assistant
         tail = []
@@ -258,24 +400,38 @@ final class BuildRunner: ObservableObject {
             self?.slept = true
         }
 
+        stepped = steps != nil
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: bin)
-        var args = assistant.buildArguments(prompt: prompt, sourceDir: readDir, alsoRead: alsoRead,
-                                            model: model, effort: effort, simeonRoot: simeonRoot)
+        var args: [String]
         // Codex prints its own commands and their output after the last step, so its report is
-        // the final message it writes to a file (-o), not what scrolled past last
+        // the final message it writes to a file (-o), not what scrolled past last; the engine's report goes there too
         let lastMessage = FileManager.default.temporaryDirectory
             .appendingPathComponent("simeon-codex-report-\(UUID().uuidString.prefix(8)).txt").path
-        if assistant != .claude { args += ["-o", lastMessage] }
+        if let steps {
+            // the engine's Python (the bundled one, or the venv's); with none there, the Mac's python3
+            let own = FileManager.default.isExecutableFile(atPath: steps.python)
+            p.executableURL = URL(fileURLWithPath: own ? steps.python : "/usr/bin/env")
+            args = (own ? [] : ["python3"]) + ["-m", "course_context", "build-steps"] + steps.arguments + ["-o", lastMessage]
+            // from local/, where `-m course_context` finds the engine (as Simeon's check runs)
+            p.currentDirectoryURL = URL(fileURLWithPath: simeonRoot + "/local")
+        } else {
+            p.executableURL = URL(fileURLWithPath: bin)
+            args = assistant.buildArguments(prompt: prompt, sourceDir: readDir, alsoRead: alsoRead,
+                                            model: model, effort: effort, simeonRoot: simeonRoot)
+            if assistant != .claude { args += ["-o", lastMessage] }
+            p.currentDirectoryURL = URL(fileURLWithPath: simeonRoot)
+        }
         p.arguments = args
-        p.currentDirectoryURL = URL(fileURLWithPath: simeonRoot)
+        let program = p.executableURL?.path ?? bin
         // job.log starts again with each job: the command first (the prompt cut short), then all it says
-        rawLog.start("\(Date()) \(bin) " + args.map { $0.count > 300 ? String($0.prefix(300)) + "…" : $0 }.joined(separator: " "))
+        rawLog.start("\(Date()) \(program) " + args.map { $0.count > 300 ? String($0.prefix(300)) + "…" : $0 }.joined(separator: " "))
         var env = ProcessInfo.processInfo.environment
         // last: Simeon's stand-in for node (tools/nodeshim), for a Mac without Node.js, which neither
         // assistant's installer brings; a build's checks need it, and a real node anywhere comes first
-        env["PATH"] = Shell.path(for: bin) + ":" + simeonRoot + "/tools/nodeshim"
-        if assistant == .ollama { env["CODEX_HOME"] = Assistant.ollamaCodexHome }   // never signed in: nothing to chatgpt.com
+        let jobPath = Shell.path(for: bin) + ":" + simeonRoot + "/tools/nodeshim"
+        env["PATH"] = jobPath
+        if assistant == .ollama && steps == nil { env["CODEX_HOME"] = Assistant.ollamaCodexHome }   // never signed in: nothing to chatgpt.com
+        if steps != nil { env["PYTHONIOENCODING"] = "utf-8"; env["PYTHONUNBUFFERED"] = "1" }
         p.environment = env
 
         let pipe = Pipe()
@@ -297,10 +453,23 @@ final class BuildRunner: ObservableObject {
                 let said = (try? String(contentsOfFile: lastMessage, encoding: .utf8))?
                     .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 try? FileManager.default.removeItem(atPath: lastMessage)
+                // Simeon's own program files changed while it ran: stopped here, whatever it said, and nothing of it is
+                // run (no check, no retry); the next job won't start until they're put back (review X1-2)
+                let changed = CodeGuard.changed(self.guardBefore, CodeGuard.fingerprint(simeonRoot: simeonRoot))
+                if !changed.isEmpty {
+                    CodeGuard.remember(simeonRoot: simeonRoot)
+                    self.tampered = changed
+                    self.report = nil; self.paused = false
+                    self.errorMessage = CodeGuard.message(changed, assistant)
+                    self.rawLog.add("— changed Simeon's own files: " + changed.joined(separator: ", "))
+                    Counts.event(self.job + "_fail", ["a": assistant.rawValue, "r": "other"])
+                    return
+                }
                 // Paused: stopped on purpose, so however it ended (a signal, or a clean exit on being told to stop) and
                 // whatever it said as it went isn't an error. Unless it had already finished, it's paused.
                 if self.pausing && self.report == nil {
                     self.paused = true; self.errorMessage = nil
+                    if self.timedOut { self.appendLog(Self.timedOutMessage(self.timeLimitUsed)) }
                     Counts.event(self.job + "_fail", ["a": assistant.rawValue, "r": "stopped"])
                     return
                 }
@@ -317,7 +486,7 @@ final class BuildRunner: ObservableObject {
                 // itself and starts the same job again on the same model; if the update changes nothing, Codex's model is
                 // remembered and skipped and the job goes again on the next everyday one. Once a job: a second time it's shown.
                 let everything = self.tail.joined(separator: "\n")
-                if proc.terminationStatus != 0 && proc.terminationReason != .uncaughtSignal && !model.isEmpty
+                if steps == nil && proc.terminationStatus != 0 && proc.terminationReason != .uncaughtSignal && !model.isEmpty
                     && !self.retriedModel && self.report == nil
                     && Assistant.canHeal(assistant, bin: bin, said: everything) {
                     self.heal(bin: bin, assistant: assistant, simeonRoot: simeonRoot, prompt: prompt,
@@ -327,7 +496,7 @@ final class BuildRunner: ObservableObject {
                 // Codex's sandbox refusing a build before it wrote anything ("This session is read-only, and policy
                 // rejected …"): it happens on a Mac's first build, and the same job again, unchanged, goes through. So
                 // Simeon starts it again by itself, once, rather than leaving the student to press Build again.
-                if assistant != .claude && proc.terminationReason != .uncaughtSignal && !self.retriedSandbox
+                if steps == nil && assistant != .claude && proc.terminationReason != .uncaughtSignal && !self.retriedSandbox
                     && Assistant.sandboxBlocked(said.isEmpty ? (self.report ?? "") : said)
                     && !Self.wroteSince(self.startedAt, simeonRoot: simeonRoot) {
                     self.report = nil; self.errorMessage = nil
@@ -358,6 +527,29 @@ final class BuildRunner: ObservableObject {
                             + (last.isEmpty ? "" : "\n" + last)
                     }
                 }
+                // Finished cleanly: Simeon's own check of the plan before the job counts as done (PlanCheck). The job
+                // stays running, the report held back, so nothing says "ready" until it has.
+                if self.report != nil && self.errorMessage == nil, let job = self.checkAfter?() {
+                    let said = self.report
+                    self.report = nil
+                    self.isRunning = true
+                    self.stageLabel = PlanCheck.checkingLabel
+                    self.appendLog(PlanCheck.checkingLabel)
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        let r = PlanCheck.run(job, path: jobPath)
+                        DispatchQueue.main.async {
+                            self.check = r
+                            self.appendLog(r.ok ? tr("Checked: nothing to fix.", "Kontrollerad: inget att rätta.", "Gecontroleerd: niets te verbeteren.")
+                                                : PlanCheck.title(r.things))
+                            self.stageLabel = tr("Done", "Klart", "Klaar")
+                            self.report = said
+                            self.isRunning = false
+                            Counts.event(self.job + "_done", ["a": assistant.rawValue, "t": Counts.took(Date().timeIntervalSince(self.startedAt))])
+                            if self.job == "build" { Counts.once("first_plan", ["a": assistant.rawValue]) }
+                        }
+                    }
+                    return
+                }
                 // the anonymous counts: how it ended, and roughly how long it took or why it stopped
                 if self.report != nil && self.errorMessage == nil {
                     Counts.event(self.job + "_done", ["a": assistant.rawValue, "t": Counts.took(Date().timeIntervalSince(self.startedAt))])
@@ -370,8 +562,23 @@ final class BuildRunner: ObservableObject {
             }
         }
         process = p
-        appendLog(tr("Starting \(assistant.name) in \(URL(fileURLWithPath: simeonRoot).lastPathComponent)…",
-                     "Startar \(assistant.name) i \(URL(fileURLWithPath: simeonRoot).lastPathComponent)…", "\(assistant.name) starten in \(URL(fileURLWithPath: simeonRoot).lastPathComponent)…"))
+        // its time limit: past it, paused like Pause, its checkpoint kept (review X1-8)
+        let limit = timeLimit ?? (steps != nil ? Self.limit(estimate: JobClock.estimate(Self.stepsClock, usual: 2 * 3600))
+                                               : Self.limit(estimate: JobClock.estimate(clockKind, usual: 25 * 60)))
+        timeLimitUsed = limit
+        DispatchQueue.main.asyncAfter(deadline: .now() + limit) { [weak self, weak p] in
+            guard let self, let p, self.process === p, p.isRunning else { return }
+            self.timedOut = true
+            self.pause()
+        }
+        if steps != nil {
+            appendLog(tr("Building in small steps on \(assistant.name): Simeon reads the course, and asks the model one small thing at a time.",
+                         "Bygger i små steg med \(assistant.name): Simeon läser kursen och frågar modellen en liten sak i taget.",
+                         "In kleine stappen maken met \(assistant.name): Simeon leest de cursus en vraagt het model één klein ding tegelijk."))
+        } else {
+            appendLog(tr("Starting \(assistant.name) in \(URL(fileURLWithPath: simeonRoot).lastPathComponent)…",
+                         "Startar \(assistant.name) i \(URL(fileURLWithPath: simeonRoot).lastPathComponent)…", "\(assistant.name) starten in \(URL(fileURLWithPath: simeonRoot).lastPathComponent)…"))
+        }
         do { try p.run() } catch {
             isRunning = false
             errorMessage = tr("Couldn't start \(assistant.name): \(error.localizedDescription)",
@@ -379,7 +586,60 @@ final class BuildRunner: ObservableObject {
         }
     }
 
-    func cancel() { healStopped = true; process?.terminate() }
+    /// Stop it, and what it started: Claude Code and Codex run Python and node as their own children, which a signal
+    /// to the assistant alone can leave running, still writing into the work folder (review X3-13, F-3).
+    func cancel() {
+        healStopped = true
+        guard let p = process, p.isRunning else { return }
+        let pid = p.processIdentifier
+        let kids = Self.descendants(of: pid)
+        p.terminate()
+        for k in kids { kill(k, SIGTERM) }
+        // one that won't go in five seconds is made to
+        DispatchQueue.global().asyncAfter(deadline: .now() + 5) { [weak p] in
+            if let p, p.isRunning, p.processIdentifier == pid { kill(pid, SIGKILL) }
+        }
+    }
+
+    /// Every process under `pid`, children first then theirs: `ps` once, read as a tree.
+    static func descendants(of pid: Int32) -> [Int32] {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/ps")
+        p.arguments = ["-A", "-o", "pid=,ppid="]
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return [] }
+        let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        p.waitUntilExit()
+        var children: [Int32: [Int32]] = [:]
+        for line in text.split(separator: "\n") {
+            let f = line.split(separator: " ").compactMap { Int32($0) }
+            if f.count == 2 { children[f[1], default: []].append(f[0]) }
+        }
+        var found: [Int32] = [], queue = [pid]
+        while let n = queue.first {
+            queue.removeFirst()
+            for c in children[n] ?? [] where !found.contains(c) && c != pid { found.append(c); queue.append(c) }
+        }
+        return found
+    }
+
+    private var timeLimitUsed: TimeInterval = 0
+
+    /// What the job's log says when its time ran out.
+    static func timedOutMessage(_ limit: TimeInterval) -> String {
+        let h = Int((limit / 3600).rounded())
+        if h < 2 {
+            let m = max(1, Int((limit / 60).rounded()))
+            return tr("It ran for \(m) minutes without finishing, so Simeon paused it to save your usage. Everything so far is kept: continue it when you like.",
+                      "Den körde i \(m) minuter utan att bli klar, så Simeon pausade den för att spara din användning. Allt hittills är sparat: fortsätt när du vill.",
+                      "Het liep \(m) minuten zonder klaar te zijn, dus Simeon heeft het gepauzeerd om je gebruik te sparen. Alles tot nu toe is bewaard: ga verder wanneer je wilt.")
+        }
+        return tr("It ran for \(h) hours without finishing, so Simeon paused it to save your usage. Everything so far is kept: continue it when you like.",
+                  "Den körde i \(h) timmar utan att bli klar, så Simeon pausade den för att spara din användning. Allt hittills är sparat: fortsätt när du vill.",
+                  "Het liep \(h) uur zonder klaar te zijn, dus Simeon heeft het gepauzeerd om je gebruik te sparen. Alles tot nu toe is bewaard: ga verder wanneer je wilt.")
+    }
     /// Pause: stop now, keeping everything. A build or an update keeps a checkpoint after every step (PROGRESS.md
     /// in its work folder), so Continue carries on from the last one it finished; the step it was in is begun again.
     func pause() {
@@ -519,15 +779,27 @@ final class BuildRunner: ObservableObject {
         if logLines.count > Self.maxLogLines { logLines.removeFirst(logLines.count - Self.maxLogLines) }
     }
 
+    /// The whole lines in `buffer`, taken out of it; what's after the last newline stays for the next read. A line that
+    /// isn't UTF-8 (a file name in an old character set) is read with � for the bytes it can't make sense of, never
+    /// dropped: it may carry a step marker or the report (review I-4).
+    static func takeLines(_ buffer: inout Data) -> [String] {
+        var lines = [String]()
+        while let nl = buffer.firstIndex(of: 0x0A) {
+            var bytes = buffer.subdata(in: buffer.startIndex..<nl)
+            if bytes.last == 0x0D { bytes.removeLast() }
+            lines.append(String(decoding: bytes, as: UTF8.self))
+            buffer.removeSubrange(buffer.startIndex...nl)
+        }
+        return lines
+    }
+
     private func consume(_ data: Data) {
         buffer.append(data)
-        while let nl = buffer.firstIndex(of: 0x0A) {
-            let line = String(data: buffer.subdata(in: buffer.startIndex..<nl), encoding: .utf8) ?? ""
-            buffer.removeSubrange(buffer.startIndex...nl)
+        for line in Self.takeLines(&buffer) {
             rawLog.add(line.count > 2000 ? String(line.prefix(2000)) + "…" : line)
             let t = line.trimmingCharacters(in: .whitespacesAndNewlines)
             if t.isEmpty { continue }
-            let events = assistant.streamsJSON ? Self.parse(t) : Self.parsePlain(t)
+            let events = assistant.streamsJSON && !stepped ? Self.parse(t) : Self.parsePlain(t)
             DispatchQueue.main.async { events.forEach(self.apply) }
         }
     }
@@ -779,4 +1051,232 @@ final class JobLog {
 
     /// How it ended. The file stays open until the next job: what was still on its way when it exited goes in too.
     func finish(_ line: String) { add(line) }
+}
+
+/// Simeon's own program files, as they are: what a job must leave as it found them (review X1-2). The assistant
+/// writes plans and its work folder; the app runs the engine, the page's builder, the tests and Python itself, outside
+/// any sandbox, so a course file that talked the assistant into changing one of those would run with the student's
+/// own rights. Claude Code on a Mac is kept off them by its settings (Assistant.claudeSettings); Codex's sandbox and
+/// Windows can't be, so every job, any assistant, compares them before and after. jobs::fingerprint on Windows.
+enum CodeGuard {
+    /// What Python loads from its venv at start-up, besides the engine: the venv's own settings, its programs,
+    /// and what site-packages runs by itself (.pth, sitecustomize).
+    static func venvFiles(_ root: String) -> [String] {
+        let fm = FileManager.default
+        var out = ["local/.venv/pyvenv.cfg"]
+        for n in (try? fm.contentsOfDirectory(atPath: root + "/local/.venv/bin")) ?? [] { out.append("local/.venv/bin/" + n) }
+        for lib in (try? fm.contentsOfDirectory(atPath: root + "/local/.venv/lib")) ?? [] where lib.hasPrefix("python") {
+            let sp = "local/.venv/lib/\(lib)/site-packages"
+            for n in (try? fm.contentsOfDirectory(atPath: root + "/" + sp)) ?? []
+            where n.hasSuffix(".pth") || n == "sitecustomize.py" || n == "usercustomize.py" { out.append(sp + "/" + n) }
+        }
+        return out
+    }
+
+    /// Inside Simeon's own folders, what isn't his program and can be gigabytes: a repo's Claude worktrees (whole copies
+    /// of it, each with its own target/) and Claude's memory. Never walked (jobs::NOT_THE_PROGRAM).
+    static let notTheProgram = [".claude/worktrees", ".claude/memory"]
+    /// Folders and files skipped wherever they are: caches and build output.
+    static let bulk: Set<String> = ["__pycache__", "node_modules", ".DS_Store", "target", ".git"]
+
+    /// Each file by its path in the Simeon folder and a hash of what's in it (a link: where it points).
+    static func fingerprint(simeonRoot root: String) -> [String: String] {
+        guard !root.isEmpty else { return [:] }
+        let fm = FileManager.default
+        var paths: [String] = []
+        for p in Assistant.protectedPaths where p != "local/.venv" {
+            let skip = notTheProgram.filter { $0.hasPrefix(p + "/") }.map { String($0.dropFirst(p.count + 1)) }
+            var dir: ObjCBool = false
+            guard fm.fileExists(atPath: root + "/" + p, isDirectory: &dir) else { continue }
+            if !dir.boolValue { paths.append(p); continue }
+            let e = fm.enumerator(atPath: root + "/" + p)
+            while let rel = e?.nextObject() as? String {
+                let parts = rel.split(separator: "/")
+                if skip.contains(rel) { e?.skipDescendants(); continue }
+                if parts.contains(where: { bulk.contains(String($0)) }) || rel.hasSuffix(".pyc") {
+                    if let last = parts.last, bulk.contains(String(last)) { e?.skipDescendants() }
+                    continue
+                }
+                var d: ObjCBool = false
+                if fm.fileExists(atPath: root + "/" + p + "/" + rel, isDirectory: &d), !d.boolValue { paths.append(p + "/" + rel) }
+            }
+        }
+        paths += venvFiles(root)
+        var out: [String: String] = [:]
+        for rel in paths {
+            let full = root + "/" + rel
+            if let link = try? fm.destinationOfSymbolicLink(atPath: full) { out[rel] = "→" + link; continue }
+            guard let d = fm.contents(atPath: full) else { continue }
+            out[rel] = SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined()
+        }
+        return out
+    }
+
+    /// What changed between two fingerprints: added, removed or different, sorted.
+    static func changed(_ before: [String: String], _ after: [String: String]) -> [String] {
+        guard !before.isEmpty else { return [] }
+        return Set(before.keys).union(after.keys).filter { before[$0] != after[$0] }.sorted()
+    }
+
+    static let key = "codeChanged"
+    /// One digest of the whole fingerprint.
+    static func digest(_ f: [String: String]) -> String {
+        let all = f.keys.sorted().map { $0 + "=" + f[$0]! }.joined(separator: "\n")
+        return SHA256.hash(data: Data(all.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+    /// The files as a job left them, changed: remembered, so no job starts on them until they're put back.
+    static func remember(simeonRoot: String, _ d: UserDefaults = .standard) {
+        d.set(digest(fingerprint(simeonRoot: simeonRoot)), forKey: key)
+    }
+    /// Why a job can't start: the files are still as a job changed them. nil once they're anything else (Simeon
+    /// installed again, or an update), and the note is forgotten.
+    static func blocked(simeonRoot: String, _ d: UserDefaults = .standard) -> String? {
+        guard let bad = d.string(forKey: key) else { return nil }
+        if digest(fingerprint(simeonRoot: simeonRoot)) == bad { return message([], nil) }
+        d.removeObject(forKey: key)
+        return nil
+    }
+
+    static func message(_ files: [String], _ a: Assistant?) -> String {
+        let who = a?.name ?? tr("The assistant", "Assistenten", "De assistent")
+        let list = files.prefix(5).joined(separator: ", ") + (files.count > 5 ? " …" : "")
+        return tr("\(who) changed Simeon's own program files, which a plan never needs, so Simeon stopped and won't run them. Install Simeon again from getsimeon.com (your plans stay), then carry on.",
+                  "\(who) ändrade Simeons egna programfiler, vilket en plan aldrig behöver, så Simeon stannade och kör dem inte. Installera Simeon igen från getsimeon.com (dina planer finns kvar) och fortsätt sedan.",
+                  "\(who) heeft de eigen programmabestanden van Simeon veranderd, wat een plan nooit nodig heeft, dus Simeon is gestopt en voert ze niet uit. Installeer Simeon opnieuw via getsimeon.com (je plannen blijven) en ga dan verder.")
+            + (list.isEmpty ? "" : "\n" + list)
+    }
+}
+
+/// The app's own check once a build or an update has finished (review X1-1): `python -m course_context verify-plan`,
+/// run from `local/`, with no AI. It builds the one plan, runs Simeon's tests on it and check-plan against the work
+/// folder, keeps the record beside the plan (`build/check.json`), and its last line is `SIMEON CHECK {json}`. The
+/// assistant saying it finished isn't what makes a plan ready: this is. local/course_context/verify.py.
+enum PlanCheck {
+    /// What to check: the plan, the work folder it was built in, and the export it was built from ("" when not known).
+    /// `python` is the engine's Python (a test hands a stand-in that prints a SIMEON CHECK line).
+    struct Job: Equatable {
+        var python: String
+        var simeonRoot: String
+        var plan: String
+        var work: String
+        var export: String = ""
+    }
+
+    struct Result: Codable, Equatable {
+        var ok: Bool
+        var things: Int
+        var summary: String = ""
+        var problems: [String] = []
+        var tests: String = "not run"
+        var built: Bool = false
+        var id: String = ""
+    }
+
+    static let marker = "SIMEON CHECK "
+
+    /// What a build checks once it has finished: the plan it wrote (the folder changed since it began, as
+    /// Reports.touched finds it). None written, no check: the window says it finished without building the plan.
+    static func afterBuild(python: String, simeonRoot: String, since: Date, work: String, export: String,
+                           before: [String]? = nil) -> () -> Job? {
+        {
+            Reports.built(simeonRoot: simeonRoot, since: since, before: before).map {
+                Job(python: python, simeonRoot: simeonRoot, plan: Reports.planId(in: $0), work: work, export: export)
+            }
+        }
+    }
+
+    /// What an update checks: the plan it was for, when it got anywhere (Reports.updateGotAnywhere). An update that
+    /// only makes the course library leaves the plan as it was, so there's nothing new to check.
+    static func afterUpdate(python: String, simeonRoot: String, plan: String, since: Date, work: String, export: String,
+                            libraryOnly: Bool = false) -> () -> Job? {
+        {
+            guard !libraryOnly, Reports.updateGotAnywhere(simeonRoot: simeonRoot, plan: plan, since: since, workFolder: work) else { return nil }
+            return Job(python: python, simeonRoot: simeonRoot, plan: plan, work: work, export: export)
+        }
+    }
+
+    /// What the check said: its last SIMEON CHECK line. None (it crashed, or never started) isn't ok: one thing,
+    /// "The check couldn't run", and the last line it wrote to stderr.
+    static func parse(stdout: String, stderr: String = "") -> Result {
+        for raw in stdout.split(separator: "\n").reversed() {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard line.hasPrefix(marker), let d = line.dropFirst(marker.count).data(using: .utf8),
+                  let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], let ok = o["ok"] as? Bool else { continue }
+            let problems = (o["problems"] as? [Any] ?? []).map { "\($0)" }
+            var r = Result(ok: ok, things: o["things"] as? Int ?? problems.count, summary: o["summary"] as? String ?? "",
+                           problems: problems, tests: o["tests"] as? String ?? "not run", built: o["built"] as? Bool ?? false,
+                           id: o["id"] as? String ?? "")
+            // "not ok" with nothing counted is still something not checked
+            if !r.ok && r.things < 1 { r.things = max(1, problems.count) }
+            if !r.ok && r.problems.isEmpty { r.problems = ["The check found something it couldn't name."] }
+            return r
+        }
+        let last = stderr.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty } ?? ""
+        return Result(ok: false, things: 1, problems: ["The check couldn't run" + (last.isEmpty ? "." : ": " + last)])
+    }
+
+    static func arguments(_ j: Job) -> [String] {
+        ["-m", "course_context", "verify-plan", j.plan, "--work", j.work] + (j.export.isEmpty ? [] : ["--export", j.export])
+    }
+
+    /// Run it and wait (seconds to a minute or two): never on the main thread. `path` is the PATH the assistant had,
+    /// so the check's `node` is the one the build used (Simeon's stand-in, tools/nodeshim, last).
+    static func run(_ j: Job, path: String? = nil) -> Result {
+        let fm = FileManager.default
+        let p = Process()
+        let own = fm.isExecutableFile(atPath: j.python)
+        p.executableURL = URL(fileURLWithPath: own ? j.python : "/usr/bin/env")
+        p.arguments = (own ? [] : ["python3"]) + arguments(j)
+        p.currentDirectoryURL = URL(fileURLWithPath: j.simeonRoot + "/local")
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = path ?? (Shell.path + ":" + j.simeonRoot + "/tools/nodeshim")
+        p.environment = env
+        p.standardInput = FileHandle.nullDevice
+        // stderr to a file, not a pipe: a long check filling one pipe while the other is read would hang it
+        let errFile = fm.temporaryDirectory.appendingPathComponent("simeon-check-\(UUID().uuidString.prefix(8)).txt")
+        fm.createFile(atPath: errFile.path, contents: nil)
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = (try? FileHandle(forWritingTo: errFile)) ?? FileHandle.nullDevice
+        defer { try? fm.removeItem(at: errFile) }
+        do { try p.run() } catch {
+            return Result(ok: false, things: 1, problems: ["The check couldn't run: \(error.localizedDescription)"])
+        }
+        let o = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        p.waitUntilExit()
+        let e = (try? String(contentsOf: errFile, encoding: .utf8)) ?? ""
+        return parse(stdout: o, stderr: e)
+    }
+
+    // MARK: - what the window says
+
+    static var checkingLabel: String { tr("Checking the plan…", "Kontrollerar planen…", "Het plan controleren…") }
+
+    /// The title for a plan that's built but not all checked: never a plain "ready".
+    static func title(_ n: Int) -> String {
+        n == 1 ? tr("Built, 1 thing not checked", "Byggd, 1 sak inte kontrollerad", "Gemaakt, 1 ding niet gecontroleerd")
+               : tr("Built, \(n) things not checked", "Byggd, \(n) saker inte kontrollerade", "Gemaakt, \(n) dingen niet gecontroleerd")
+    }
+
+    static func line(_ who: Assistant) -> String {
+        tr("Simeon's own checks found things the plan doesn't have right yet. The plan is kept and you can study from it; Continue asks \(who.name) to fix them.",
+           "Simeons egna kontroller hittade saker som planen inte har rätt än. Planen sparas och du kan plugga med den; Fortsätt ber \(who.name) att rätta dem.",
+           "Simeons eigen controles vonden dingen die het plan nog niet goed heeft. Het plan blijft bewaard en je kunt ermee leren; met Verder laat je \(who.name) ze verbeteren.")
+    }
+
+    /// The problems as the window lists them: at most `most`, then "and N more".
+    static func shown(_ problems: [String], most: Int = 8) -> [String] {
+        guard problems.count > most else { return problems }
+        let k = problems.count - most
+        return Array(problems.prefix(most)) + [tr("and \(k) more", "och \(k) till", "en nog \(k)")]
+    }
+
+    /// For the assistant, when Continue carries on after a check that found things (English: what the assistants are
+    /// told stays English). "" with nothing to fix.
+    static func resumeLine(_ problems: [String]) -> String {
+        guard !problems.isEmpty else { return "" }
+        return "Simeon's own check after you finished found these still to fix (check.md in the work folder has check-plan's full list):\n"
+            + problems.map { "- " + $0 }.joined(separator: "\n")
+            + "\nFix each, run check-plan again until it says nothing to fix, then finish with the report."
+    }
 }

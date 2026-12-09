@@ -3,6 +3,26 @@
 What changed in each release of Simeon, newest first: the notes as published on GitHub (samueltruscott/getsimeon).
 From v2026.10.13.5 on, each release's notes; before that, Simeon wasn't released on GitHub yet, so the weeks before are summed up at the end.
 
+## v2026.12.09 (9 December 2026)
+
+**Simeon checks every plan himself.** When Claude or ChatGPT says a plan is finished, Simeon now checks it before calling it ready: that it opens, that every past paper in your course is in it (or left out with a reason), and that every answer with figures was worked out again. If something's left, you can still study from the plan, and the card says **Built, N things not checked** with what they are. Press **Continue building** and only those are fixed.
+
+**Plans with Ollama, in small steps.** With Ollama, Simeon now builds a plan one short, checked step at a time: one question's answer, the arithmetic behind it, one day. The model is given the room it needs, and Simeon tells you honestly before you build if your model or computer is on the small side for plans.
+
+**Stopping a build is safe.** Quitting Simeon mid-build asks first, then pauses, so nothing is lost, and closing the window no longer stops him. A half-built plan waits for you even after a restart; **Start over** and **Throw it away** ask first and put it in the Bin, and an update that's thrown away puts your plan back as it was. A build that runs far longer than usual pauses by itself to save your usage.
+
+**Your private files stay private.** While a plan is built, the assistant can't read your passwords and keychains, your browsers' data, Mail or Messages, or Simeon's own backups. On a Mac, Claude Code has no internet for what it runs and can't touch Simeon's own program files; if anything ever changes them, Simeon stops and tells you.
+
+**Nothing lost when you move your progress.** Import, export, restore, sync with your phone and **Put a day back** now always keep whatever is newer, including ticks you took off and things you deleted. After an import, **Undo the import** puts everything back as it was.
+
+**Courses come out of Canvas whole.** Two files with the same name in a course no longer overwrite each other, and if part of a course doesn't download, Simeon tells you exactly what's missing and builds from the rest. Long notes are read in full, and a course's examples or schedule are no longer mistaken for past papers.
+
+**Every message in your language.** Every error the app or your study page shows, and every step of getting a course from Canvas, is now in Swedish and Dutch too.
+
+**Fixed: a few rough edges.** A number like 0,125 is read as a decimal. Updating Simeon never touches your own files in the Simeon folder, and if an update stops partway, Simeon opens again and says why. Your own study times are held to 14 hours a day.
+
+**Fixed on Windows.** **Update** no longer gets stuck on Canvas, **Put a day back** no longer opens an empty screen, and Escape can't skip first-time setup. Settings and backups can't be damaged by two saves at once.
+
 ## v2026.12.07.2 (7 December 2026)
 
 **A Fix button when Simeon can't answer.** If a question on your study page fails, in Ask Simeon, the chat or the Desk, there's now a **Fix** beside the error. Simeon checks every part of the connection, just like Check everything under Settings → AI connection. If it all works, he asks your question again by himself. If something doesn't, it tells you what, with a button that sorts it out in the Simeon app.

@@ -90,6 +90,8 @@ if (GLASS) document.body.classList.add("glass");
 const tr = (en, sv, nl) => LANG === "sv" ? sv : LANG === "nl" ? nl : en;
 const TOUCH = matchMedia("(pointer: coarse)").matches;
 document.documentElement.lang = ["sv", "nl"].includes(LANG) ? LANG : "en";
+document.title = tr("Simeon runs", "Simeon springer", "Simeon rent");
+document.getElementById("cv").setAttribute("aria-label", tr("Simeon runs: a game", "Simeon springer: ett spel", "Simeon rent: een spel"));
 document.getElementById("cap").innerHTML = TOUCH
   ? tr("Jump over exams, Canvas and the rest. <b>Tap</b> to jump, hold to jump higher.",
        "Hoppa över tentor, Canvas och resten. <b>Tryck</b> för att hoppa, håll för att hoppa högre.",
@@ -275,10 +277,11 @@ function cloud(x) {
 }
 reset();
 
-// the app is told whether a run is on: the plan being ready then waits for the run to end
+// the app is told whether a run is on: the plan being ready then waits for the run to end. A paused run isn't one: looking
+// away pauses it, and a plan that finished meanwhile shows its report (the run waits where it was, nothing is cut short)
 let told = null;
 function tell() {
-  const playing = mode === "run" || mode === "paused";
+  const playing = mode === "run";
   if (playing === told) return;
   told = playing;
   try { window.webkit.messageHandlers.simeon.postMessage({playing}); } catch (e) {}

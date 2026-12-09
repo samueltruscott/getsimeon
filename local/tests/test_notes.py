@@ -207,5 +207,27 @@ class Notes(unittest.TestCase):
         self.assertEqual(r.returncode, 3)
         self.assertIn("read it yourself", r.stdout)
 
+class LongNotes(unittest.TestCase):
+    def test_nothing_is_cut(self):
+        # review E-7: notes with no headings were one section, cut at 30 000 characters
+        from course_context.notes import MAX_BODY, read_notes
+        paras = [f"Paragraph {i}. " + "word " * 120 for i in range(200)]
+        paras[150] += " this will be on the exam"
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "notes.txt"
+            path.write_text("\n\n".join(paras), encoding="utf-8")
+            notes = read_notes(path)
+        secs = notes["sections"]
+        self.assertGreater(len(secs), 1)
+        self.assertTrue(all(len(s["body"]) <= MAX_BODY for s in secs))
+        whole = "\n".join(s["body"] for s in secs)
+        self.assertIn("Paragraph 0.", whole)
+        self.assertIn("Paragraph 199.", whole)
+        self.assertEqual(secs[1]["title"], secs[0]["title"] + " (part 2)")
+        flagged = [s for s in secs if any(f["kind"] == "exam" for f in s["flags"])]
+        self.assertEqual(len(flagged), 1)
+        self.assertIn("Paragraph 150.", flagged[0]["body"])
+
+
 if __name__ == "__main__":
     unittest.main()

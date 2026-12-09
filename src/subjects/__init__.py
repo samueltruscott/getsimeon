@@ -16,6 +16,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 FOLDERS: dict[str, str] = {}     # each plan's id → its folder, as the last load() found them
+SKIPPED: dict[str, str] = {}     # each folder the last load() of every plan left out, and why
 
 
 def names() -> list[str]:
@@ -47,6 +48,10 @@ def _folder_for(name: str) -> str | None:
     return None
 
 
+def _whole(m) -> dict:
+    return _with_changed(m, _with_twins(_with_goal(m, _with_library(m, _with_traces(m, _with_missing(m, _with_shared(m, _with_history(m, _with_notes(m, _with_labels(m, _with_summary(m, _with_flashcards(m))))))))))))
+
+
 def load(only: list[str] | None = None) -> list[dict]:
     """Every subject, in home-screen order. `only` keeps just the plans named, by folder or by id."""
     if only:
@@ -56,10 +61,30 @@ def load(only: list[str] | None = None) -> list[dict]:
     unknown = sorted(set(only or []) - set(names()) - named)
     if unknown:
         raise SystemExit(f"no such subject folder: {', '.join(unknown)} (have: {', '.join(names())})")
-    mods = [importlib.import_module(f"{__name__}.{n}")
-            for n in sorted(set(names()) | named) if only is None or n in only]
-    mods.sort(key=lambda m: (getattr(m, "ORDER", 100), m.__name__))
-    found = [_with_changed(m, _with_twins(_with_goal(m, _with_library(m, _with_traces(m, _with_missing(m, _with_shared(m, _with_history(m, _with_notes(m, _with_labels(m, _with_summary(m, _with_flashcards(m)))))))))))) for m in mods]
+    SKIPPED.clear()
+    loaded = []
+    for n in sorted(set(names()) | named):
+        if only is not None and n not in only:
+            continue
+        if only is not None:                          # a plan asked for by name: its error is the answer
+            m = importlib.import_module(f"{__name__}.{n}")
+            loaded.append((m, _whole(m)))
+            continue
+        # Every plan: one that won't load (a build stopped halfway through writing it, a file cut short)
+        # is left out and named, so it can't take every other plan down with it.
+        try:
+            m = importlib.import_module(f"{__name__}.{n}")
+            s = _whole(m)
+            if not isinstance(s.get("id"), str) or not isinstance(s.get("plan"), list):
+                raise ValueError("its SUBJECT has no id or no plan")
+        except Exception as e:  # noqa: BLE001
+            SKIPPED[n] = f"{type(e).__name__}: {e}"
+            print(f"skipped {n}: this plan won't load ({type(e).__name__}: {e})", file=sys.stderr)
+            continue
+        loaded.append((m, s))
+    loaded.sort(key=lambda ms: (getattr(ms[0], "ORDER", 100), ms[0].__name__))
+    mods = [m for m, _ in loaded]
+    found = [s for _, s in loaded]
     # A second plan of a course that kept the first one's id (an older build): it goes by its
     # folder's name instead, so both build and their progress stays apart. The first keeps it.
     seen = set()
@@ -82,12 +107,39 @@ def load(only: list[str] | None = None) -> list[dict]:
 _NOT_PLAN = {"library", "desk", "__pycache__"}
 
 
+def _committed(folder: Path) -> int:
+    """The time of the last commit that touched a plan's folder, if it's in git and nothing in it has changed since
+    (nothing modified, added or left out of the commit); otherwise 0. No git, or a plan git doesn't keep (a student's,
+    the owner's own, which .git/info/exclude keeps out), is 0 at once."""
+    import subprocess
+    root = HERE.parent.parent
+    if not (root / ".git").exists():
+        return 0
+    try:
+        run = lambda *a: subprocess.run(["git", "-C", str(root), *a], capture_output=True, text=True, timeout=10)
+        log = run("log", "-1", "--format=%ct", "--", str(folder))
+        if log.returncode or not log.stdout.strip():
+            return 0
+        dirty = run("status", "--porcelain", "--untracked-files=all", "--", str(folder))
+        if dirty.returncode or any(not l.endswith("__pycache__/") and "/__pycache__/" not in l for l in dirty.stdout.splitlines()):
+            return 0
+        return int(log.stdout.strip())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 0
+
+
 def changed(folder: Path) -> str:
     """When a plan's folder last changed: its newest file's time, in UTC ("2026-11-10T16:20:00Z"). Two Macs with the
     same recovery code compare it to tell which has the newer version of a plan they both have (docs/features.md,
     If your laptop breaks); a plan put back from the box gets its files' times set to the one it came with
-    (import_plan.py), so it's no newer than where it came from."""
+    (import_plan.py), so it's no newer than where it came from.
+
+    A plan kept in git with nothing changed since (the demo's, _template) is dated by its last commit instead: a
+    fresh checkout's files are all as new as the checkout, which would make every copy build a different page."""
     from datetime import datetime, timezone
+    kept = _committed(folder)
+    if kept:
+        return datetime.fromtimestamp(kept, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     newest = 0.0
     stack = [folder]
     while stack:

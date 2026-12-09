@@ -6,6 +6,7 @@ here touches src/subjects.
 
     python3 tests/test_versions.py        (any Python 3.10+; the engine's venv will do)
 """
+import sandbox  # noqa: F401  SIMEON_DATA_DIR in a temp folder, and a guard on the real one (B-7)
 import json, os, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -141,6 +142,102 @@ try:
     h = json.load(open(os.path.join(fresh, "history.json")))["versions"]
     ok("…and a build after a saved copy is a new version", [(e["version"], e["kind"]) for e in h]
        == [(1, "build"), (2, "update"), (3, "build")], h)
+
+    print("\nAn update that drops or renames a question (review X2-8):")
+    keep = os.path.join(subjects, "keep")
+    shutil.copytree(os.path.join(subjects, "_template"), keep, ignore=shutil.ignore_patterns("history.json", "source.json"))
+    with open(os.path.join(keep, "__init__.py"), "w", encoding="utf-8") as fh:
+        fh.write(init.replace('id="example"', 'id="keep"'))
+    v("record", "keep", "--kind", "build", "--summary", "built")
+    v("snapshot", "keep")
+    with open(os.path.join(keep, "questions.py"), "a", encoding="utf-8") as fh:
+        fh.write('\nQ[:] = [dict(q, id="EX-1b") if q["id"] == "EX-1" else q for q in Q]\n')
+    before = json.load(open(os.path.join(keep, "history.json")))["versions"]
+    code, out = v("record", "keep", "--kind", "update", "--summary", "tidied the ids")
+    after = json.load(open(os.path.join(keep, "history.json")))["versions"]
+    ok("it's refused, naming the question", code != 0 and "EX-1" in out and "Nothing was recorded" in out, out.strip()[-160:])
+    ok("…and nothing is recorded", before == after, after)
+    code, out = v("record", "keep", "--kind", "update", "--allow-removed", "--summary", "really")
+    ok("…unless it's said on purpose", code == 0, out.strip()[-160:])
+
+    print("\nTrying an update again keeps the clean saved copy (review B-1):")
+    again = os.path.join(subjects, "again")
+    shutil.copytree(os.path.join(subjects, "_template"), again, ignore=shutil.ignore_patterns("history.json", "source.json"))
+    with open(os.path.join(again, "__init__.py"), "w", encoding="utf-8") as fh:
+        fh.write(init.replace('id="example"', 'id="again"'))
+    v("record", "again", "--kind", "build", "--summary", "built")
+    v("snapshot", "again")                                        # the update's first step
+    v1 = os.path.join(subjects, ".versions", "again", "v1")
+    clean = open(os.path.join(v1, "questions.py"), encoding="utf-8").read()
+    with open(os.path.join(again, "questions.py"), "a", encoding="utf-8") as fh:
+        fh.write('\nQ[0] = dict(Q[0], prompt="HALF-UPDATED")\n')   # it stopped halfway, before record
+    code, out = v("snapshot", "again")                            # Try again / Start over: saved again
+    ok("the saved copy is still the plan from before the update",
+       open(os.path.join(v1, "questions.py"), encoding="utf-8").read() == clean, out.strip())
+    sides = [n for n in os.listdir(os.path.dirname(v1)) if n.startswith("v1-")]
+    ok("…and the half-updated plan is kept beside it, not lost", len(sides) == 1 and "HALF-UPDATED" in
+       open(os.path.join(os.path.dirname(v1), sides[0], "questions.py"), encoding="utf-8").read(), sides)
+    code, out = v("restore", "again", "1")
+    ok("…so a restore gives back the plan from before the update",
+       "HALF-UPDATED" not in open(os.path.join(again, "questions.py"), encoding="utf-8").read(), out.strip())
+
+    print("\nA restore keeps flashcards and a summary made since (review B-2):")
+    cards = os.path.join(subjects, "cards")
+    shutil.copytree(os.path.join(subjects, "_template"), cards, ignore=shutil.ignore_patterns("history.json", "source.json",
+                                                                                               "flashcards.json", "summary.json"))
+    with open(os.path.join(cards, "__init__.py"), "w", encoding="utf-8") as fh:
+        fh.write(init.replace('id="example"', 'id="cards"'))
+    v("record", "cards", "--kind", "build", "--summary", "built")
+    v("snapshot", "cards")
+    add_q = 'Q.append(dict(Q[0], id="EX-UPD-1", num="New"))\n'
+    with open(os.path.join(cards, "questions.py"), "a", encoding="utf-8") as fh:
+        fh.write("\n" + add_q)
+    v("record", "cards", "--kind", "update", "--summary", "an update")
+    v("snapshot", "cards")                                        # an update that then found nothing: v2 saved
+    shutil.copy(os.path.join(subjects, "_template", "flashcards.json"), os.path.join(cards, "flashcards.json"))
+    with open(os.path.join(cards, "flashcards.json"), encoding="utf-8") as fh:
+        deck = fh.read()
+    with open(os.path.join(cards, "flashcards.json"), "w", encoding="utf-8") as fh:
+        fh.write(deck.replace("{", '{"note": "MY NEW CARD", ', 1))
+    with open(os.path.join(cards, "summary.json"), "w", encoding="utf-8") as fh:
+        json.dump({"title": "MY SUMMARY", "sections": []}, fh)
+    code, out = v("restore", "cards", "1")
+    ok("the restore went back", code == 0 and "EX-UPD-1" not in open(os.path.join(cards, "questions.py"), encoding="utf-8").read(), out.strip())
+    ok("…and the deck made since is still there", "MY NEW CARD" in open(os.path.join(cards, "flashcards.json"), encoding="utf-8").read())
+    ok("…and the summary too", "MY SUMMARY" in open(os.path.join(cards, "summary.json"), encoding="utf-8").read())
+    store = os.path.join(subjects, ".versions", "cards")
+    ok("…and the plan as it was before the restore is saved whole, deck and all",
+       any("MY NEW CARD" in open(os.path.join(store, n, "flashcards.json"), encoding="utf-8").read()
+           for n in os.listdir(store) if os.path.isfile(os.path.join(store, n, "flashcards.json"))), os.listdir(store))
+
+    print("\nThrowing away an update that stopped partway puts the plan back (review X1-4):")
+    rv = os.path.join(subjects, "revert")
+    shutil.copytree(os.path.join(subjects, "_template"), rv, ignore=shutil.ignore_patterns("history.json", "source.json"))
+    with open(os.path.join(rv, "__init__.py"), "w", encoding="utf-8") as fh:
+        fh.write(init.replace('id="example"', 'id="revert"'))
+    v("record", "revert", "--kind", "build", "--summary", "built")
+    v("snapshot", "revert")                                       # the update's first step: v1 saved
+    clean = open(os.path.join(rv, "questions.py"), encoding="utf-8").read()
+    with open(os.path.join(rv, "questions.py"), "a", encoding="utf-8") as fh:
+        fh.write('\nQ[0] = dict(Q[0], prompt="HALF-UPDATED")\n')   # stopped before it recorded anything
+    with open(os.path.join(rv, "flashcards.json"), "w", encoding="utf-8") as fh:
+        fh.write('{"cards": [], "note": "MY DECK"}')
+    code, out = v("revert", "revert", "1")
+    ok("the plan is as it was before the update", code == 0 and open(os.path.join(rv, "questions.py"), encoding="utf-8").read() == clean, out.strip())
+    ok("…with no new version recorded: the update never happened", [e["version"] for e in json.load(open(os.path.join(rv, "history.json")))["versions"]] == [1])
+    ok("…a deck made meanwhile is kept", "MY DECK" in open(os.path.join(rv, "flashcards.json"), encoding="utf-8").read())
+    sides = [n for n in os.listdir(os.path.join(subjects, ".versions", "revert")) if n.startswith("v1-")]
+    ok("…and the half-updated plan is kept beside the clean copy", len(sides) == 1 and "HALF-UPDATED" in
+       open(os.path.join(subjects, ".versions", "revert", sides[0], "questions.py"), encoding="utf-8").read(), sides)
+    with open(os.path.join(rv, "questions.py"), "a", encoding="utf-8") as fh:
+        fh.write('\nQ.append(dict(Q[0], id="EX-REV-1", num="New"))\n')
+    v("record", "revert", "--kind", "update", "--summary", "it got as far as recording")
+    code, out = v("revert", "revert", "1")
+    ok("one that had recorded its version is undone as a restore, logged",
+       code == 0 and "EX-REV-1" not in open(os.path.join(rv, "questions.py"), encoding="utf-8").read()
+       and json.load(open(os.path.join(rv, "history.json")))["versions"][-1]["kind"] == "restore", out.strip())
+    code, out = v("revert", "revert", "9")
+    ok("…and a version with no saved copy is refused", code != 0)
 
     print("\nA plan added from a friend's file, whose folder isn't its id:")
     shared = os.path.join(subjects, "be302b_2")

@@ -197,6 +197,80 @@ class Unread(unittest.TestCase):
         self.assertRegex(r.stdout, r"unread: 1 with no text, \d couldn't be read, 1 not a kind Simeon reads")
 
 
+class SameStem(unittest.TestCase):
+    """Review E-2: two files that differ only in extension each keep their own note."""
+
+    def test_both_notes_are_kept(self):
+        tmp = Path(tempfile.mkdtemp())
+        src = tmp / f"Simeon - {COURSE}"
+        (src / "Files").mkdir(parents=True)
+        (src / "Course Index.md").write_text(f"# {COURSE}\n")
+        long_pdf(src / "Files" / "Exam 2024.pdf", pages=1, per_page=200)
+        (src / "Files" / "Exam 2024.txt").write_text("Solutions. Question 1: NPV is 1 234.\n")
+        (src / "Files" / "Lecture 1.txt").write_text("Only one of me.\n")
+        r = build(src, tmp / "out", tmp / "cache")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        files = tmp / "out" / COURSE / "Files"
+        self.assertIn("LASTFIGURE 987654", (files / "Exam 2024 (pdf).md").read_text())
+        self.assertIn("NPV is 1 234", (files / "Exam 2024 (txt).md").read_text())
+        self.assertFalse((files / "Exam 2024.md").exists())
+        self.assertTrue((files / "Lecture 1.md").exists())      # no clash, no change
+
+
+class SourceFolders(unittest.TestCase):
+    """What a course folder holds that it shouldn't hand on: review E-14, E-16, E-10."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.src = self.tmp / f"Simeon - {COURSE}"
+        (self.src / "Files").mkdir(parents=True)
+        (self.src / "Course Index.md").write_text(f"# {COURSE}\n")
+
+    def test_a_shortcut_out_of_the_folder_is_never_read(self):
+        secret = self.tmp / "secret.txt"
+        secret.write_text("PRIVATE-ON-THIS-MAC\n")
+        (self.src / "Files" / "link.txt").symlink_to(secret)
+        outside = self.tmp / "elsewhere"
+        outside.mkdir()
+        (outside / "more.txt").write_text("PRIVATE-ON-THIS-MAC too\n")
+        (self.src / "Files" / "folder").symlink_to(outside, target_is_directory=True)
+        r = build(self.src, self.tmp / "out", self.tmp / "cache")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        vault = self.tmp / "out" / COURSE
+        for p in vault.rglob("*"):
+            if p.is_file():
+                self.assertNotIn("PRIVATE-ON-THIS-MAC", p.read_text(errors="ignore"), p)
+        sys.path.insert(0, str(LOCAL))
+        from course_context.changes import _walk      # an update's comparison skips them too
+        self.assertFalse([rel for rel, _ in _walk(self.src) if "link" in rel or "folder/" in rel])
+
+    def test_a_windows_encoded_text_keeps_its_letters(self):
+        (self.src / "Files" / "Tenta 2019.txt").write_bytes("Fråga 1: Beräkna nuvärdet för Örebro AB.\n".encode("cp1252"))
+        r = build(self.src, self.tmp / "out", self.tmp / "cache")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        note = (self.tmp / "out" / COURSE / "Files" / "Tenta 2019.md").read_text()
+        self.assertIn("Fråga 1: Beräkna nuvärdet för Örebro AB.", note)
+
+    def test_a_write_that_fails_says_so_and_leaves_no_names(self):
+        from unittest import mock
+        sys.path.insert(0, str(LOCAL))
+        from course_context.config import Config
+        from course_context.pipeline import run_build
+        (self.src / "_names.json").write_text(json.dumps({"lecturers": ["Anna Berg"], "students": ["Erik Lund"]}))
+        (self.src / "Pages").mkdir()
+        (self.src / "Pages" / "Intro.md").write_text("---\ntype: page\n---\n# Intro\n\nAnna Berg and Erik Lund.\n")
+        events = []
+        with mock.patch("course_context.vault._write_note", side_effect=OSError("disk full")):
+            rc = run_build(str(self.src), str(self.tmp / "out"), Config.load(None), ["ingest", "extract", "write"],
+                           on_event=events.append)
+        self.assertEqual(rc, 1)
+        self.assertTrue(any(e.get("type") == "error" and "disk full" in e.get("message", "") for e in events), events)
+        vault = self.tmp / "out" / COURSE
+        self.assertFalse((vault / "_names.json").exists())
+        for p in vault.rglob("*.md"):
+            self.assertNotIn("Erik Lund", p.read_text(), p)
+
+
 class CutAtUnit(unittest.TestCase):
     def test_sheets_and_plain_text(self):
         sys.path.insert(0, str(LOCAL))

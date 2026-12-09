@@ -2,7 +2,7 @@
 name: make-summary
 description: Make a summary of a whole Simeon plan's course, for the day before the exam — from the plan itself, or straight from the course's Canvas export — following anything the student asks it to focus on. Writes the subject's summary.json, which gives the plan a Summary page in Simeon (it prints) and puts it first on Today the day before the exam. Use when asked for a summary, a course overview, revision notes or day-before prep for a course in Simeon.
 argument-hint: "<subject id>"
-allowed-tools: Read, Write, Edit, Glob, Grep, Bash(python3:*), Bash(node:*), Bash(local/.venv/bin/python:*), Bash(ls:*), Bash(mkdir:*), Bash(unzip:*)
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash(node tests/test_subjects.js:*), Bash(node tests/test_empty.js:*), Bash(node tests/test_app.js:*), Bash(node --version), Bash(local/.venv/bin/python:*), Bash(ls:*), Bash(mkdir:*), Bash(unzip:*)
 ---
 
 # Make a summary of a Simeon plan's course
@@ -56,7 +56,7 @@ app reads these to show progress. Keep them exact.
   `.simeon-tmp/summary-<id>/` in the Simeon folder, `mkdir -p`; git ignores it), and read it:
 
   ```bash
-  ls local/.venv/bin/python || (python3 -m venv local/.venv && local/.venv/bin/pip install -q -r local/requirements.txt)
+  local/.venv/bin/python --version          # Simeon's Python: the app sets it up. Missing: stop and say so
   local/.venv/bin/python -m course_context build "<export>" -o "<scratch dir>" --stages ingest,extract,write
   ```
 
@@ -109,7 +109,7 @@ subject. Fix any slip, and if the source had it wrong, say so in the report.
 `SIMEON STEP 5/6 — Building Simeon and running the checks`
 
 ```bash
-ls local/.venv/bin/python || (python3 -m venv local/.venv && local/.venv/bin/pip install -q -r local/requirements.txt)
+local/.venv/bin/python --version          # Simeon's Python: the app sets it up. Missing: stop and say so
 local/.venv/bin/python src/build_app.py
 node tests/test_subjects.js
 ```
@@ -118,7 +118,7 @@ node tests/test_subjects.js
 too old for `build_app.py`.)
 
 `test_subjects.js` checks the summary against every rule in the README. Fix what it reports
-and run it again until it passes. The summary is done when it does.
+and run it again until it passes, three rounds at most: then say in the report what still fails. The summary is done when it passes.
 
 ### 6. Report
 `SIMEON STEP 6/6 — Done`

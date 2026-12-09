@@ -3,9 +3,11 @@
 //! The Mac has `curl … | bash` (site/install.sh), which puts the release's Simeon.zip in ~/Simeon and
 //! keeps it up to date. Here the app does the same: the first time, it downloads the latest Simeon.zip
 //! from github.com/samueltruscott/getsimeon and unpacks it to %USERPROFILE%\Simeon; after that, when a
-//! newer release is out, it puts the new one in, keeping what's the student's exactly as install.sh
-//! does (each plan's folder, the study page, the engine's Python, .simeon-tmp). The zip is the Mac's (its
-//! Mac app inside goes unused here): one release for both.
+//! newer release is out, it puts the new one in, exactly as install.sh does: nothing of the student's is
+//! touched (each plan's folder, the study page, the engine's Python, .simeon-tmp, a file they put there
+//! themselves), and a file is taken away only when the last release had it (`.simeon-files`, the list of what
+//! a release put in) and this one doesn't. The zip is the Mac's (its Mac app inside goes unused here): one
+//! release for both.
 
 use crate::store;
 use serde_json::{json, Value};
@@ -19,8 +21,9 @@ use tauri::Emitter;
 const DOWNLOAD: &str = "https://github.com/samueltruscott/getsimeon/releases/download/";
 
 /// The public half of the release key (tools/release/simeon-release.pub): only a Simeon.zip the owner signed
-/// is set up or put in (ReleaseSignature.swift on a Mac), so someone who got into the GitHub account still
-/// couldn't put their own code on students' computers. SIMEON_RELEASE_PUB stands in, in a test.
+/// is set up or put in (ReleaseSignature.swift on a Mac), so someone who got into the GitHub account couldn't put
+/// their own code in the Simeon folder this way. (The installer itself is built on GitHub, and trusted as it comes.)
+/// SIMEON_RELEASE_PUB stands in, in a test.
 const RELEASE_PUB: &str = "W4fnoh0WohEyiDy3rQ72On+jBqT1h0XILwOmSLR1Smk=";
 
 /// "Simeon.zip|<tag>|<SHA-256 of the zip, hex>", signed with Ed25519 (tools/release/release_key.mjs).
@@ -99,19 +102,20 @@ fn download(app: Option<&tauri::AppHandle>) -> Result<PathBuf, String> {
         // only paths that stay inside the folder, and nothing Mac-only that Windows can't hold
         let Some(rel) = f.enclosed_name() else { continue };
         let out = tmp.join(rel);
+        // a full disk or a file that won't write stops here, rather than leaving a folder with pieces missing (L-7)
         if f.is_dir() {
-            let _ = std::fs::create_dir_all(&out);
+            std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
             continue;
         }
         if let Some(p) = out.parent() {
-            let _ = std::fs::create_dir_all(p);
+            std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
         }
         let mut data = Vec::new();
         f.read_to_end(&mut data).map_err(|e| e.to_string())?;
         if f.unix_mode().map(|m| m & 0o170000 == 0o120000).unwrap_or(false) {
             continue; // a symlink (inside the Mac app): not needed here
         }
-        let _ = std::fs::write(&out, data);
+        std::fs::write(&out, data).map_err(|e| e.to_string())?;
     }
     let new = tmp.join("Simeon");
     if !new.join("src").join("build_app.py").is_file() {
@@ -120,40 +124,153 @@ fn download(app: Option<&tauri::AppHandle>) -> Result<PathBuf, String> {
     Ok(new)
 }
 
-/// Copies `from` over `to`, leaving out what's the student's (install.sh's rsync --exclude list).
-fn put_in(from: &Path, to: &Path, top: bool) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for e in std::fs::read_dir(from)?.flatten() {
-        let name = e.file_name().to_string_lossy().to_string();
-        if top && ["Simeon.html", "index.html", ".git", ".simeon-tmp"].contains(&name.as_str()) {
-            continue;
-        }
-        let (src, dst) = (e.path(), to.join(&name));
-        if src.is_dir() {
-            // plans are the student's: only the template, the shared helpers and the loader update
-            if src.ends_with(Path::new("src").join("subjects")) {
-                std::fs::create_dir_all(&dst)?;
-                for k in ["_template", "_lib"] {
-                    if !src.join(k).is_dir() {
-                        continue;
-                    }
-                    let _ = std::fs::remove_dir_all(dst.join(k));
-                    put_in(&src.join(k), &dst.join(k), false)?;
+/// What a release put in: every file, as it was unpacked, kept in the Simeon folder (install.sh's own).
+pub const MANIFEST: &str = ".simeon-files";
+
+/// Never Simeon's to touch in an update, as install.sh leaves them: the page with the plans in it, the list itself,
+/// the engine's Python and caches, a git checkout, what Python and Explorer or Finder make, and each plan's folder
+/// (only the template and the shared helpers in src/subjects are Simeon's).
+fn kept_out(rel: &str) -> bool {
+    if ["Simeon.html", "index.html", ".simeon-open.html", MANIFEST].contains(&rel) {
+        return true;
+    }
+    if ["local/.venv/", "local/.cache/", "local/out/", ".git/", ".simeon-tmp/", ".cache/"].iter().any(|p| rel.starts_with(p)) {
+        return true;
+    }
+    let parts: Vec<&str> = rel.split('/').collect();
+    let name = parts.last().copied().unwrap_or("");
+    if parts.contains(&"__pycache__") || name.ends_with(".pyc") || name.ends_with(".pyo") || name == ".DS_Store" || name == "Thumbs.db" {
+        return true;
+    }
+    parts.len() > 3 && parts[0] == "src" && parts[1] == "subjects" && !["_template", "_lib"].contains(&parts[2])
+}
+
+/// Every file under `dir`, by its path inside it with / between folders, on Windows too.
+fn listing(dir: &Path) -> std::collections::BTreeSet<String> {
+    fn walk(d: &Path, pre: &str, out: &mut std::collections::BTreeSet<String>) {
+        let Ok(rd) = std::fs::read_dir(d) else { return };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            let rel = if pre.is_empty() { name.clone() } else { format!("{pre}/{name}") };
+            match e.file_type() {
+                Ok(t) if t.is_dir() => walk(&e.path(), &rel, out),
+                Ok(_) => {
+                    out.insert(rel);
                 }
-                for f in ["__init__.py", "README.md"] {
-                    let _ = std::fs::copy(src.join(f), dst.join(f));
-                }
-                continue;
+                Err(_) => {}
             }
-            if src.ends_with(Path::new("local").join(".venv")) || src.ends_with(Path::new("local").join(".cache")) || src.ends_with(Path::new("local").join("out")) {
-                continue;
-            }
-            put_in(&src, &dst, false)?;
-        } else {
-            std::fs::copy(&src, &dst)?;
         }
     }
-    Ok(())
+    let mut out = std::collections::BTreeSet::new();
+    walk(dir, "", &mut out);
+    out
+}
+
+/// What an update did beyond copying the new files in.
+#[derive(Debug, Default, PartialEq)]
+pub struct PutIn {
+    /// Simeon's own, gone from this release: taken away
+    pub dropped: Vec<String>,
+    /// here before Simeon kept a list, and not in this release: can't tell whose, so to the Bin, never deleted
+    pub binned: Vec<String>,
+    /// never part of Simeon: someone's, left just where they were
+    pub theirs: Vec<String>,
+}
+
+/// The release unpacked at `from` put into the Simeon folder `to`, as install.sh does it: every file of the release
+/// copied in (the study page aside), a file of the last release that this one no longer has taken away, anything else
+/// left alone, and the list of what this release put in kept as `.simeon-files`. Errors stop it, and RELEASE is the
+/// last thing written: a copy that stops partway (a locked file, a full disk) leaves the old release's tag, so the
+/// next check puts it in again rather than taking a mixed folder for up to date (L-7, I-6).
+fn put_in(from: &Path, to: &Path, hold: &Path, to_bin: bool) -> Result<PutIn, String> {
+    let e = |x: std::io::Error| x.to_string();
+    let new_files: std::collections::BTreeSet<String> =
+        listing(from).into_iter().filter(|f| !["Simeon.html", "index.html", MANIFEST].contains(&f.as_str())).collect();
+    let mut done = PutIn::default();
+    // only a Simeon folder a release was put in before has anything of Simeon's to take away; a first setup over a
+    // folder already called Simeon leaves what's in it
+    if to.join("RELEASE").is_file() || to.join(MANIFEST).is_file() {
+        let gone: Vec<String> = listing(to).into_iter().filter(|f| !kept_out(f) && !new_files.contains(f)).collect();
+        match std::fs::read_to_string(to.join(MANIFEST)) {
+            Ok(list) => {
+                let old: std::collections::BTreeSet<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+                for f in gone {
+                    if old.contains(f.as_str()) { done.dropped.push(f) } else { done.theirs.push(f) }
+                }
+            }
+            Err(_) => done.binned = gone,
+        }
+    }
+    std::fs::create_dir_all(to).map_err(e)?;
+    for f in new_files.iter().filter(|f| f.as_str() != "RELEASE") {
+        let dst = to.join(f);
+        if let Some(p) = dst.parent() {
+            std::fs::create_dir_all(p).map_err(e)?;
+        }
+        std::fs::copy(from.join(f), &dst).map_err(|x| format!("{f}: {x}"))?;
+    }
+    // what went, only once the new is in
+    let tidy = |f: &str| {
+        let mut d = to.join(f).parent().map(Path::to_path_buf);
+        while let Some(p) = d {
+            if p == to || std::fs::remove_dir(&p).is_err() {
+                break;
+            }
+            d = p.parent().map(Path::to_path_buf);
+        }
+    };
+    for f in &done.dropped {
+        let _ = std::fs::remove_file(to.join(f));
+        tidy(f);
+    }
+    if !done.binned.is_empty() {
+        let put = hold.join(format!("Simeon update {}", chrono::Local::now().format("%Y-%m-%d %H.%M.%S")));
+        let mut moved = vec![];
+        for f in &done.binned {
+            let dst = put.join(f);
+            if dst.parent().is_some_and(|p| std::fs::create_dir_all(p).is_ok()) && std::fs::rename(to.join(f), &dst).is_ok() {
+                tidy(f);
+                moved.push(f.clone());
+            }
+        }
+        done.binned = moved;
+        // to the Bin, where the student can get them back; if that can't be done they stay in the app's own folder
+        if !done.binned.is_empty() && to_bin {
+            let _ = crate::engine::trash(&put);
+        }
+    }
+    std::fs::write(to.join(MANIFEST), new_files.iter().map(|f| format!("{f}\n")).collect::<String>()).map_err(e)?;
+    if new_files.contains("RELEASE") {
+        std::fs::copy(from.join("RELEASE"), to.join("RELEASE")).map_err(e)?;
+    }
+    Ok(done)
+}
+
+/// Held while a release is put into the folder, and by a job while it starts: an update never puts files in under a
+/// job that's running (I-6).
+pub static PUTTING_IN: Mutex<()> = Mutex::new(());
+
+/// A release's tag as numbers, v2026.10.15 as 2026.10.15.1 (Updates.parts).
+fn parts(tag: &str) -> Option<Vec<u32>> {
+    let s = tag.trim().strip_prefix('v')?;
+    let p: Option<Vec<u32>> = s.split('.').map(|x| x.parse().ok()).collect();
+    let mut p = p?;
+    match p.len() {
+        3 => p.push(1),
+        4 => {}
+        _ => return None,
+    }
+    Some(p)
+}
+
+/// Is `latest` a newer release than the folder's (Updates.newer)? A folder with no RELEASE (a setup that stopped
+/// partway) takes any; an older release is never put in over a newer one.
+pub fn newer(latest: &str, have: Option<&str>) -> bool {
+    match (parts(latest), have) {
+        (None, _) => false,
+        (Some(_), None) => true,
+        (Some(a), Some(h)) => parts(h).map_or(true, |b| a > b),
+    }
 }
 
 /// The first time: Simeon's folder from the latest release, then its Python and the study page.
@@ -168,8 +285,9 @@ pub fn first_time(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         let root = home_root();
         let fresh = !root.join("RELEASE").exists();
         let new = download(Some(app))?;
-        put_in(&new, &root, true).map_err(|e| e.to_string())?;
+        let put = put_in(&new, &root, &store::data_dir(), true);
         let _ = std::fs::remove_dir_all(new.parent().unwrap());
+        put?;
         store::set("simeonRoot", json!(root.display().to_string()));
         python_and_page(app, &root)?;
         if fresh {
@@ -201,7 +319,7 @@ pub fn refresh(app: &tauri::AppHandle) -> Result<Option<String>, String> {
     }
     let have = release_of(&root);
     let latest = latest_tag()?;
-    if have.as_deref() == Some(latest.as_str()) {
+    if !newer(&latest, have.as_deref()) {
         return Ok(None);
     }
     let mut busy = BUSY.lock().unwrap();
@@ -211,8 +329,17 @@ pub fn refresh(app: &tauri::AppHandle) -> Result<Option<String>, String> {
     *busy = true;
     let r = (|| {
         let new = download(Some(app))?;
-        put_in(&new, &root, true).map_err(|e| e.to_string())?;
+        // the download takes minutes: a job may have started meanwhile, and none starts while the files go in
+        let put = {
+            let _hold = PUTTING_IN.lock().unwrap_or_else(|p| p.into_inner());
+            if crate::jobs::state().running {
+                let _ = std::fs::remove_dir_all(new.parent().unwrap());
+                return Ok(None);
+            }
+            put_in(&new, &root, &store::data_dir(), true)
+        };
         let _ = std::fs::remove_dir_all(new.parent().unwrap());
+        put?;
         // the page again; the old one stays if this fails
         let _ = crate::engine::rebuild(&root);
         say(Some(app), "done", String::new());
@@ -275,26 +402,27 @@ mod tests {
         assert!(!signed(&zip, "v2026.10.16", "bm90IGEgc2lnbmF0dXJl"), "not a signature");
     }
 
+    fn tree(dir: &Path, files: &[(&str, &str)]) {
+        for (p, s) in files {
+            std::fs::create_dir_all(dir.join(p).parent().unwrap()).unwrap();
+            std::fs::write(dir.join(p), s).unwrap();
+        }
+    }
+
+    fn fresh(name: &str) -> PathBuf {
+        let t = std::env::temp_dir().join(format!("simeon-setup-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        t
+    }
+
     #[test]
     fn keeps_what_is_the_students() {
-        let t = std::env::temp_dir().join(format!("simeon-setup-{}", std::process::id()));
+        let t = fresh("keep");
         let (new, old) = (t.join("new"), t.join("old"));
-        for (p, s) in [
-            ("src/build_app.py", "new"),
-            ("src/subjects/_template/x.py", "new"),
-            ("src/subjects/__init__.py", "new"),
-            ("src/subjects/fin/x.py", "THEIRS?"),
-            ("Simeon.html", "new"),
-            ("index.html", "new"),
-        ] {
-            std::fs::create_dir_all(new.join(p).parent().unwrap()).unwrap();
-            std::fs::write(new.join(p), s).unwrap();
-        }
-        for (p, s) in [("src/build_app.py", "old"), ("src/subjects/fin/x.py", "mine"), ("Simeon.html", "mine"), ("index.html", "mine"), ("local/.venv/x", "mine")] {
-            std::fs::create_dir_all(old.join(p).parent().unwrap()).unwrap();
-            std::fs::write(old.join(p), s).unwrap();
-        }
-        put_in(&new, &old, true).unwrap();
+        tree(&new, &[("src/build_app.py", "new"), ("src/subjects/_template/x.py", "new"), ("src/subjects/__init__.py", "new"), ("Simeon.html", "new"), ("index.html", "new"), ("RELEASE", "v2026.12.9")]);
+        tree(&old, &[("src/build_app.py", "old"), ("src/subjects/fin/x.py", "mine"), ("Simeon.html", "mine"), ("index.html", "mine"), ("local/.venv/x", "mine"), (".simeon-tmp/w", "mine"), ("RELEASE", "v2026.12.1")]);
+        std::fs::write(old.join(MANIFEST), "src/build_app.py\nRELEASE\n").unwrap();
+        let done = put_in(&new, &old, &t.join("data"), false).unwrap();
         let r = |p: &str| std::fs::read_to_string(old.join(p)).unwrap();
         assert_eq!(r("src/build_app.py"), "new");
         assert_eq!(r("src/subjects/_template/x.py"), "new");
@@ -302,7 +430,72 @@ mod tests {
         assert_eq!(r("Simeon.html"), "mine");
         assert_eq!(r("index.html"), "mine");
         assert_eq!(r("local/.venv/x"), "mine");
+        assert_eq!(r(".simeon-tmp/w"), "mine");
+        assert_eq!(r("RELEASE"), "v2026.12.9");
+        assert_eq!(done, PutIn::default());
+        // the list of what this release put in, the page left out
+        assert_eq!(r(MANIFEST), "RELEASE\nsrc/build_app.py\nsrc/subjects/__init__.py\nsrc/subjects/_template/x.py\n");
         let _ = std::fs::remove_dir_all(t);
+    }
+
+    /// As install.sh: a file the last release had and this one doesn't goes; one that was never Simeon's stays; with no
+    /// list (updated before there was one) the ones it can't tell about go to the Bin, never deleted.
+    #[test]
+    fn takes_away_only_what_was_simeons() {
+        let t = fresh("gone");
+        let (new, old) = (t.join("new"), t.join("old"));
+        tree(&new, &[("src/build_app.py", "new"), ("RELEASE", "v2026.12.9")]);
+        tree(&old, &[("src/build_app.py", "old"), ("tools/gone.py", "old"), ("tools/mine.txt", "mine"), ("src/subjects/fin/x.py", "plan"),
+                     ("src/subjects/_lib/old.py", "old"), ("local/course_context/__pycache__/a.pyc", "cache"), ("RELEASE", "v2026.12.1")]);
+        std::fs::write(old.join(MANIFEST), "src/build_app.py\ntools/gone.py\nsrc/subjects/_lib/old.py\nRELEASE\n").unwrap();
+        let done = put_in(&new, &old, &t.join("data"), false).unwrap();
+        assert_eq!(done.dropped, vec!["src/subjects/_lib/old.py", "tools/gone.py"]);
+        assert_eq!(done.theirs, vec!["tools/mine.txt"]);
+        assert!(done.binned.is_empty());
+        assert!(!old.join("tools/gone.py").exists() && !old.join("src/subjects/_lib").exists(), "gone, and its empty folder too");
+        assert!(old.join("tools/mine.txt").is_file() && old.join("src/subjects/fin/x.py").is_file());
+        assert!(old.join("local/course_context/__pycache__/a.pyc").is_file());
+
+        // no list yet: to the Bin (here, the app's own folder), nothing deleted
+        let old2 = t.join("old2");
+        tree(&old2, &[("src/build_app.py", "old"), ("tools/gone.py", "old"), ("RELEASE", "v2026.12.1")]);
+        let done = put_in(&new, &old2, &t.join("data"), false).unwrap();
+        assert_eq!(done.binned, vec!["tools/gone.py"]);
+        assert!(!old2.join("tools/gone.py").exists());
+        let held: Vec<_> = std::fs::read_dir(t.join("data")).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("Simeon update ")).collect();
+        assert_eq!(held.len(), 1);
+        assert_eq!(std::fs::read_to_string(held[0].path().join("tools/gone.py")).unwrap(), "old");
+        assert!(old2.join(MANIFEST).is_file(), "and from now on there's a list");
+
+        // a first setup over a folder already called Simeon leaves what's in it
+        let old3 = t.join("old3");
+        tree(&old3, &[("notes.txt", "mine")]);
+        let done = put_in(&new, &old3, &t.join("data"), false).unwrap();
+        assert_eq!(done, PutIn::default());
+        assert!(old3.join("notes.txt").is_file() && old3.join("RELEASE").is_file());
+        let _ = std::fs::remove_dir_all(t);
+    }
+
+    /// A copy that stops partway leaves the old release's tag, so the next check puts the release in again.
+    #[test]
+    fn a_copy_that_stops_keeps_the_old_tag() {
+        let t = fresh("stop");
+        let (new, old) = (t.join("new"), t.join("old"));
+        tree(&new, &[("RELEASE", "v2026.12.9"), ("a.py", "new"), ("zz/b.py", "new")]);
+        tree(&old, &[("RELEASE", "v2026.12.1"), ("zz", "a file where the release has a folder")]);
+        assert!(put_in(&new, &old, &t.join("data"), false).is_err());
+        assert_eq!(std::fs::read_to_string(old.join("RELEASE")).unwrap(), "v2026.12.1");
+        let _ = std::fs::remove_dir_all(t);
+    }
+
+    #[test]
+    fn only_a_newer_release() {
+        assert!(newer("v2026.12.9", Some("v2026.12.1")));
+        assert!(newer("v2026.12.9.2", Some("v2026.12.9")));
+        assert!(!newer("v2026.12.9", Some("v2026.12.9.1")), "the same release");
+        assert!(!newer("v2026.12.1", Some("v2026.12.9")), "never back to an older one");
+        assert!(newer("v2026.12.1", None), "a setup that stopped before its tag");
+        assert!(!newer("latest", Some("v2026.12.1")));
     }
 }
 

@@ -29,6 +29,20 @@ class Commands(unittest.TestCase):
         names = Counter(n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))
         self.assertEqual([n for n, c in names.items() if c > 1], [])
 
+    def test_models_leaves_out_simeons_own_copies(self):
+        from unittest import mock
+        listed = {"models": [{"model": "gpt-oss:20b"}, {"model": "gpt-oss:20b-simeon64k"}, {"name": "llama3.2:latest-simeon32k"},
+                             {"name": "llama3.2:3b"}, {"model": "simeon-x:latest"}]}
+        fake = mock.MagicMock()
+        fake.return_value.client.list.return_value = listed
+        args = cli.build_parser().parse_args(["models", "--json"])
+        with mock.patch.object(cli, "LLM", fake), mock.patch.object(cli.Config, "load", return_value=mock.MagicMock()), \
+                mock.patch.object(cli, "Cache"), mock.patch("builtins.print") as out:
+            self.assertEqual(cli.cmd_models(args), 0)
+        self.assertEqual(json.loads(out.call_args[0][0])["models"], ["gpt-oss:20b", "llama3.2:3b", "simeon-x:latest"])
+        self.assertTrue(cli.is_derived_model("gpt-oss:20b-simeon16k") and not cli.is_derived_model("simeon-x:latest")
+                        and not cli.is_derived_model("llama3.2"))
+
     def test_check_json_answers_with_ollama_off(self):
         with tempfile.TemporaryDirectory() as tmp:
             cfg = Path(tmp) / "config.yaml"

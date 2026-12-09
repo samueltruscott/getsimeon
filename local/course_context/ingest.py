@@ -14,7 +14,7 @@ from typing import Optional
 
 import frontmatter
 
-from .utils import collapse_ws, sha256
+from .utils import collapse_ws, linked, sha256
 
 # Folders/files we never treat as content items.
 SKIP_DIRS = {".obsidian", ".git", "__pycache__"}
@@ -133,6 +133,9 @@ def ingest(source: str | Path) -> Course:
         parts = set(path.relative_to(root).parts)
         if parts & SKIP_DIRS or path.name in SKIP_FILES:
             continue
+        if linked(path, root):               # a shortcut to a file elsewhere on the computer: never read it
+            skipped.append(path.relative_to(root).as_posix())
+            continue
 
         rel = path.relative_to(root)
         ext = path.suffix.lower()
@@ -172,12 +175,25 @@ def ingest(source: str | Path) -> Course:
 
         items.append(item)
 
+    _unique_ids(items)
     _attach_modules(root, items)
 
     name = _course_name(root)
     code = code or name.split(" ", 1)[0]
     return Course(name=name, code=code, source_root=root, items=items, index_meta=index_meta,
                   skipped=skipped)
+
+
+def _unique_ids(items: list[Item]) -> None:
+    """Two files that differ only in extension ("Exam 2024.pdf" and "Exam 2024.docx") each keep their own id,
+    and so their own note: "Exam 2024 (pdf)" and "Exam 2024 (docx)". Without a clash the id stays as it was."""
+    seen: dict[str, int] = {}
+    for it in items:
+        if it.is_binary or it.is_media:
+            seen[it.id] = seen.get(it.id, 0) + 1
+    for it in items:
+        if (it.is_binary or it.is_media) and seen.get(it.id, 0) > 1:
+            it.id = f"{it.id} ({it.ext.lstrip('.')})"
 
 
 def _strip_boilerplate(body: str) -> str:

@@ -22,7 +22,7 @@ The usual job here is turning a Canvas course into a new subject. Use the
 pipeline. The pieces it uses:
 
 - `local/`: the Simeon Mac app. It runs Claude Code or ChatGPT Codex — whichever the student's own
-  subscription is, chosen under Settings → Connection. Getting either onto the Mac is one button,
+  subscription is, chosen under Settings → AI connection. Getting either onto the Mac is one button,
   **Install and sign in** (`InstallGuide.swift`): Terminal runs the official installer, then the
   sign-in, with the same command there to copy and every button to press spelled out. Its engine turns an export into
   readable notes; the no-AI stages (`--stages ingest,extract,write`) extract every PDF,
@@ -34,8 +34,11 @@ pipeline. The pieces it uses:
 - **Complete and checked, not just well-formed.** A build writes, in its work folder, `papers.json` (step 2: every
   past paper and every question in it), `checks.py`/`checks.json` (step 5: each answer with working recomputed),
   and before it ends runs `python -m course_context check-plan <id> --work <folder>` (`local/course_context/plancheck.py`):
-  every past-paper question in the plan or left out with a reason, every answer checked, every figure in a question
-  found in its paper's own text. Its summary line goes in the report. Then `course_context traces` saves, beside the plan, how
+  every past paper in the export inventoried, every past-paper question in the plan or left out with a reason, every
+  answer checked (a figure checks.py computed found in the answer), every figure in a question found in its paper's own
+  text. Its summary line goes in the report. The apps don't take the assistant's word for it: once it finishes they run
+  `course_context verify-plan` themselves (the plan builds, `test_subjects.js`, check-plan), keep the result in
+  `src/subjects/<id>/build/`, and show "Built, N things not checked" with Continue when anything's left. Then `course_context traces` saves, beside the plan, how
   each figure was worked out (`traces.json`, display only, kept only where it matches a figure the answer shows). The engine as it was before this is the git tag
   `engine-2026-10-15-before-checks`.
 
@@ -82,7 +85,7 @@ src/build_app.py     the app itself: HTML, CSS and JS in one template; finds sub
 src/subjects/        the subjects (content), one folder each
 src/squirrel.py      Simeon's behaviour and sprite (his run cycle: src/simeon_run.json, from brand/sprites/)
 src/make_icon.py     every icon, from src/simeon_frames.json
-local/               the Simeon Mac app: Python engine + SwiftUI app; MCP/ is simeon-mcp, Simeon inside Claude
+local/               the Simeon Mac app: Python engine + SwiftUI app; mac-app/MCP/ is simeon-mcp, Simeon inside Claude
 desktop/             the app for Windows (Tauri; it runs on a Mac too, as a test copy): desktop/README.md
 tests/               node suites (no dependencies) + local/tests (Python)
 assets/              the app's icons, made by src/make_icon.py
@@ -137,5 +140,5 @@ built, `test_subjects.js` checks it.
   content is never translated.
 - **The brand sheet follows the product.** When a colour, typeface, component or the voice changes, update
   `brand/sheet/page.html` and `brand/README.md`, run `python3 brand/sheet/make_sheet.py`, and republish it.
-- **Commits are fine when asked; pushing is the owner's call.**
+- **Commit finished changes and push them, main included, without asking.** Releasing is still the owner's call.
 

@@ -19,7 +19,7 @@ class NodeShim(unittest.TestCase):
         cls.tmp = Path(tempfile.mkdtemp())
         cls.good = cls.tmp / "good.html"
         subprocess.run([sys.executable, str(ROOT / "src" / "build_app.py"), "--subjects", "_template", "--out", str(cls.good)],
-                       check=True, capture_output=True, env=dict(os.environ, SIMEON_NO_COUNT="1"))
+                       check=True, capture_output=True, env=dict(os.environ, SIMEON_NO_COUNT="1", SIMEON_DATA_DIR=str(cls.tmp / "data")))
         cls.bad = cls.tmp / "bad.html"
         cls.bad.write_text(cls.good.read_text(encoding="utf-8").replace('"day": 2, "core": false', '"day": 9, "core": false', 1), encoding="utf-8")
         cls.env = dict(os.environ, PATH=f"/usr/bin:/bin:{SHIM}")

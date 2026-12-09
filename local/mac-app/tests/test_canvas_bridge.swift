@@ -131,6 +131,14 @@ ok("…with the filename mapper.js chose", h.zipName == "Simeon - BE999 Test.zip
 ok("…and every byte of it", Array(h.zipBytes) == payload,
    "\(h.zipBytes.count) of \(payload.count) bytes")
 
+print("\nWhat mapper.js says, all of it:")
+_ = h.run("chrome.runtime.sendMessage({type:'SIMEON_EVENT', to: 1, id: 2, kind:'progress', text:'Downloading files (3/9)…', step:'files', done:3, total:9, failed:1}); chrome.runtime.sendMessage({type:'SIMEON_EVENT', kind:'done', name:'x', file:'x.zip', problems:{files_failed:2, summary:'Part of the course is missing'}}); void 0;")
+h.spin(while: { !h.messages.contains { ($0["kind"] as? String) == "done" } })
+let prog = h.messages.first { ($0["kind"] as? String) == "progress" } ?? [:]
+ok("a step goes to the app with its numbers, so it's worded there", (prog["step"] as? String) == "files" && (prog["total"] as? Int) == 9 && (prog["failed"] as? Int) == 1, "\(prog)")
+let doneMsg = h.messages.first { ($0["kind"] as? String) == "done" } ?? [:]
+ok("…and a done its problems (D-2)", ((doneMsg["problems"] as? [String: Any])?["files_failed"] as? Int) == 2, "\(doneMsg)")
+
 print("\nAn ordinary link still clicks:")
 _ = h.run("window.__clicked = false; const b = document.createElement('a'); b.href='https://example.com/'; b.onclick = e => { e.preventDefault(); window.__clicked = true; }; b.click();")
 ok("a link with no blob behind it is left alone", (h.run("window.__clicked") as? Bool) == true)
@@ -149,5 +157,15 @@ ok("is fetched by the app and handed back",
    (h.run("window.__ext") as? String) ?? "nothing")
 try? FileManager.default.removeItem(at: tmp)
 
+forgetOwnDefaults()
 print("\n" + (failures == 0 ? "ALL CANVAS BRIDGE TESTS PASSED" : "\(failures) FAILURE(S)"))
 exit(failures == 0 ? 0 : 1)
+
+// UserDefaults.standard, which the app's code uses, is this binary's own settings domain: forgotten, so no
+// ~/Library/Preferences/<name>.plist is left behind (run.plist and harness.plist were, before the binaries had these names)
+func forgetOwnDefaults() {
+    let me = ProcessInfo.processInfo.processName
+    UserDefaults.standard.removePersistentDomain(forName: me)
+    CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
+    try? FileManager.default.removeItem(atPath: NSHomeDirectory() + "/Library/Preferences/\(me).plist")
+}

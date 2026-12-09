@@ -22,15 +22,17 @@ Every launch runs: **boot screen** (empty, Simeon runs across it) → **subject 
 `gated` is true while it is up, and `openGate()` / `closeGate()` move between them.
 The sidebar's home icon and the *Switch subject* link under the course chip both reopen it.
 
-Simeon appears in four places, all from the same 26x16 frames. `blit()` draws one
-frame at any scale; `spriteCanvas()` sizes a canvas for it.
+Simeon appears in four places. His still frames (idleA, idleB, runA, runB in `simeon_frames.json`) are 26×16; his
+run cycle (`simeon_run.json`, five frames) is 31×19, and the walker and the loading screen draw every frame in that
+run's box, the still ones placed in it on the same feet (`sqBoxed` in `squirrel.py`). `blit()` draws one frame at any
+scale; `spriteCanvas()` sizes a canvas for it.
 
 | Where | Frames | Motion |
 |---|---|---|
-| Boot screen (`#bootCan`) | runA/runB | runs across, ~1.5 s, then the screen lifts |
+| Boot screen (`#bootCan`) | the run cycle (`simeon_run.json`) | runs across, ~1.5 s, then the screen lifts |
 | Over the picker title (`#gateSq`) | idleA, idleB to blink | bobs — CSS `sqBob`, stepped so it stays on the pixel grid |
 | Sidebar brand (`#brandSq`) | idleA | still |
-| In the app (`#sqLayer`) | all four | his own behaviour, in `squirrel.py` |
+| In the app (`#sqLayer`) | the still frames and the run cycle | his own behaviour, in `squirrel.py` |
 
 What he *says* is split the same way. `squirrel.py` holds only lines about studying,
 which every course gets; anything about the material comes from the course's `lines`

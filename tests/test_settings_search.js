@@ -3,7 +3,7 @@
 // and landing on a row need a real page: the Mac app's half is in local/mac-app/tests/test_build_runner.swift.
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
-const html = fs.readFileSync(path.join(root, 'Simeon.html'), 'utf8');
+const html = fs.readFileSync(require('./page')(), 'utf8');
 const js = html.match(/<script>\n([\s\S]*)<\/script>/)[1];
 const src = fs.readFileSync(path.join(root, 'src', 'build_app.py'), 'utf8');
 const win = fs.readFileSync(path.join(root, 'desktop', 'ui', 'app.js'), 'utf8');

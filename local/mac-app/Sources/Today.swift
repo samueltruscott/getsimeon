@@ -267,6 +267,22 @@ enum TimeShare {
     nonisolated static var hours: Double? { (current["hours"] as? NSNumber)?.doubleValue }
     nonisolated static var own: [String: Int] { (current["own"] as? [String: Int]) ?? [:] }
 
+    /// The most a day can hold, in hours: the page's Your time and the hours slider stop here.
+    nonisolated static let dayMax = 14.0
+
+    /// The least the hours slider can be: what the plans with a time of their own need, rounded up to a
+    /// quarter, but never past a day's most (four plans at 4 h would otherwise ask for 16 h of 14, and a
+    /// slider from 16 to 14 can't be drawn).
+    nonisolated static func floor(ownMinutes: [Double]) -> Double {
+        min(dayMax, max(0.25, (ownMinutes.filter { $0 > 0 }.reduce(0, +) / 15).rounded(.up) / 4))
+    }
+
+    /// The most a plan's own time can be, given the others': what's left of a day, in quarter hours, up to 4 h.
+    nonisolated static func room(for id: String, own: [String: Int]) -> Int {
+        let others = own.filter { $0.key != id && $0.value > 0 }.reduce(0) { $0 + $1.value }
+        return max(0, min(240, (Int(dayMax * 60) - others) / 15 * 15))
+    }
+
     /// The page's (or the home screen's), if newer than what's kept: each part checked. Returns whether it was taken.
     @discardableResult
     nonisolated static func take(_ json: [String: Any]) -> Bool {

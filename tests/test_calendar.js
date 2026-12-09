@@ -1,8 +1,9 @@
 // The plan in your calendar: the .ics file the page makes (Settings → This plan → In your calendar).
 // It must be a calendar file every calendar reads, put in only what the student chose, and never
 // split a line inside a character.
+require('./clock').pinDay(14);   // whatever the date, an afternoon: never late evening, across midnight or a clock change (M-4)
 const fs = require('fs');
-const html = fs.readFileSync(require('path').join(__dirname, '..', 'Simeon.html'), 'utf8');
+const html = fs.readFileSync(require('./page')(), 'utf8');
 const js = html.match(/<script>\n([\s\S]*)<\/script>/)[1];
 let fails = 0, passes = 0;
 const ok = (l, c, d) => { c ? passes++ : fails++; console.log(`  ${c ? 'PASS' : 'FAIL'}  ${l}${d ? '  → ' + d : ''}`); };
@@ -27,7 +28,7 @@ const A = new Function(...names, js + `
   return { S: () => S, DATA: () => DATA, C, CS, icsMake, calDays, calCard, calSet, calOf, adj, icsFold, isoNow, calTimes, calFit, calFitUndo, calShare, seasonIcs, seasonBlocks, seasonCalOf, seasonCalSet, seasonEvents, seasonCalDiff, seasonCalDownload, seasonCalSent, seasonCalHTML, calSyncSend, calSyncTurn, calSyncList, CALSYNC, seasonHTML, timeDaysSet, calSyncFollow, seasonEdit: on => { SEASONE = !!on; }, icsText, goalRun, timeClean, goalDayMins, CALFIT: () => CALFIT };`)(...names.map(n => env[n]));
 
 const c = A.DATA().courses.find(x => !x.plan.some(p => p.when));
-if(!c){ console.log('  (no plan dated by day in this copy: nothing to check)'); process.exit(0); }
+if(!c){ require('./skip')('no plan dated by day in this copy'); }
 A.S().course = c.id;
 const lines = ics => ics.replace(/\r\n /g, '').split('\r\n').filter(Boolean);
 const events = ics => ics.split('BEGIN:VEVENT').length - 1;
@@ -117,7 +118,7 @@ if(t){
   const own = A.icsMake(t, Object.assign(A.calOf(), {style: 'times', alert: 'none', exam: false, raw: true}));
   ok('…which really are the plan\'s own', events(own) === A.calTimes(t, true).length && !own.includes('T080000'));
   delete globalThis.__fetch;
-}
+} else console.log('  SKIP  no plan set out by time of day in this copy: its calendar blocks aren\'t checked');
 
 // Your time (Your goal): study blocks sized to the share goalRun gives this plan each date, and none on a day off
 const two = A.DATA().courses.filter(x => !x.unit && x.questions.length && !x.plan.some(p => p.when));
@@ -231,10 +232,20 @@ if(two.length >= 2){
     ok('…a file instead says it\'s out of date', !!A.seasonCalSent() && A.seasonCalDiff().any === true);
     A.S().time = timeWas; await A.calSyncSend(true); posts.length = before;     // as it was, for what follows
   }
+  ok('…the switch tells the app it was turned on here; a list sent by itself doesn\'t (H-10)', posts[0].body.turnOn === true);
   await A.calSyncSend();
   ok('nothing changed: nothing is sent again', posts.length === 1);
   A.S().time = A.timeClean({hours: 3, off: [0], at: '2026-10-20T10:00:00Z'}); await A.calSyncSend();
   ok('the plan changes: the new list is sent by itself', posts.length === 2 && JSON.stringify(posts[1].body.events) !== JSON.stringify(posts[0].body.events));
+  ok('…without turnOn', posts[1].body.turnOn === undefined);
+  { // switched off in the Mac app, and this tab hasn't heard yet: the app refuses its list, and the page follows instead of showing an error
+    const was = globalThis.__fetch;
+    globalThis.__fetch = app(async () => ({ ok: false, status: 409, json: async () => ({ error: 'off', why: 'off' }) }));
+    A.S().time = A.timeClean({hours: 4, off: [0], at: '2026-10-20T10:00:00Z'}); await A.calSyncSend();
+    ok('switched off in the app before this tab heard: refused there, and this page turns its switch off too, with no error', A.seasonCalOf().sync === false && !A.CALSYNC.err && !A.CALSYNC.busy);
+    A.S().seasonCal = Object.assign(A.seasonCalOf(), {sync: true}); globalThis.__fetch = was;
+    A.S().time = A.timeClean({hours: 3, off: [0], at: '2026-10-20T10:00:00Z'}); A.CALSYNC.sig = JSON.stringify(A.calSyncList()); A.CALSYNC.tried = '';
+  }
   globalThis.__fetch = app(async () => ({ ok: false, json: async () => ({ error: 'no', why: 'denied' }) }));
   await A.calSyncSend(true);
   ok('macOS said no: the page says where to allow it, and offers to try again', /Privacy &amp; Security|Privacy & Security/.test(A.seasonCalHTML()) && /Try again/.test(A.seasonCalHTML()));
@@ -253,7 +264,7 @@ if(two.length >= 2){
   ok('a time-of-day plan keeps its own card', (() => { const w = A.DATA().courses.find(x => x.plan.some(p => p.when)); if(!w) return true; const was = A.S().course; A.S().course = w.id; const r = !/This exam season/.test(A.calCard()); A.S().course = was; return r; })());
   delete A.S().time; out();
   ok('out of the schedule again: the plan\'s file is exactly as before', plainOf() === before && A.calOf().len === 'day');
-}
+} else console.log('  SKIP  fewer than two plans dated by day in this copy: Your time\'s calendar blocks aren\'t checked');
 
 console.log(`\n${passes} checks passed, ${fails} failed.`);
 process.exit(fails ? 1 : 0);

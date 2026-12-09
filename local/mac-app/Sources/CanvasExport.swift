@@ -162,7 +162,7 @@ final class CanvasExporter: NSObject, ObservableObject {
         if (r["login"] as? Bool) == true { phase = .signIn; return }
         guard (r["ok"] as? Bool) == true else {
             if webView.isLoading || webView.url != page || phase == .ready { return }
-            phase = .failed((r["error"] as? String) ?? tr("Canvas would not answer.", "Canvas svarade inte.", "Canvas gaf geen antwoord."))
+            phase = .failed(Self.says(r, field: "error") ?? tr("Canvas would not answer.", "Canvas svarade inte.", "Canvas gaf geen antwoord."))
             return
         }
         courses = ((r["courses"] as? [[String: Any]]) ?? []).map {
@@ -208,6 +208,55 @@ private struct ZipInbox {
     var data: Data { (0..<expected).compactMap { parts[$0] }.reduce(into: Data()) { $0.append($1) } }
 }
 
+// MARK: - what mapper.js says, in the student's language
+
+extension CanvasExporter {
+    /// What mapper.js says it's doing (its `step`, extension/mapper.js generateMap) or what went wrong (its
+    /// `code`), worded here; its English `text` (or `error`) only for one this doesn't know. The study page's
+    /// canvasSays (build_app.py) and Windows' exportSays (desktop/ui/app.js) word the same steps.
+    static func says(_ m: [String: Any], field: String = "text") -> String? {
+        func int(_ k: String) -> Int { (m[k] as? Int) ?? Int((m[k] as? Double) ?? 0) }
+        let n = int("n"), d = int("done"), t = int("total"), f = int("failed")
+        let size = (m["size"] as? String) ?? "", name = (m["name"] as? String) ?? ""
+        let of = t > 0 ? " (\(d)/\(t))" : ""
+        let bad = f > 0 ? tr(" · \(f) failed", " · \(f) misslyckades", " · \(f) mislukt") : ""
+        let s = n == 1
+        switch (m["step"] as? String) ?? "" {
+        case "course": return tr("Fetching the course…", "Hämtar kursen…", "De cursus ophalen…")
+        case "load": return tr("Reading “\(name)”…", "Läser ”\(name)”…", "“\(name)” lezen…")
+        case "modules": return tr("Fetching what's in \(n) module\(s ? "" : "s")…", "Hämtar innehållet i \(n) \(s ? "modul" : "moduler")…", "De inhoud van \(n) module\(s ? "" : "s") ophalen…")
+        case "pages": return tr("Fetching \(n) page\(s ? "" : "s")…", "Hämtar \(n) \(s ? "sida" : "sidor")…", "\(n) pagina\(s ? "" : "'s") ophalen…")
+        case "topics": return tr("Fetching \(n) discussion\(s ? "" : "s")…", "Hämtar \(n) \(s ? "diskussion" : "diskussioner")…", "\(n) discussie\(s ? "" : "s") ophalen…")
+        case "replies": return tr("Fetching the replies in \(n) discussion\(s ? "" : "s")…", "Hämtar svaren i \(n) \(s ? "diskussion" : "diskussioner")…", "De reacties in \(n) discussie\(s ? "" : "s") ophalen…")
+        case "resolve": return tr("Finding \(n) more file\(s ? "" : "s")…", "Letar upp \(n) \(s ? "fil" : "filer") till…", "Nog \(n) bestand\(s ? "" : "en") opzoeken…")
+        case "notes": return tr("Writing the notes…", "Skriver anteckningarna…", "De aantekeningen schrijven…")
+        case "nofiles":
+            return n > 0 ? tr("No files to download: \(n) \(s ? "is" : "are") closed to students.", "Inga filer att ladda ner: \(n) \(s ? "är stängd" : "är stängda") för studenter.", "Geen bestanden om te downloaden: \(n) \(s ? "is" : "zijn") afgesloten voor studenten.")
+                         : tr("No files to download in this course.", "Inga filer att ladda ner i den här kursen.", "Geen bestanden om te downloaden in deze cursus.")
+        case "files":
+            return d == 0 && !size.isEmpty ? tr("Downloading \(t) files (~\(size))…", "Laddar ner \(t) filer (~\(size))…", "\(t) bestanden downloaden (~\(size))…")
+                                           : tr("Downloading files\(of)\(bad)…", "Laddar ner filer\(of)\(bad)…", "Bestanden downloaden\(of)\(bad)…")
+        case "external": return tr("Downloading files from outside Canvas\(of)\(bad)…", "Laddar ner filer utanför Canvas\(of)\(bad)…", "Bestanden van buiten Canvas downloaden\(of)\(bad)…")
+        case "zip": return tr("Packing it up…", "Packar ihop…", "Inpakken…")
+        case "save":
+            let sz = size.isEmpty ? "" : " (\(size))"
+            return tr("Saving it\(sz)…", "Sparar\(sz)…", "Opslaan\(sz)…")
+        default: break
+        }
+        let status = int("status"), st = status > 0 ? " (\(status))" : ""
+        switch (m["code"] as? String) ?? "" {
+        case "login":
+            return (m["kind"] as? String) == "error"
+                ? tr("Your Canvas sign-in has run out. Log in to Canvas again, then get the course again.", "Din inloggning på Canvas har gått ut. Logga in på Canvas igen och hämta sedan kursen igen.", "Je inlog bij Canvas is verlopen. Log opnieuw in bij Canvas en haal de cursus dan opnieuw op.")
+                : tr("Log in to Canvas, then try again.", "Logga in på Canvas och försök sedan igen.", "Log in bij Canvas en probeer het dan opnieuw.")
+        case "course": return tr("Canvas wouldn't open this course\(st).", "Canvas ville inte öppna den här kursen\(st).", "Canvas wilde deze cursus niet openen\(st).")
+        case "nocourse": return tr("Canvas didn't send this course.", "Canvas skickade inte den här kursen.", "Canvas heeft deze cursus niet gestuurd.")
+        case "notcourse": return tr("That isn't a Canvas course.", "Det är ingen Canvas-kurs.", "Dat is geen Canvas-cursus.")
+        default: return m[field] as? String
+        }
+    }
+}
+
 // MARK: - messages from the page
 
 extension CanvasExporter: WKScriptMessageHandler {
@@ -220,9 +269,9 @@ extension CanvasExporter: WKScriptMessageHandler {
         guard let body = raw as? [String: Any], let kind = body["kind"] as? String else { return }
         switch kind {
         case "progress":
-            progress = (body["text"] as? String) ?? ""
+            progress = Self.says(body) ?? ""
         case "error":
-            phase = .failed((body["text"] as? String) ?? tr("The export failed.", "Exporten misslyckades.", "De export is mislukt."))
+            phase = .failed(Self.says(body) ?? tr("The export failed.", "Exporten misslyckades.", "De export is mislukt."))
         case "fetchExternal":
             let id = (body["id"] as? Int) ?? 0
             let url = (body["url"] as? String) ?? ""
@@ -249,11 +298,25 @@ extension CanvasExporter: WKScriptMessageHandler {
             var req = URLRequest(url: u)
             req.httpShouldHandleCookies = false
             req.timeoutInterval = 60
-            if let (data, resp) = try? await URLSession.shared.data(for: req),
-               data.count <= 40 * 1024 * 1024 {
-                payload = ["ok": true, "base64": data.base64EncodedString(),
-                           "contentType": (resp as? HTTPURLResponse)?
-                               .value(forHTTPHeaderField: "Content-Type") ?? ""]
+            // Only a 2xx answer is the file (a 404 page isn't), and never more than 40 MB: a bigger one is stopped as soon
+            // as it says or shows it's bigger, not read whole first (as the extension and Windows do).
+            let cap = 40 * 1024 * 1024
+            if let (bytes, resp) = try? await URLSession.shared.bytes(for: req),
+               let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+               http.expectedContentLength <= Int64(cap) {
+                var data = Data()
+                data.reserveCapacity(max(0, Int(http.expectedContentLength)))
+                var tooBig = false
+                do {
+                    for try await b in bytes {
+                        data.append(b)
+                        if data.count > cap { tooBig = true; break }
+                    }
+                } catch { tooBig = true }      // cut off part-way: not the whole file
+                if !tooBig {
+                    payload = ["ok": true, "base64": data.base64EncodedString(),
+                               "contentType": http.value(forHTTPHeaderField: "Content-Type") ?? ""]
+                }
             }
         }
         _ = try? await webView.callAsyncJavaScript("window.__simeonReply(id, resp); return 0;",   // a value: see inject()
@@ -437,12 +500,16 @@ final class CanvasJob: ObservableObject {
     var failure: String? { if case .failed(let why) = exporter?.phase, wasStarted { return why }; return nil }
     private var wasStarted = false
     var progress: String { exporter?.progress ?? "" }
+    /// What the last export couldn't get from Canvas, worded (ExportProblems); nil when it was whole.
+    @Published var missing: String?
+    @Published private(set) var missingFor: Target = .build
 
     /// The sheet, for a new course (or the one a plan came from). While an export is
     /// running it's that one; a fresh one otherwise.
     func open(host: String, course: String?, for t: Target, auto: Bool = false) {
         if exporting { return }
         exporter?.cancel()
+        missing = nil
         let ex = CanvasExporter(host: host)
         if let course { ex.pick = course; ex.auto = auto }
         exporter = ex
@@ -479,6 +546,7 @@ final class CanvasJob: ObservableObject {
         if !exporting && wasExporting {
             wasExporting = false
             if case .done(_, let path) = ex.phase {
+                missing = ExportProblems.say(ExportProblems.read(zip: path)); missingFor = target
                 onRunning?(false, true)
                 onDone?(target, path, ex.courses.first(where: { $0.id == ex.pick })?.exam ?? "")
                 ex.cancel(); exporter = nil; watch = nil; wasStarted = false

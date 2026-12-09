@@ -55,6 +55,25 @@ enum Checks {
                              fix: tr("Install it again with Install and sign in: that puts a fresh copy in.", "Installera det igen med Installera och logga in: då kommer en ny kopia på plats.", "Installeer het opnieuw met Installeren en inloggen: dan komt er een verse kopie."), action: .install))
         }
 
+        // 2b. it still knows every switch a build gives it: Simeon updates it daily, and one renamed would make every
+        // build fail, or quietly do less (review X3-5). Its own help, read: no model is asked.
+        if let bin, version != nil, let help = Assistant.capture(bin, who.helpArguments) {
+            let args = who.buildArguments(prompt: "x", sourceDir: "/x", model: "m", effort: who.offersEffort ? "high" : "",
+                                          simeonRoot: simeonRoot)
+            let missing = Assistant.missingFlags(args, help: help.out + "\n" + help.err)
+            let t = tr("\(name) knows what a build asks of it", "\(name) känner till det ett bygge ber om", "\(name) kent wat een plan maken ervan vraagt")
+            if missing.isEmpty {
+                out.append(Check(title: t, ok: true, found: tr("Yes.", "Ja.", "Ja.")))
+            } else {
+                out.append(Check(title: t, ok: false,
+                                 found: tr("This version doesn't know: ", "Den här versionen känner inte till: ", "Deze versie kent niet: ") + missing.joined(separator: ", "),
+                                 fix: tr("An update of \(name) changed what it takes. Press Help and send Sam what it says here: Simeon needs an update for it.",
+                                         "En uppdatering av \(name) ändrade vad det tar emot. Tryck på Hjälp och skicka Sam det som står här: Simeon behöver en uppdatering för det.",
+                                         "Een update van \(name) heeft veranderd wat het aanneemt. Kies Help en stuur Sam wat hier staat: Simeon heeft er een update voor nodig."),
+                                 action: .help))
+            }
+        }
+
         // 3. signed in (Ollama: running, with a model)
         let signed = bin.flatMap { who.signedIn($0) }
         let t3 = who.local ? tr("Ollama is running, with a model", "Ollama körs, med en modell", "Ollama draait, met een model")

@@ -29,15 +29,66 @@ struct BuildCheckpoint: Codable, Equatable {
     var resets: String = ""
     /// The student paused it (Pause, while it ran); nil in a checkpoint from before there was one.
     var paused: Bool? = nil
+    /// It finished, but Simeon's own check (PlanCheck) found these still to fix: the plan is kept, and Continue asks
+    /// the assistant to fix them. nil when the check found nothing, or in a checkpoint from before there was one.
+    var unchecked: [String]? = nil
+    var isUnchecked: Bool { !(unchecked ?? []).isEmpty }
+    /// The plan folders in src/subjects when it began (Reports.folders): what it made is what's there now and wasn't
+    /// then, so a half-written plan can be named, continued and thrown away (review X1-3, X1-9). nil in an older one.
+    var before: [String]? = nil
 
     static let key = "pendingBuild"
 
+    /// A build that finished: when Simeon's check found nothing (or none ran), nothing to continue, so forgotten and
+    /// its work folder removed; when it found things, kept with them (Continue fixes them, after a relaunch too).
+    static func finished(_ c: BuildCheckpoint?, check: PlanCheck.Result?, simeonRoot: String,
+                         _ d: UserDefaults = .standard) -> BuildCheckpoint? {
+        guard let check, !check.ok, var p = c else { clear(simeonRoot: simeonRoot, d); return nil }
+        p.unchecked = check.problems; p.paused = nil; p.usage = false; p.resets = ""
+        p.save(d)
+        return p
+    }
+
     static func new(source: String, notes: String, notesFile: String, examDate: Date?,
                     imageHeavy: Bool, extraChecks: Bool = false, lectures: Bool = false, keepLibrary: Bool = false, ownFiles: [String],
-                    goal: BuildGoal? = nil, now: Date = Date()) -> BuildCheckpoint {
+                    goal: BuildGoal? = nil, before: [String]? = nil, now: Date = Date()) -> BuildCheckpoint {
         let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"; f.locale = Locale(identifier: "en_US_POSIX")
-        return BuildCheckpoint(id: f.string(from: now), source: source, notes: notes, notesFile: notesFile,
-                               examDate: examDate, imageHeavy: imageHeavy, extraChecks: extraChecks, lectures: lectures, keepLibrary: keepLibrary, goal: goal, ownFiles: ownFiles, started: now)
+        var c = BuildCheckpoint(id: f.string(from: now), source: source, notes: notes, notesFile: notesFile,
+                                examDate: examDate, imageHeavy: imageHeavy, extraChecks: extraChecks, lectures: lectures, keepLibrary: keepLibrary, goal: goal, ownFiles: ownFiles, started: now)
+        c.before = before
+        return c
+    }
+
+    /// Has it got far enough that starting another would lose something: a step done, a checkpoint written, or paused.
+    /// Starting a new build then asks first (review X1-7, F-2). One that finished and only has things to fix doesn't.
+    func worthKeeping(simeonRoot: String) -> Bool {
+        !isUnchecked && (step > 0 || paused == true || hasProgress(simeonRoot: simeonRoot) || !made(simeonRoot: simeonRoot).isEmpty)
+    }
+
+    /// The plan folders this build has made so far in src/subjects, newest first (none known in an older checkpoint).
+    func made(simeonRoot: String) -> [URL] {
+        guard let before else { return [] }
+        return Reports.made(simeonRoot: simeonRoot, before: before)
+    }
+
+    /// The plan it's writing, by folder name, once step 6 has made it: for the resume prompt ("" before then).
+    func planFolder(simeonRoot: String) -> String { made(simeonRoot: simeonRoot).first?.lastPathComponent ?? "" }
+
+    /// Thrown away, as the student asked: the work folder, and the plan folders the build made in src/subjects, which
+    /// a stop can leave half-written among the real ones (review X1-3). To the Bin (`toBin`), not deleted; a test
+    /// deletes. Returns the plan folders that went.
+    @discardableResult
+    static func throwAway(simeonRoot: String, toBin: Bool = true, _ d: UserDefaults = .standard) -> [String] {
+        let fm = FileManager.default
+        var gone: [String] = []
+        if let c = load(d), !c.isUnchecked {
+            for u in c.made(simeonRoot: simeonRoot) {
+                if toBin, (try? fm.trashItem(at: u, resultingItemURL: nil)) != nil { gone.append(u.lastPathComponent); continue }
+                if (try? fm.removeItem(at: u)) != nil { gone.append(u.lastPathComponent) }
+            }
+        }
+        clear(simeonRoot: simeonRoot, d)
+        return gone
     }
 
     /// Its work folder, inside the Simeon folder (where the assistant may write).
@@ -122,8 +173,23 @@ struct UpdateCheckpoint: Codable, Equatable {
     var usage: Bool = false
     var resets: String = ""
     var paused: Bool? = nil
+    /// Finished, but Simeon's own check found these still to fix (as BuildCheckpoint's).
+    var unchecked: [String]? = nil
+    var isUnchecked: Bool { !(unchecked ?? []).isEmpty }
+    /// The plan's version saved when it began (versions.py snapshot): Throw it away, or Start over, puts the plan back
+    /// as that copy holds it before anything else (review X1-4, B-1). nil in an older checkpoint.
+    var savedVersion: Int? = nil
 
     static let key = "pendingUpdate"
+
+    /// An update that finished: forgotten when Simeon's check found nothing (or none ran), else kept with what it found.
+    static func finished(_ c: UpdateCheckpoint?, check: PlanCheck.Result?, simeonRoot: String,
+                         _ d: UserDefaults = .standard) -> UpdateCheckpoint? {
+        guard let check, !check.ok, var p = c else { clear(simeonRoot: simeonRoot, d); return nil }
+        p.unchecked = check.problems; p.paused = nil; p.usage = false; p.resets = ""
+        p.save(d)
+        return p
+    }
 
     static func new(plan: String, export: String, notes: String, extraChecks: Bool, lectures: Bool, keepLibrary: Bool,
                     libraryOnly: Bool, ownFiles: [String], lastReport: String, goal: BuildGoal, now: Date = Date()) -> UpdateCheckpoint {
@@ -139,7 +205,7 @@ struct UpdateCheckpoint: Codable, Equatable {
     /// Has the procedure written a checkpoint yet, or printed a step, or did the student pause it? Without any
     /// of those there's nothing to continue from.
     func canContinue(simeonRoot: String) -> Bool {
-        step > 0 || paused == true || FileManager.default.fileExists(atPath: folder(simeonRoot: simeonRoot) + "/PROGRESS.md")
+        step > 0 || paused == true || isUnchecked || FileManager.default.fileExists(atPath: folder(simeonRoot: simeonRoot) + "/PROGRESS.md")
     }
 
     static func load(_ d: UserDefaults = .standard) -> UpdateCheckpoint? {

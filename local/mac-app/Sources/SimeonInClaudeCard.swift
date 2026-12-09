@@ -21,13 +21,13 @@ struct SimeonInClaudeCard: View {
                 if busy { ProgressView().controlSize(.small) }
             }
             Text(tr("Ask Claude or Codex to quiz you on today's questions, find your weakest topic or say what to study next. "
-                    + "They read your plans and progress from this Mac, and only read; what you ask goes to Anthropic or OpenAI "
+                    + "They read your plans and progress from this Mac, and keep only the marks you agree on; what you ask goes to Anthropic or OpenAI "
                     + "under your account, as with Ask Simeon.",
                     "Be Claude eller Codex att förhöra dig på dagens frågor, hitta ditt svagaste ämne eller säga vad du ska plugga härnäst. "
-                    + "De läser dina planer och framsteg från den här Macen, och läser bara; det du frågar går till Anthropic eller OpenAI "
+                    + "De läser dina planer och framsteg från den här Macen, och sparar bara de poäng ni kommer överens om; det du frågar går till Anthropic eller OpenAI "
                     + "under ditt konto, som med Fråga Simeon.",
                     "Vraag Claude of Codex je te overhoren op de vragen van vandaag, je zwakste onderwerp te vinden of te zeggen wat je nu moet leren. "
-                    + "Ze lezen je plannen en voortgang op deze Mac, en lezen alleen; wat je vraagt gaat naar Anthropic of OpenAI "
+                    + "Ze lezen je plannen en voortgang op deze Mac, en bewaren alleen de punten waar jullie het over eens zijn; wat je vraagt gaat naar Anthropic of OpenAI "
                     + "onder je account, net als bij Vraag het Simeon."))
                 .font(Theme.font(11)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             if on && looked {
@@ -68,9 +68,9 @@ struct SimeonInClaudeCard: View {
                                  "Lägg till Simeon, och tryck sedan på Installera i Claude. Då finns han under Kopplingar, under +.",
                                  "Voeg Simeon toe en kies dan Installeren in Claude. Hij staat dan bij Connectoren, onder +."),
                          tr("Add to Claude", "Lägg till i Claude", "Toevoegen aan Claude")) { SimeonInClaude.openInClaudeDesktop() }
-                    step("2", tr("So Claude knows how to quiz you: in Claude, Settings → Capabilities → Skills → Upload, and choose Simeon skill.zip from Downloads.",
-                                 "Så att Claude vet hur den ska förhöra dig: i Claude, Inställningar → Funktioner → Färdigheter → Ladda upp, och välj Simeon skill.zip i Hämtade filer.",
-                                 "Zodat Claude weet hoe het je moet overhoren: in Claude, Instellingen → Mogelijkheden → Vaardigheden → Uploaden, en kies Simeon skill.zip in Downloads."),
+                    step("2", tr("So Claude knows how to quiz you: press Show the skill, then in Claude, Settings → Capabilities → Skills → Upload, and drag Simeon skill.zip from the Finder window that opened.",
+                                 "Så att Claude vet hur den ska förhöra dig: tryck på Visa färdigheten, och sedan i Claude, Inställningar → Funktioner → Färdigheter → Ladda upp, och dra Simeon skill.zip från Finder-fönstret som öppnades.",
+                                 "Zodat Claude weet hoe het je moet overhoren: kies Vaardigheid tonen, en dan in Claude, Instellingen → Mogelijkheden → Vaardigheden → Uploaden, en sleep Simeon skill.zip uit het Finder-venster dat openging."),
                          tr("Show the skill", "Visa färdigheten", "Vaardigheid tonen")) { SimeonInClaude.showChatSkill() }
                 }
             }

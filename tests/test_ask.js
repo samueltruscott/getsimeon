@@ -1,8 +1,9 @@
 // Ask Simeon, the page's half: what it sends, how a saved note finds its words again
 // after a render, and when it stays out of the way.
 // The bridge's half is local/mac-app/tests/test_ask_server.swift.
+require('./clock').pinDay(14);   // whatever the date, an afternoon: never late evening, across midnight or a clock change (M-4)
 const fs = require('fs'), path = require('path');
-const html = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', 'Simeon.html'), 'utf8');
+const html = fs.readFileSync(process.argv[2] || require('./page')(), 'utf8');
 const js = html.match(/<script>\n([\s\S]*)<\/script>/)[1];
 
 let fails = 0, passes = 0;
@@ -326,7 +327,7 @@ console.log('\nThe day it is, by the clock:');
     Object.keys(R).forEach(k => { R[k].at = '2000-01-01T10:00:00Z'; });
     ok('a new day: today is the first not done', A.todayDay() === c.plan[1].day);
     Object.keys(R).forEach(k => delete R[k]); Object.assign(R, JSON.parse(saved)); delete A.CS().today;
-  }
+  } else console.log('  SKIP  no plan dated by day with three days or more in this copy: the day by the clock isn\'t checked');
 }
 
 console.log('\nYour pace, and catching up:');
@@ -360,7 +361,7 @@ console.log('\nYour pace, and catching up:');
     Object.keys(R).forEach(k => delete R[k]);
     ok('not started yet: nothing to catch up on', A.catchUpCard(c.plan[0].day) === '');
     Object.assign(R, JSON.parse(saved)); delete A.CS().today;
-  }
+  } else console.log('  SKIP  no plan dated by day with five days and eleven questions in this copy: pace and catching up aren\'t checked');
 }
 
 console.log('\nGraphs in an answer:');

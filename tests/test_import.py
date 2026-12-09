@@ -2,6 +2,7 @@
 (cleaned, since the box is outside this Mac), finding a plan's folder to delete it, and that a friend's shared plan
 can't be made or added any more (each plan is built from the student's own course).
 Run: python3 tests/test_import.py"""
+import sandbox  # noqa: F401  SIMEON_DATA_DIR in a temp folder, and a guard on the real one (B-7)
 import json
 import shutil
 import subprocess

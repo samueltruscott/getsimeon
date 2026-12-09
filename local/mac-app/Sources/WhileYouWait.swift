@@ -26,6 +26,8 @@ struct WaitCard: View {
     var onAnother: () -> Void = {}
     /// Once it's ready: the report, under the tick.
     var report: AnyView? = nil
+    /// Finished, but not plainly ready (Simeon's check found things): said instead of the done title, with a warning.
+    var doneTitle: String? = nil
     @State private var tick = 0
     @State private var askStop = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -37,13 +39,13 @@ struct WaitCard: View {
                 if running {
                     SimeonSprite(pixel: 2, frame: .run(tick), facingRight: true, boxed: true)
                 } else {
-                    Image(systemName: "checkmark.circle.fill")
+                    Image(systemName: doneTitle == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .font(.system(size: 34, weight: .semibold))
-                        .foregroundStyle(Theme.good)
+                        .foregroundStyle(doneTitle == nil ? Theme.good : Theme.warn)
                         .transition(.scale.combined(with: .opacity))
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(running ? kind.title : kind.doneTitle)
+                    Text(running ? kind.title : doneTitle ?? kind.doneTitle)
                         .font(Theme.font(running ? 15 : 17, .medium)).foregroundStyle(Theme.text)
                     if !summary.isEmpty {
                         Text(summary).font(Theme.font(12)).foregroundStyle(Theme.secondary).lineLimit(1)
@@ -89,7 +91,7 @@ struct WaitCard: View {
             }
             if running {
                 if work.lowBattery {
-                    Label(tr("Your battery is low: plug in your Mac.", "Batteriet är lågt: koppla in laddaren.", "Je batterij is bijna leeg: Je batterij is bijna leeg: sluit je Mac aan."),
+                    Label(tr("Your battery is low: plug in your Mac.", "Batteriet är lågt: koppla in laddaren.", "Je batterij is bijna leeg: sluit je Mac aan."),
                           systemImage: "battery.25percent")
                         .font(Theme.font(11)).foregroundStyle(Theme.warn)
                 } else {

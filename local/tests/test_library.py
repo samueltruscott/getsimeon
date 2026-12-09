@@ -91,6 +91,19 @@ class CourseMap(unittest.TestCase):
         self.assertEqual((n["cards"], n["described"]), (1, 1))
         self.assertEqual((self.lib / "My own note.md").read_text(), "mine")
 
+    def test_a_rebuild_keeps_the_students_notes_inside_files_and_concepts(self):
+        # review E-15: write_map emptied Files/ and Concepts/ each time
+        (self.work / "concepts.json").write_text(json.dumps([{"name": "Discounting"}]))
+        self.make()
+        (self.lib / "Concepts" / "My summary.md").write_text("mine")
+        (self.lib / "Files" / "Extra reading.md").write_text("mine too")
+        (self.work / "concepts.json").write_text(json.dumps([{"name": "Present value"}]))
+        self.make()
+        self.assertEqual((self.lib / "Concepts" / "My summary.md").read_text(), "mine")
+        self.assertEqual((self.lib / "Files" / "Extra reading.md").read_text(), "mine too")
+        self.assertTrue((self.lib / "Concepts" / "Present value.md").exists())
+        self.assertFalse((self.lib / "Concepts" / "Discounting.md").exists(), "a note it made and no longer makes goes")
+
 
 if __name__ == "__main__":
     unittest.main()

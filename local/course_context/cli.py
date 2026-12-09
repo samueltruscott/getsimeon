@@ -146,7 +146,13 @@ def cmd_notes(args) -> int:
 def cmd_check_plan(args) -> int:
     """A built plan against the course: every past-paper question in, every answer's numbers checked, figures as set."""
     from .plancheck import run
-    return run(args.subject, args.work)
+    return run(args.subject, args.work, args.export)
+
+
+def cmd_verify_plan(args) -> int:
+    """The app's own check once a build or update has finished: the plan builds, Simeon's tests, check-plan."""
+    from .verify import run
+    return run(args.subject, args.work, args.export)
 
 
 def cmd_traces(args) -> int:
@@ -211,8 +217,14 @@ def cmd_library(args) -> int:
     return 0
 
 
+def is_derived_model(name: str) -> bool:
+    """One of Simeon's own copies of a model with a longer context (`gpt-oss:20b-simeon64k`): never offered as a model
+    of its own (Assistant.ollamaIsDerived, assistant::ollama_is_derived)."""
+    return ":" in name and "-simeon" in name.split(":", 1)[1]
+
+
 def cmd_models(args) -> int:
-    """List installed Ollama models (for the app's model dropdown)."""
+    """List installed Ollama models (for the app's model dropdown), without Simeon's own copies of them."""
     cfg = Config.load(args.config)
     names: list[str] = []
     error = ""
@@ -220,7 +232,7 @@ def cmd_models(args) -> int:
         resp = LLM(cfg, Cache(args.cache)).client.list()
         for m in resp.get("models", []):
             name = m.get("model") or m.get("name")
-            if name:
+            if name and not is_derived_model(name):
                 names.append(name)
     except Exception as e:  # noqa: BLE001
         error = str(e)
@@ -296,7 +308,13 @@ def build_parser() -> argparse.ArgumentParser:
     ck = sub.add_parser("check-plan", help="a built plan against the course: coverage, checked numbers, figures as set")
     ck.add_argument("subject", help="the plan's id, e.g. be302")
     ck.add_argument("--work", required=True, help="the build's work folder (papers.json, checks.json, the extracted papers)")
+    ck.add_argument("--export", help="the course export (folder or zip), to count its past papers from its own course.json")
     ck.set_defaults(func=cmd_check_plan)
+    vp = sub.add_parser("verify-plan", help="the app's check once a build ends: the plan builds, its tests, check-plan; kept beside it")
+    vp.add_argument("subject", help="the plan's id, e.g. be302")
+    vp.add_argument("--work", required=True, help="the build's work folder")
+    vp.add_argument("--export", help="the course export (folder or zip)")
+    vp.set_defaults(func=cmd_verify_plan)
     tr = sub.add_parser("traces", help="where a model answer's numbers come from, from checks.py, beside the plan")
     tr.add_argument("subject", help="the plan's id, e.g. be302")
     tr.add_argument("--work", required=True, help="the build's work folder, with checks.py's traces_raw.json")
@@ -304,6 +322,8 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("readings", help="the course's articles, for a reading-heavy build")
     r.add_argument("dir", help="the scratch folder a build extracted the course into")
     r.set_defaults(func=cmd_readings)
+    from . import steps
+    steps.add_parser(sub)
     lb = sub.add_parser("library", help="the course library, in the plan's folder, for Ask Simeon and the course tools (no AI)")
     lb.add_argument("source", help="the course export: a folder, or the Simeon extension's .zip")
     lb.add_argument("--plan", required=True, help="the plan's id, e.g. be302")

@@ -88,6 +88,8 @@ async fn connection(fresh: bool) -> Value {
             "path": bin.map(|b| b.display().to_string()), "version": version, "signedIn": signed,
             "installCommand": who.install_command(), "signInHint": who.sign_in_hint(),
             "models": models, "everyday": everyday,
+            // Ollama: the honest warning, per model (assistant::ollama_small_warnings)
+            "ollamaSmall": if who == Assistant::Ollama { assistant::ollama_small_warnings() } else { Default::default() },
         })
     })
     .await
@@ -354,19 +356,56 @@ fn checkpoint() -> Option<jobs::Checkpoint> {
     jobs::checkpoint()
 }
 
+/// A build half-done, thrown away (Start over): its work folder, and the half-written plan it made, to the Bin
+/// (review X1-3). The window asked first.
 #[tauri::command]
-fn forget_build() {
-    jobs::clear_checkpoint()
+async fn forget_build() {
+    match store::simeon_root() {
+        Some(root) => {
+            jobs::throw_away_build(&root, true);
+        }
+        None => jobs::clear_checkpoint(),
+    }
 }
 
-/// An update half-done, thrown away: its work folder goes (the plan stays as the update left it).
+/// An update half-done, thrown away: its work folder goes, and the plan is back as it was before it (review X1-4,
+/// B-1). The window asked first.
 #[tauri::command]
-fn forget_update() {
-    jobs::clear_update_checkpoint()
+async fn forget_update() -> Result<(), String> {
+    match store::simeon_root() {
+        Some(root) => jobs::throw_away_update(&root),
+        None => {
+            jobs::clear_update_checkpoint();
+            Ok(())
+        }
+    }
+}
+
+/// Asked in a dialog of the system's own (NSAlert on a Mac): which of two or three buttons was pressed, counted from
+/// 0; the last one is Cancel, and closing the dialog is that too.
+#[tauri::command]
+async fn ask_choice(app: tauri::AppHandle, title: String, message: String, buttons: Vec<String>) -> usize {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
+    let last = buttons.len().saturating_sub(1);
+    let b = match buttons.as_slice() {
+        [a, b, c] => MessageDialogButtons::YesNoCancelCustom(a.clone(), b.clone(), c.clone()),
+        [a, b] => MessageDialogButtons::OkCancelCustom(a.clone(), b.clone()),
+        _ => return 0,
+    };
+    match app.dialog().message(message).title(title).buttons(b).blocking_show_with_result() {
+        MessageDialogResult::Ok | MessageDialogResult::Yes => 0,
+        MessageDialogResult::No => 1,
+        MessageDialogResult::Cancel => last,
+        MessageDialogResult::Custom(s) => buttons.iter().position(|x| *x == s).unwrap_or(last),
+    }
 }
 
 #[tauri::command]
 fn job_estimate(kind: String) -> f64 {
+    // a build in small steps (Ollama, or Codex with its switch on) takes hours, learned apart
+    if kind == "build" && crate::assistant::Assistant::chosen().stepped_build() {
+        return jobs::estimate(jobs::STEPS_CLOCK);
+    }
     jobs::estimate(&kind)
 }
 
@@ -531,7 +570,7 @@ fn sign_in() -> Result<(), String> {
         install::start(who, true, None);
         return Ok(());
     }
-    let bin = who.find(true).ok_or_else(|| format!("{} isn't installed.", who.name()))?;
+    let bin = who.find(true).ok_or_else(|| format!("{} {}", who.name(), tr("isn't installed.", "är inte installerat.", "is niet geïnstalleerd.")))?;
     install::start(who, false, Some(bin));
     Ok(())
 }
@@ -558,9 +597,9 @@ fn ollama_setup_script() -> String {
     let pull = if assistant::ollama_roomy() {
         tr(&format!("3. The model, {model}: about 13 GB, once."), &format!("3. Modellen, {model}: ungefär 13 GB, en gång."), &format!("3. Het model, {model}: ongeveer 13 GB, één keer."))
     } else {
-        tr(&format!("3. A small model, {model} (2 GB): this computer's memory is too small for a bigger one. Ask Simeon and the chat work well; plans come out rougher, and need 16 GB of memory to be good."),
-           &format!("3. En liten modell, {model} (2 GB): datorns minne räcker inte till en större. Fråga Simeon och chatten fungerar bra; planerna blir grövre, och behöver 16 GB minne för att bli bra."),
-           &format!("3. Een klein model, {model} (2 GB): het geheugen van deze computer is te klein voor een groter. Vraag het Simeon en de chat werken goed; plannen worden ruwer, en hebben 16 GB geheugen nodig om goed te worden."))
+        tr(&format!("3. A small model, {model} (2 GB): this computer's memory is too small for a bigger one. Ask Simeon and the chat work well; plans come out rougher; a larger model on 32 GB of memory or more does better."),
+           &format!("3. En liten modell, {model} (2 GB): datorns minne räcker inte till en större. Fråga Simeon och chatten fungerar bra; planerna blir grövre; en större modell med 32 GB minne eller mer klarar det bättre."),
+           &format!("3. Een klein model, {model} (2 GB): het geheugen van deze computer is te klein voor een groter. Vraag het Simeon en de chat werken goed; plannen worden ruwer; een groter model met 32 GB geheugen of meer doet het beter."))
     };
     let failed = tr("That didn't work. Check your connection and try again.", "Det fungerade inte. Kontrollera anslutningen och försök igen.", "Dat lukte niet. Controleer je verbinding en probeer het opnieuw.");
     let done = tr("All done. Go back to Simeon: he sees it by himself.", "Klart. Gå tillbaka till Simeon: han ser det själv.", "Helemaal klaar. Ga terug naar Simeon: hij ziet het vanzelf.");
@@ -677,7 +716,7 @@ fn open_terminal(title: &str, script: &str) -> Result<(), String> {
 async fn home_ask(question: String, plans: Value) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let who = Assistant::chosen();
-        let bin = who.find(false).ok_or_else(|| format!("{} isn't installed on this computer.", who.name()))?;
+        let bin = who.find(false).ok_or_else(|| format!("{} {}", who.name(), tr("isn't installed on this computer.", "är inte installerat på den här datorn.", "is niet geïnstalleerd op deze computer.")))?;
         let today = store::today_iso();
         let prompt = format!(
             "You are Simeon, a small pixel-art squirrel, a university student's study partner, on the home screen of the \
@@ -713,7 +752,7 @@ async fn pick_file(app: tauri::AppHandle, kind: String) -> Option<String> {
     use tauri_plugin_dialog::DialogExt;
     let mut d = app.dialog().file();
     if kind == "export" {
-        d = d.add_filter("Canvas export", &["zip"]);
+        d = d.add_filter(tr("Canvas export", "Canvas-export", "Canvas-export"), &["zip"]);
     }
     if let Some(dir) = dirs::download_dir() {
         d = d.set_directory(dir);
@@ -907,7 +946,7 @@ async fn setup_first(app: tauri::AppHandle) -> Result<String, String> {
 /// No Python on this computer: Microsoft's package manager installs it, in a window to watch.
 #[tauri::command]
 fn setup_install_python() -> Result<(), String> {
-    open_terminal("Install Python", &setup::install_python_script())
+    open_terminal(&tr("Install Python", "Installera Python", "Python installeren"), &setup::install_python_script())
 }
 
 /// Settings: this version, and whether a newer one is waiting.
@@ -953,10 +992,42 @@ pub(crate) fn show_main(app: &tauri::AppHandle) {
 }
 
 /// Quit Simeon, from the tray or miniSimeon: a job stops, a downloaded update goes in.
+/// Quit, from the tray. Mid-job, asked first, and then paused, not stopped: its checkpoint kept, to continue
+/// (applicationShouldTerminate on a Mac, review X1-9).
 pub(crate) fn quit(app: &tauri::AppHandle) {
-    jobs::cancel();
-    updates::install_now();
-    app.exit(0)
+    if !jobs::state().running {
+        updates::install_now();
+        app.exit(0);
+        return;
+    }
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+    let a = app.clone();
+    app.dialog()
+        .message(tr(
+            "Quit now and it's paused: everything so far is kept, and it carries on from the last step it finished when you continue it.",
+            "Avsluta nu så pausas den: allt hittills sparas, och den fortsätter från det senaste steget den blev klar med när du fortsätter.",
+            "Stop je nu, dan wordt het gepauzeerd: alles tot nu toe blijft bewaard, en het gaat verder vanaf de laatste stap die klaar was als je verdergaat.",
+        ))
+        .title(tr("Simeon is still working", "Simeon jobbar fortfarande", "Simeon is nog bezig"))
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            tr("Pause and quit", "Pausa och avsluta", "Pauzeren en stoppen"),
+            tr("Keep working", "Fortsätt jobba", "Doorwerken"),
+        ))
+        .show(move |go| {
+            if !go {
+                return;
+            }
+            std::thread::spawn(move || {
+                jobs::pause();
+                // its checkpoint written as it ends: a few seconds at most
+                let t = std::time::Instant::now();
+                while jobs::state().running && t.elapsed() < std::time::Duration::from_secs(6) {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                updates::install_now();
+                a.exit(0);
+            });
+        });
 }
 
 /// Simeon in the tray (Windows) or the menu bar (Mac), for when his window is closed mid-job:
@@ -1198,6 +1269,7 @@ pub fn run() {
             checkpoint,
             forget_build,
             forget_update,
+            ask_choice,
             job_estimate,
             open_study,
             install_assistant,
@@ -1267,5 +1339,90 @@ mod game_tests {
     #[test]
     fn the_game_is_the_games() {
         assert_eq!(include_str!("../../ui/run-game.html"), include_str!("../../../game/run.html"));
+    }
+}
+
+#[cfg(test)]
+mod command_list_tests {
+    use std::collections::BTreeSet;
+
+    // Tauri refuses, when run, any app command that build.rs's AppManifest doesn't list or that no
+    // window's capability allows: it still compiles. So the three lists are kept in step here.
+    const LIB: &str = include_str!("lib.rs");
+    const BUILD: &str = include_str!("../build.rs");
+    const CAPS: [(&str, &str); 3] = [
+        ("default", include_str!("../capabilities/default.json")),
+        ("canvas", include_str!("../capabilities/canvas.json")),
+        ("minisimeon", include_str!("../capabilities/minisimeon.json")),
+    ];
+    // commands only another window calls, so not in the main window's default.json
+    const NOT_MAIN: [&str; 10] = [
+        "canvas_message",
+        "mini_state",
+        "mini_screen",
+        "mini_frame",
+        "mini_drag",
+        "mini_drop",
+        "mini_set",
+        "mini_focus",
+        "mini_main",
+        "mini_quit",
+    ];
+
+    fn handlers() -> BTreeSet<String> {
+        let start = LIB.find("generate_handler![").expect("generate_handler! in lib.rs") + "generate_handler![".len();
+        let body = &LIB[start..start + LIB[start..].find(']').unwrap()];
+        body.split(',')
+            .map(|s| s.trim().rsplit("::").next().unwrap().to_string())
+            .filter(|s| !s.is_empty())
+            .collect()
+    }
+
+    fn manifest() -> BTreeSet<String> {
+        let start = BUILD.find(".commands(&[").expect("AppManifest commands in build.rs");
+        let body = &BUILD[start..start + BUILD[start..].find("])").unwrap()];
+        body.split('"').skip(1).step_by(2).map(String::from).collect()
+    }
+
+    // the app's own permissions a capability grants (allow-<command>), as command names
+    fn granted(caps: &str) -> BTreeSet<String> {
+        let v: serde_json::Value = serde_json::from_str(caps).unwrap();
+        v["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|p| p.as_str())
+            .filter(|p| !p.contains(':'))
+            .map(|p| p.strip_prefix("allow-").unwrap_or(p).replace('-', "_"))
+            .collect()
+    }
+
+    #[test]
+    fn every_handler_is_in_build_rs_and_back() {
+        let (h, m) = (handlers(), manifest());
+        assert!(h.len() > 50, "couldn't read generate_handler!: {h:?}");
+        let missing: Vec<_> = h.difference(&m).collect();
+        let dead: Vec<_> = m.difference(&h).collect();
+        assert!(missing.is_empty(), "handlers missing from build.rs (Tauri would refuse them): {missing:?}");
+        assert!(dead.is_empty(), "build.rs names with no handler in generate_handler!: {dead:?}");
+    }
+
+    #[test]
+    fn every_command_is_allowed_where_it_is_called() {
+        let m = manifest();
+        let mut all = BTreeSet::new();
+        for (name, caps) in CAPS {
+            let g = granted(caps);
+            let unknown: Vec<_> = g.difference(&m).collect();
+            assert!(unknown.is_empty(), "capabilities/{name}.json allows commands build.rs doesn't list: {unknown:?}");
+            all.extend(g);
+        }
+        let ungranted: Vec<_> = m.difference(&all).collect();
+        assert!(ungranted.is_empty(), "commands no capability allows (Tauri would refuse them): {ungranted:?}");
+        let main = granted(CAPS[0].1);
+        let not_main: Vec<_> = m.iter().filter(|c| !NOT_MAIN.contains(&c.as_str()) && !main.contains(*c)).collect();
+        assert!(not_main.is_empty(), "commands the main window may not call (add allow-… to default.json): {not_main:?}");
+        let canvas = granted(CAPS[1].1);
+        assert_eq!(canvas.into_iter().collect::<Vec<_>>(), ["canvas_message"], "the Canvas window may only call canvas_message");
     }
 }

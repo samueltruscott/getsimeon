@@ -63,8 +63,15 @@ enum Versions {
         p.standardOutput = out; p.standardError = err
         p.standardInput = FileHandle.nullDevice
         do { try p.run() } catch { return (false, "", tr("Couldn't run Python: ", "Kunde inte köra Python: ", "Kon Python niet uitvoeren: ") + error.localizedDescription) }
+        // stderr is read at the same time, on a thread of its own: a script that writes a lot of it (a traceback
+        // loop, warnings) would otherwise fill its pipe and wait on it for ever, while this waits on stdout
+        var errData = Data()
+        let errDone = DispatchGroup()
+        errDone.enter()
+        DispatchQueue.global().async { errData = err.fileHandleForReading.readDataToEndOfFile(); errDone.leave() }
         let o = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        let e = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        errDone.wait()
+        let e = String(decoding: errData, as: UTF8.self)
         p.waitUntilExit()
         return (p.terminationStatus == 0, o, e)
     }
@@ -96,8 +103,29 @@ enum Versions {
     /// Save the plan as it is, before the assistant touches it. The skill does this too;
     /// doing it here first means a copy exists even if the assistant never gets that far.
     static func snapshot(simeonRoot: String, python: String, plan: String) -> String? {
+        saved(simeonRoot: simeonRoot, python: python, plan: plan).error
+    }
+
+    /// The same, and which version it saved ("saved version 3 of …", "version 3 of … is already saved"): an update
+    /// keeps it, to put the plan back if it's thrown away.
+    static func saved(simeonRoot: String, python: String, plan: String) -> (error: String?, version: Int?) {
         let r = run(simeonRoot: simeonRoot, python: python, ["snapshot", plan])
-        return r.ok ? nil : (r.err.split(separator: "\n").last.map(String.init) ?? tr("Couldn't save the plan first.", "Kunde inte spara planen först.", "Kon het plan niet eerst bewaren."))
+        guard r.ok else {
+            return (r.err.split(separator: "\n").last.map(String.init) ?? tr("Couldn't save the plan first.", "Kunde inte spara planen först.", "Kon het plan niet eerst bewaren."), nil)
+        }
+        return (nil, savedVersion(r.out))
+    }
+
+    static func savedVersion(_ said: String) -> Int? {
+        guard let m = said.range(of: #"version (\d+) of"#, options: .regularExpression) else { return nil }
+        return Int(said[m].dropFirst(8).dropLast(3))
+    }
+
+    /// An update thrown away (review X1-4): the plan back as the copy saved when it began, with no new version when
+    /// it recorded none (versions.py revert). The half-changed plan is kept beside that copy.
+    static func revert(simeonRoot: String, python: String, plan: String, version: Int) -> String? {
+        let r = run(simeonRoot: simeonRoot, python: python, ["revert", plan, String(version)])
+        return r.ok ? nil : (r.err.split(separator: "\n").last.map(String.init) ?? tr("Couldn't put the plan back.", "Kunde inte återställa planen.", "Kon het plan niet terugzetten."))
     }
 
     /// Put a saved version back. The one it's at now is saved first, so this can be undone.
@@ -139,11 +167,12 @@ enum Versions {
     static func updatePrompt(plan: String, export: String, notes: String, imageHeavy: Bool = false, extraChecks: Bool = false,
                              lectures: Bool = false, keepLibrary: Bool = false, libraryOnly: Bool = false,
                              ownFiles: [String] = [], lastReport: String = "", goal: BuildGoal = BuildGoal(),
-                             workFolder: String = "", resume: Bool = false,
+                             workFolder: String = "", resume: Bool = false, unchecked: [String] = [],
                              assistant: Assistant, simeonRoot: String) -> String {
         var body: [String] = []
         let work = updateWorkLine(workFolder, resume: resume)
         if !work.isEmpty { body.append(work) }
+        if resume, !unchecked.isEmpty { body.append(PlanCheck.resumeLine(unchecked)) }
         if libraryOnly {
             body.append(BuildRunner.libraryOnlyLine)
             return BuildRunner.prompt(skill: "update-subject", args: "\(plan) \"\(export)\"", body: body,

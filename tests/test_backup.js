@@ -2,6 +2,8 @@
 // page run twice — once as a browser whose data was cleared, once as one with its own.
 // Its checks name BE502's questions, so it runs on the page tests/app_fixture.py builds (today's src/
 // with BE401, BE502, BE601 and BE601 W from git), not on this Mac's own Simeon.html.
+require('./sandbox');   // SIMEON_DATA_DIR in a temp folder: no build here touches the real Simeon folder
+require('./clock').pinDay(14);   // whatever the date, an afternoon: never late evening, across midnight or a clock change (M-4)
 const fs = require('fs');
 const page = process.env.SIMEON_HTML || require('child_process').execFileSync('python3', [require('path').join(__dirname, 'app_fixture.py')], {encoding: 'utf8'}).trim();
 const html = fs.readFileSync(page, 'utf8');
@@ -258,9 +260,13 @@ function boot(saved, appBackup, win){
     appMarks = [
       { id:'m-1', plan:c.id, q:q.id, hits:q.points.map((_, i) => i === 0), at:'2026-10-21T10:00:00.000Z', via:'Claude', answer:'my working' },
       { id:'m-2', plan:c.id, q:q2.id, hits:q2.points.map(() => false), at:'2026-10-21T10:01:00.000Z', via:'Claude' },  // older than the page's
-      { id:'m-3', plan:c.id, q:q.id, hits:[true], at:'2026-10-21T10:02:00.000Z', via:'Claude' },                     // the wrong number of points
-      { id:'m-4', plan:'nosuchplan', q:'x', hits:[true], at:'2026-10-21T10:03:00.000Z', via:'Claude' },
+      { id:'m-3', plan:c.id, q:q.id, hits:[true], at:new Date().toISOString(), via:'Claude' },                         // the wrong number of points
+      { id:'m-4', plan:'nosuchplan', q:'x', hits:[true], at:new Date().toISOString(), via:'Claude' },                 // a plan this page hasn't got (yet)
+      { id:'m-5', plan:'nosuchplan', q:'x', hits:[true], at:new Date(Date.now() - 40 * 864e5).toISOString(), via:'Claude' },   // …waiting over a month
+      { id:'m-6', plan:c.id, q:q.id, hits:'yes', at:new Date().toISOString(), via:'Claude' },                         // never a mark
+      { id:'m-7', plan:'gonePlan', q:'x', hits:[true], at:new Date().toISOString(), via:'Claude' },                  // a plan deleted here
     ];
+    saved.gone = ['gonePlan'];
     let A;
     ({ A } = boot({ key: 'simeon_v1', state: saved }, null));
     await sleep(900);
@@ -269,7 +275,10 @@ function boot(saved, appBackup, win){
        && R[q.id].hits[0] === true && R[q.id].via === 'Claude' && R[q.id].typed === 'my working', JSON.stringify(R[q.id]));
     ok('…a newer mark made on the page wins', R[q2.id].hit === q2.points.length);
     ok('…one that doesn\'t fit the question, or a plan that isn\'t here, is left out', R[q.id].hits.length === q.points.length && !A.S().courses.nosuchplan);
-    ok('…and the app is told it took all four, so none comes back', ['m-1', 'm-2', 'm-3', 'm-4'].every(id => marksDone.indexOf(id) >= 0) && appMarks.length === 0);
+    ok('…and the app is told it took the ones it merged, so they don\'t come back', ['m-1', 'm-2'].every(id => marksDone.indexOf(id) >= 0));
+    ok('…and lets go of one that can never be a mark, one for a plan deleted here, and one waiting over a month', ['m-5', 'm-6', 'm-7'].every(id => marksDone.indexOf(id) >= 0));
+    ok('…but one that doesn\'t fit this page, or for a plan it hasn\'t got yet, stays in the app for a page that has it (H-7)',
+       marksDone.indexOf('m-3') < 0 && marksDone.indexOf('m-4') < 0 && appMarks.map(m => m.id).join() === 'm-3,m-4', appMarks.map(m => m.id).join());
     A.S().course = c.id; A.S().mode = 'learn'; A.ctx().id = q.id;
     ok('the question says where it was marked', /marked in Claude/.test(A.vQ()));
   }

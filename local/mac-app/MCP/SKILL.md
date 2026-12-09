@@ -8,7 +8,7 @@ description: Study with Simeon, the student's study partner on this computer —
 Simeon is the student's study partner: a Mac app and a study page that turn each course into a plan for its exam — a
 day (or block) at a time up to the exam date, past-paper questions with model answers and marking points to
 self-mark, a formula sheet. Their plans and progress live on this computer; the `simeon` MCP server reads them for
-you, and only reads.
+you, and writes only the marks you and the student agree on (`save_mark`).
 
 ## How to reach it
 

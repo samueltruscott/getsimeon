@@ -25,10 +25,36 @@ struct CourseContextApp: App {
 /// opening the app again only re-activated that empty app, so it looked as if it would
 /// not open at all until it was quit from the menu bar. Everything the app does — a
 /// build, Ask Simeon's listener — lives in the window's state and goes when it goes, so
-/// there is nothing for a windowless app to be doing.
+/// there is nothing for a windowless app to be doing. While a job runs, the window is only
+/// put out of sight (EdgeWindowCloser), since it "runs in the background", and quitting asks first.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// (With miniSimeon on the side of the screen, the window doesn't close: it's tucked away, EdgeTab.swift.)
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !BuildRunner.anyRunning }
+
+    /// Quitting while a job runs (⌘Q, the menu bar's Quit, miniSimeon's): asked first, and if so the job is paused,
+    /// its checkpoint kept, before Simeon goes, so Continue carries on from the last step it finished. Before, it quit
+    /// at once and left the assistant running on its own, unwatched (review X1-6, F-3).
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard BuildRunner.anyRunning else { return .terminateNow }
+        EdgeTab.showMain()
+        let a = NSAlert()
+        a.messageText = tr("Simeon is still working", "Simeon jobbar fortfarande", "Simeon is nog bezig")
+        a.informativeText = tr("Quit now and it's paused: everything so far is kept, and it carries on from the last step it finished when you continue it.",
+                               "Avsluta nu så pausas den: allt hittills sparas, och den fortsätter från det senaste steget den blev klar med när du fortsätter.",
+                               "Stop je nu, dan wordt het gepauzeerd: alles tot nu toe blijft bewaard, en het gaat verder vanaf de laatste stap die klaar was als je verdergaat.")
+        a.addButton(withTitle: tr("Pause and quit", "Pausa och avsluta", "Pauzeren en stoppen"))
+        a.addButton(withTitle: tr("Keep working", "Fortsätt jobba", "Doorwerken"))
+        guard a.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+        BuildRunner.pauseAll()
+        // its end is heard (the checkpoint saved as paused) before Simeon goes; at most a few seconds
+        let until = Date().addingTimeInterval(6)
+        func wait() {
+            if !BuildRunner.anyRunning || Date() > until { sender.reply(toApplicationShouldTerminate: true) }
+            else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: wait) }
+        }
+        DispatchQueue.main.async(execute: wait)
+        return .terminateLater
+    }
 
     /// Simeon opened again while his window is tucked away: it comes back.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

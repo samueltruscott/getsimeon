@@ -2,7 +2,7 @@
 // shown wherever the page names it, saved, sent to the Mac or Windows app with the day's summary (`names`,
 // for the app's own lists of plans), and put back to the course's own name on request.
 const fs = require('fs'), path = require('path');
-const html = fs.readFileSync(path.join(__dirname, '..', 'Simeon.html'), 'utf8');
+const html = fs.readFileSync(require('./page')(), 'utf8');
 const js = html.match(/<script>\n([\s\S]*)<\/script>/)[1];
 let fails = 0, passes = 0;
 const ok = (l, c, d) => { c ? passes++ : fails++; console.log(`  ${c ? 'PASS' : 'FAIL'}  ${l}${d ? '  → ' + d : ''}`); };
@@ -30,7 +30,7 @@ function boot(store){
 
 const store = {};
 const A = boot(store);
-if(!A.DATA.courses.length){ console.log('No plans in Simeon.html: nothing to rename. Skipped.'); process.exit(0); }
+if(!A.DATA.courses.length){ require('./skip')('no plans in this Simeon.html, nothing to rename'); }
 const c = A.DATA.courses[0], own = c.subject, other = A.DATA.courses[1];
 
 console.log('Renaming a plan:');

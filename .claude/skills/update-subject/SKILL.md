@@ -2,7 +2,7 @@
 name: update-subject
 description: Update an existing Simeon subject from a newer export of its Canvas course — new lectures, readings, past papers, changed assignments or a moved exam. Saves the plan's current version first, compares the new export with the one the plan was built from, reads only what's new or changed, and folds it into the plan without touching the student's progress. Then builds Simeon, runs its tests and records the new version. Use when asked to update, refresh or re-pull a plan or course that already exists in Simeon; for a new course use /build-subject.
 argument-hint: "<subject id> [new export .zip or folder] [anything the student said]"
-allowed-tools: Read, Write, Edit, Glob, Grep, Bash(python3:*), Bash(node:*), Bash(local/.venv/bin/python:*), Bash(ls:*), Bash(mkdir:*), Bash(unzip:*)
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash(node tests/test_subjects.js:*), Bash(node tests/test_empty.js:*), Bash(node tests/test_app.js:*), Bash(node --version), Bash(local/.venv/bin/python:*), Bash(ls:*), Bash(mkdir:*), Bash(unzip:*)
 ---
 
 # Update a Simeon subject
@@ -118,7 +118,7 @@ every ticked point, the mock. So:
 `SIMEON STEP 1/7 — Saving this version of the plan`
 
 ```bash
-ls local/.venv/bin/python || (python3 -m venv local/.venv && local/.venv/bin/pip install -q -r local/requirements.txt)
+local/.venv/bin/python --version          # Simeon's Python: the app sets it up. Missing: stop and say so
 local/.venv/bin/python src/versions.py snapshot <id>
 ```
 
@@ -258,15 +258,17 @@ It prints what changed in the plan: new and changed steps, new questions, correc
 Simeon shows those to the student as **What's new**. Then build and test:
 
 ```bash
-local/.venv/bin/python src/build_app.py --subjects <id> --out /tmp/simeon-<id>.html && node tests/test_subjects.js /tmp/simeon-<id>.html
-local/.venv/bin/python src/build_app.py && node tests/test_subjects.js
+local/.venv/bin/python src/build_app.py --subjects <id> --out "<work folder>/simeon-<id>.html"
+node tests/test_subjects.js "<work folder>/simeon-<id>.html"
+local/.venv/bin/python src/build_app.py
+node tests/test_subjects.js
 ```
 
-Fix every failure and run both again until they pass. Then check the new material is all in, and
+Fix every failure and run both again until they pass. Three rounds at most: whatever still fails after the third, leave as it is, say so in PROGRESS.md and in the report, and finish. Simeon's own check shows it to the student, and Continue fixes it then; a loop that can't pass would only use up the student's allowance. Then check the new material is all in, and
 checked, as build-subject's step 7 says:
 
 ```bash
-local/.venv/bin/python -m course_context check-plan <id> --work "<work folder>"
+local/.venv/bin/python -m course_context check-plan <id> --work "<work folder>" --export "<the newer export>"
 ```
 
 If the plan has a `labels.json` (its question types: `src/subjects/README.md`), give every question this update added a

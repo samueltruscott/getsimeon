@@ -136,10 +136,10 @@ struct PrimaryButtonStyle: ButtonStyle {
         } else {
         configuration.label
             .font(Theme.font(14))
-            .foregroundStyle(Theme.onFill)
             .padding(.vertical, 10)
             .padding(.horizontal, 20)
-            // not ready yet: grey, so it never reads as the thing to press
+            // not ready yet: grey, so it never reads as the thing to press (the only foregroundStyle here: an earlier,
+            // inner one would win, and white on pale grey can't be read)
             .foregroundStyle(isEnabled ? Theme.onFill : Theme.secondary)
             .background(
                 isEnabled ? Theme.fill.opacity(configuration.isPressed ? 0.85 : 1) : Theme.stroke2.opacity(0.55),

@@ -25,7 +25,12 @@ import frontmatter
 from .concepts import Concept
 from .extractors import extract_text
 from .ingest import Course, Item
-from .utils import collapse_ws, safe_filename, wikilink
+from .utils import collapse_ws, linked, safe_filename, wikilink
+
+
+def _ignore_on_copy(folder, names):
+    """What copytree leaves out: Finder's .DS_Store, and any shortcut (symlink) to a file outside the course."""
+    return {n for n in names if n == ".DS_Store" or os.path.islink(os.path.join(folder, n))}
 
 
 def write_vault(
@@ -60,7 +65,8 @@ def write_vault(
     log(f"  copying source -> {course_out}")
     shutil.copytree(
         course.source_root, course_out,
-        ignore=shutil.ignore_patterns(".DS_Store"),
+        # no .DS_Store, no shortcut to a file outside the course, and not the export's names list (names out)
+        ignore=_ignore_on_copy,
         dirs_exist_ok=True,
     )
 

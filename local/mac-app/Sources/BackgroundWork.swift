@@ -86,8 +86,11 @@ final class BackgroundWork: ObservableObject {
     @Published private(set) var kind: Kind?
     @Published private(set) var started: Date?
     @Published private(set) var estimate: TimeInterval = 60
+    private var clockKey: String?
     /// The last job's outcome, until the next one starts: the card says done, or nothing.
     @Published private(set) var finished: (kind: Kind, ok: Bool)?
+    /// Finished, but not plainly done: what to say instead of its done title ("Built, 2 things not checked").
+    @Published private(set) var finishedTitle: String?
 
     private var awake: NSObjectProtocol?
     /// On battery, and under a third left: the card says to plug in. Looked at once a minute while he works.
@@ -109,11 +112,14 @@ final class BackgroundWork: ObservableObject {
 
     var running: Bool { kind != nil }
 
-    func begin(_ k: Kind, heavier: Bool = false) {
+    /// `clock`: the times it's learned under, when not its kind's own (a build in small steps, BuildRunner.stepsClock,
+    /// which takes hours), and the time it usually takes before any is learned.
+    func begin(_ k: Kind, heavier: Bool = false, clock: (key: String, usual: TimeInterval)? = nil) {
         kind = k
         started = Date()
         finished = nil
-        estimate = JobClock.estimate(k.rawValue, usual: k.usual) * (heavier ? 1.6 : 1)
+        clockKey = clock?.key
+        estimate = (clock.map { JobClock.estimate($0.key, usual: $0.usual) } ?? JobClock.estimate(k.rawValue, usual: k.usual)) * (heavier ? 1.6 : 1)
         // Idle sleep is held off while he works. Closing the lid still sleeps the Mac, which
         // nothing can stop: the card says so.
         if awake == nil {
@@ -128,9 +134,11 @@ final class BackgroundWork: ObservableObject {
     }
 
     /// Done, or stopped; `paused` when the student paused it, which isn't a failure to tell them about.
-    func end(ok: Bool, paused: Bool = false) {
+    func end(ok: Bool, paused: Bool = false, title: String? = nil) {
         guard let k = kind else { return }
-        if ok, let s = started { JobClock.remember(k.rawValue, Date().timeIntervalSince(s)) }
+        finishedTitle = title
+        if ok, let s = started { JobClock.remember(clockKey ?? k.rawValue, Date().timeIntervalSince(s)) }
+        clockKey = nil
         kind = nil
         started = nil
         if paused {
@@ -142,7 +150,7 @@ final class BackgroundWork: ObservableObject {
         finished = (k, ok)
         if let a = awake { ProcessInfo.processInfo.endActivity(a); awake = nil }
         batteryTimer?.invalidate(); batteryTimer = nil; lowBattery = false
-        if ok { Self.tell(k.doneTitle) } else { NSApp.requestUserAttention(.informationalRequest) }
+        if ok { Self.tell(title ?? k.doneTitle) } else { NSApp.requestUserAttention(.informationalRequest) }
     }
 
     func dismiss() { finished = nil }
@@ -314,9 +322,9 @@ struct WorkBar: View {
                 }
             } else if let done = work.finished {
                 HStack(spacing: 10) {
-                    Image(systemName: done.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(done.ok ? Theme.good : Theme.warn)
-                    Text(done.ok ? done.kind.doneTitle : tr("Simeon had to stop", "Simeon fick stanna", "Simeon moest stoppen"))
+                    Image(systemName: done.ok && work.finishedTitle == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(done.ok && work.finishedTitle == nil ? Theme.good : Theme.warn)
+                    Text(done.ok ? work.finishedTitle ?? done.kind.doneTitle : tr("Simeon had to stop", "Simeon fick stanna", "Simeon moest stoppen"))
                         .font(Theme.font(12.5, .medium)).foregroundStyle(Theme.text)
                     Spacer(minLength: 6)
                     if !here { Button(tr("Show", "Visa", "Tonen"), action: onShow).buttonStyle(SoftButtonStyle()) }

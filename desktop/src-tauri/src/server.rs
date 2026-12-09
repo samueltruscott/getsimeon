@@ -10,6 +10,7 @@
 //! from disk has, and a browser sends no Origin at all with a plain GET.
 
 use crate::assistant::{self, Assistant};
+use crate::lang::tr;
 use crate::{backups, desk, engine, imports, prompts, store};
 use base64::Engine as _;
 use serde_json::{json, Map, Value};
@@ -74,7 +75,7 @@ pub fn start(app: tauri::AppHandle) {
         let server = match Server::http(("127.0.0.1", port())) {
             Ok(s) => s,
             Err(e) => {
-                let _ = ERROR.set(format!("Could not open port {}: {e}", port()));
+                let _ = ERROR.set(crate::lang::tr(&format!("Could not open port {}: {e}", port()), &format!("Kunde inte öppna port {}: {e}", port()), &format!("Kon poort {} niet openen: {e}", port())));
                 return;
             }
         };
@@ -120,24 +121,24 @@ fn handle(mut req: Request) {
         return reply(req, if allowed { 204 } else { 403 }, None, o);
     }
     if !allowed {
-        return reply(req, 403, Some(json!({"error": "Not a Simeon page."})), None);
+        return reply(req, 403, Some(json!({"error": tr("Not a Simeon page.", "Inte en Simeon-sida.", "Geen Simeon-pagina.")})), None);
     }
     // Beyond saying it's here and offering a shared plan (which the app asks about first), only the
     // student's own page, with the key the app gave it (page_key): any website can send the "null" origin,
     // and one with no Origin gets no further either.
     let open = (method == Method::Get && path.starts_with("/health")) || (method == Method::Post && path.starts_with("/import"));
     if !open && !page_key_matches(header(&req, "X-Simeon").as_deref()) {
-        return reply(req, 403, Some(json!({"error": "Not this computer's Simeon page. Open it from the Simeon app."})), o);
+        return reply(req, 403, Some(json!({"error": tr("Not this computer's Simeon page. Open it from the Simeon app.", "Inte den här datorns Simeon-sida. Öppna den från Simeon-appen.", "Niet de Simeon-pagina van deze computer. Open hem vanuit de Simeon-app.")})), o);
     }
     // a Desk file may be bigger than anything else the page sends
     let limit = if method == Method::Post && path.starts_with("/desk/") { MAX_DESK } else { MAX_BODY };
     if req.body_length().unwrap_or(0) > limit {
-        return reply(req, 413, Some(json!({"error": "That is too much."})), o);
+        return reply(req, 413, Some(json!({"error": tr("That is too much.", "Det är för mycket.", "Dat is te veel.")})), o);
     }
     let mut raw = Vec::new();
     let _ = req.as_reader().take(limit as u64 + 1).read_to_end(&mut raw);
     if raw.len() > limit {
-        return reply(req, 413, Some(json!({"error": "That is too much."})), o);
+        return reply(req, 413, Some(json!({"error": tr("That is too much.", "Det är för mycket.", "Dat is te veel.")})), o);
     }
     let body: Value = serde_json::from_slice(&raw).unwrap_or(Value::Object(Map::new()));
     let root = store::simeon_root();
@@ -145,23 +146,8 @@ fn handle(mut req: Request) {
     let post = method == Method::Post;
 
     if get && path.starts_with("/health") {
-        let ask = on("askEnabled");
-        return reply(
-            req,
-            200,
-            Some(json!({
-                "ok": true, "answered": answered(), "ask": ask, "chat": ask, "files": ask, "about": ask, "think": ask, "testMe": ask, "cheatsheet": ask, "calendar": ask, "recap": ask, "season": ask,
-                "reference": ask && root.is_some(),
-                // not in this app yet: the page doesn't offer what isn't here (desktop/README.md, Phase 4)
-                "reminders": true, "backup": true, "turnOnReminders": false, "turnOffReminders": take_turn_off_reminders(),
-                "restore": true, "delete": root.is_some(),
-                "profile": true, "prefs": true, "time": true, "seasonShare": true, "remindShare": true, "restoreAsk": backups::ask().is_some(), "app": "desktop", "fix": true,
-                "desk": root.is_some(), "deskDocs": desk::DOCUMENTS,
-                // the study page on disk, for a tab opened before it was last written to reload
-                "page": page_at(root.as_deref()), "pagePath": root.as_deref().map(|r| r.join("Simeon.html").display().to_string()),
-            })),
-            o,
-        );
+        let mine = page_key_matches(header(&req, "X-Simeon").as_deref());
+        return reply(req, 200, Some(health(mine, root.as_deref())), o);
     }
     // this exam season, kept here too (season_share): set up on the home screen or on the page, the newer side's wins
     if path.starts_with("/season") {
@@ -190,7 +176,8 @@ fn handle(mut req: Request) {
         if post && path.starts_with("/backup/asked") {
             let done = backups::asked(&body);
             if done {
-                emit("restore", json!({}));
+                // its own name: "restore" is a recovery code's plans coming back (the Restore screen)
+                emit("restore-asked", json!({}));
             }
             return reply(req, 200, Some(json!({"ok": true, "done": done})), o);
         }
@@ -230,7 +217,7 @@ fn handle(mut req: Request) {
         let id = body.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
         let ok_id = !id.is_empty() && id.len() <= 60 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
         let Some(root) = root.filter(|_| ok_id) else {
-            return reply(req, 400, Some(json!({"error": "No such plan."})), o);
+            return reply(req, 400, Some(json!({"error": tr("No such plan.", "Den planen finns inte.", "Dat plan bestaat niet.")})), o);
         };
         return match engine::delete_plan(&root, &id) {
             Ok(()) => {
@@ -242,7 +229,7 @@ fn handle(mut req: Request) {
     }
     // a shared plan's page (from before October 2026) asking to be added: plans aren't shared any more (Imports.swift)
     if post && path.starts_with("/import") {
-        return reply(req, 410, Some(json!({"error": "Simeon doesn't add shared plans any more."})), o);
+        return reply(req, 410, Some(json!({"error": tr("Simeon doesn't add shared plans any more.", "Simeon lägger inte till delade planer längre.", "Simeon voegt geen gedeelde plannen meer toe.")})), o);
     }
     // the student's own plans, kept by their recovery code, on a new computer: nothing is added until the student says yes
     if post && path.starts_with("/restore") {
@@ -251,7 +238,7 @@ fn handle(mut req: Request) {
                 emit("restore", json!({"file": f.display().to_string(), "names": names}));
                 reply(req, 200, Some(json!({"ok": true})), o)
             }
-            None => reply(req, 400, Some(json!({"error": "No plans came with it."})), o),
+            None => reply(req, 400, Some(json!({"error": tr("No plans came with it.", "Inga planer följde med.", "Er kwamen geen plannen mee.")})), o),
         };
     }
     if path.starts_with("/backup") {
@@ -259,7 +246,7 @@ fn handle(mut req: Request) {
         if post {
             let key = body.get("key").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let Some(state) = body.get("state").and_then(|v| v.as_object()) else {
-                return reply(req, 400, Some(json!({"error": "No progress was sent."})), o);
+                return reply(req, 400, Some(json!({"error": tr("No progress was sent.", "Inga framsteg skickades.", "Er is geen voortgang verstuurd.")})), o);
             };
             return match backups::save(&key, state) {
                 Ok(()) => {
@@ -273,7 +260,7 @@ fn handle(mut req: Request) {
                     store::set("lastBackup", json!(at));
                     reply(req, 200, Some(json!({"ok": true, "at": at})), o)
                 }
-                Err(e) => reply(req, 400, Some(json!({"error": format!("That backup couldn't be kept ({e}).")})), o),
+                Err(e) => reply(req, 400, Some(json!({"error": tr(&format!("That backup couldn't be kept ({e})."), &format!("Den säkerhetskopian kunde inte sparas ({e})."), &format!("Die back-up kon niet worden bewaard ({e})."))})), o),
             };
         }
         if get {
@@ -290,14 +277,14 @@ fn handle(mut req: Request) {
     // the Desk's files, kept in the plan's folder too (desk.rs); and documents turned into PDFs for it
     if path.starts_with("/desk/") {
         let Some(root) = root.as_deref() else {
-            return reply(req, 404, Some(json!({"error": "Simeon's folder isn't set."})), o);
+            return reply(req, 404, Some(json!({"error": tr("Simeon's folder isn't set.", "Simeons mapp är inte vald.", "De map van Simeon is niet ingesteld.")})), o);
         };
         let b64 = |d: Vec<u8>| base64::engine::general_purpose::STANDARD.encode(d);
         let text = |k: &str| body.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
         let query = |k: &str| path.split_once('?').map(|(_, q)| q).unwrap_or("").split('&').find_map(|p| p.split_once('=').filter(|(n, _)| *n == k).map(|(_, v)| v.to_string())).unwrap_or_default();
         if post && path.starts_with("/desk/convert") {
             let Some(data) = desk::bytes(&body, "data") else {
-                return reply(req, 400, Some(json!({"error": "No document was sent."})), o);
+                return reply(req, 400, Some(json!({"error": tr("No document was sent.", "Inget dokument skickades.", "Er is geen document verstuurd.")})), o);
             };
             return match desk::convert(root, &data, &text("ext")) {
                 Ok(pdf) => reply(req, 200, Some(json!({"ok": true, "pdf": b64(pdf)})), o),
@@ -306,7 +293,7 @@ fn handle(mut req: Request) {
         }
         if post && path.starts_with("/desk/keep") {
             let Some(pdf) = desk::bytes(&body, "pdf") else {
-                return reply(req, 400, Some(json!({"error": "No file was sent."})), o);
+                return reply(req, 400, Some(json!({"error": tr("No file was sent.", "Ingen fil skickades.", "Er is geen bestand verstuurd.")})), o);
             };
             let original = desk::bytes(&body, "original");
             let original_name = text("originalName");
@@ -341,7 +328,7 @@ fn handle(mut req: Request) {
         if path.starts_with("/fix/act") {
             let action = body.get("action").and_then(|v| v.as_str()).unwrap_or("");
             if !["install", "signin", "python", "git", "help"].contains(&action) {
-                return reply(req, 400, Some(json!({"error": "No such fix."})), o);
+                return reply(req, 400, Some(json!({"error": tr("No such fix.", "Den lösningen finns inte.", "Die oplossing bestaat niet.")})), o);
             }
             if let Some(app) = APP.get() {
                 if let Some(w) = app.get_webview_window("main") {
@@ -372,14 +359,14 @@ fn handle(mut req: Request) {
     }
     let chat = path.starts_with("/chat");
     if !(post && (path.starts_with("/ask") || chat)) {
-        return reply(req, 404, Some(json!({"error": "No such thing here."})), o);
+        return reply(req, 404, Some(json!({"error": tr("No such thing here.", "Det finns inget sådant här.", "Zoiets is hier niet.")})), o);
     }
     if !on("askEnabled") {
-        return reply(req, 403, Some(json!({"error": "Answering questions is off in the Simeon app's Settings."})), o);
+        return reply(req, 403, Some(json!({"error": tr("Answering questions is off in the Simeon app's Settings.", "Att svara på frågor är avstängt i Simeon-appens Inställningar.", "Vragen beantwoorden staat uit in de Instellingen van de Simeon-app.")})), o);
     }
     let question = body.get("question").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
     if question.is_empty() {
-        let e = if chat { "Nothing was asked." } else { "Nothing was highlighted." };
+        let e = if chat { tr("Nothing was asked.", "Ingenting frågades.", "Er is niets gevraagd.") } else { tr("Nothing was highlighted.", "Ingenting markerades.", "Er is niets gemarkeerd.") };
         return reply(req, 400, Some(json!({"error": e})), o);
     }
     // the anonymous counts: which kind of question, at most once a day each
@@ -442,7 +429,7 @@ fn ask(body: &Value, chat: bool) -> (u16, Value) {
     let forget = |files: &[PathBuf]| files.iter().for_each(|f| drop(std::fs::remove_file(f)));
     let Some(bin) = who.find(false) else {
         forget(&files);
-        return (503, json!({"error": format!("{} isn't installed on this computer.", who.name())}));
+        return (503, json!({"error": format!("{} {}", who.name(), tr("isn't installed on this computer.", "är inte installerat på den här datorn.", "is niet geïnstalleerd op deze computer."))}));
     };
     // a cheat sheet is pages of writing, not a reply: it may take a few minutes
     let limit = if kind == "cheatsheet" { Duration::from_secs(600) } else { TIMEOUT };
@@ -451,8 +438,8 @@ fn ask(body: &Value, chat: bool) -> (u16, Value) {
     // Nothing back, or it wouldn't start: often a copy that was updated or moved since it was found. Found
     // afresh (what Check everything does) and, if that's another copy or it gave nothing, asked once more.
     if let Err(why) = &answer {
-        let empty = why.ends_with("gave nothing back.");
-        if empty || why.starts_with("Couldn't start") {
+        let empty = *why == gave_nothing(who);
+        if empty || why.starts_with(&couldnt_start(who, "")) {
             crate::proc::refresh();
             if let Some(again) = who.find(true).filter(|b| empty || *b != bin) {
                 answer = run(&again, who, &prompt, &names, limit);
@@ -486,7 +473,7 @@ pub fn run(bin: &Path, who: Assistant, prompt: &str, pictures: &[String], limit:
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
-    let mut child = c.spawn().map_err(|e| format!("Couldn't start {}: {e}", who.name()))?;
+    let mut child = c.spawn().map_err(|e| couldnt_start(who, &e.to_string()))?;
     crate::proc::give(&mut child, prompt);
     let (tx, rx) = std::sync::mpsc::channel();
     let pid = child.id();
@@ -498,18 +485,36 @@ pub fn run(bin: &Path, who: Assistant, prompt: &str, pictures: &[String], limit:
         Ok(Err(e)) => return Err(e.to_string()),
         Err(_) => {
             kill(pid);
-            return Err(format!("{} took too long.", who.name()));
+            let n = who.name();
+            return Err(tr(&format!("{n} took too long."), &format!("{n} tog för lång tid."), &format!("{n} deed er te lang over.")));
         }
     };
     let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if !out.status.success() || text.is_empty() {
         let e = String::from_utf8_lossy(&out.stderr).to_string();
         if assistant::signed_out(&format!("{e} {text}")) {
-            return Err(format!("{} isn't signed in. Open the Simeon app and sign in.", who.name()));
+            let n = who.name();
+            return Err(tr(
+                &format!("{n} isn't signed in. Open the Simeon app and sign in."),
+                &format!("{n} är inte inloggat. Öppna Simeon-appen och logga in."),
+                &format!("{n} is niet ingelogd. Open de Simeon-app en log in."),
+            ));
         }
-        return Err(if e.is_empty() { format!("{} gave nothing back.", who.name()) } else { prompts::pre(&e, 300) });
+        return Err(if e.trim().is_empty() { gave_nothing(who) } else { prompts::last_words(&e, 300) });
     }
     Ok(text)
+}
+
+/// Nothing back from the assistant: also how ask() knows to find it afresh and ask once more.
+fn gave_nothing(who: Assistant) -> String {
+    let n = who.name();
+    tr(&format!("{n} gave nothing back."), &format!("{n} gav inget svar."), &format!("{n} gaf geen antwoord."))
+}
+
+/// It wouldn't start; with no reason, the start of every such message (ask() tries again on one).
+fn couldnt_start(who: Assistant, why: &str) -> String {
+    let n = who.name();
+    tr(&format!("Couldn't start {n}: {why}"), &format!("Kunde inte starta {n}: {why}"), &format!("Kon {n} niet starten: {why}"))
 }
 
 pub fn kill(pid: u32) {
@@ -517,10 +522,43 @@ pub fn kill(pid: u32) {
     {
         let _ = crate::proc::quiet("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).output();
     }
+    // and what it started (Python, node), which a signal to the assistant alone can leave running, still writing into
+    // the work folder (review F-3; BuildRunner.cancel): every descendant told to stop, then made to, 5 s later
     #[cfg(not(windows))]
     {
-        let _ = std::process::Command::new("kill").arg(pid.to_string()).output();
+        let mut all = descendants(pid);
+        all.insert(0, pid);
+        let ids: Vec<String> = all.iter().map(|p| p.to_string()).collect();
+        let _ = std::process::Command::new("kill").args(&ids).output();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            let _ = std::process::Command::new("kill").arg("-9").args(&ids).stderr(std::process::Stdio::null()).output();
+        });
     }
+}
+
+/// Every process started by this one, and by those, from `ps` (none if it can't say).
+#[cfg(not(windows))]
+pub fn descendants(pid: u32) -> Vec<u32> {
+    let Ok(o) = std::process::Command::new("ps").args(["-A", "-o", "pid=,ppid="]).output() else { return vec![] };
+    let pairs: Vec<(u32, u32)> = String::from_utf8_lossy(&o.stdout)
+        .lines()
+        .filter_map(|l| {
+            let mut w = l.split_whitespace();
+            Some((w.next()?.parse().ok()?, w.next()?.parse().ok()?))
+        })
+        .collect();
+    let mut out = vec![];
+    let mut todo = vec![pid];
+    while let Some(p) = todo.pop() {
+        for (c, parent) in &pairs {
+            if *parent == p && !out.contains(c) {
+                out.push(*c);
+                todo.push(*c);
+            }
+        }
+    }
+    out
 }
 
 fn emit(what: &str, v: Value) {
@@ -557,6 +595,29 @@ pub fn page_key() -> String {
 }
 
 /// The one a request carries is the page's own (compared in constant time).
+/// What /health says. What only the student's own page may know (where the page is, so the account name, and a one-time
+/// flag) only when it sent its key (`mine`): /health answers without one, to any page that sends the "null" origin.
+fn health(mine: bool, root: Option<&std::path::Path>) -> Value {
+    let ask = on("askEnabled");
+    let mut health = json!({
+        "ok": true, "answered": answered(), "ask": ask, "chat": ask, "files": ask, "about": ask, "think": ask, "testMe": ask, "cheatsheet": ask, "calendar": ask, "recap": ask, "season": ask,
+        // only with a library to look in: this app can't make one (library::any)
+        "reference": ask && root.map(crate::library::any).unwrap_or(false),
+        // not in this app yet: the page doesn't offer what isn't here (desktop/README.md, Phase 4)
+        "reminders": true, "backup": true, "turnOnReminders": false,
+        "restore": true, "delete": root.is_some(),
+        "profile": true, "prefs": true, "time": true, "seasonShare": true, "remindShare": true, "restoreAsk": backups::ask().is_some(), "app": "desktop", "fix": true,
+        "desk": root.is_some(), "deskDocs": desk::DOCUMENTS,
+    });
+    if mine {
+        health["turnOffReminders"] = json!(take_turn_off_reminders());
+        // the study page on disk, for a tab opened before it was last written to reload
+        health["page"] = json!(page_at(root));
+        health["pagePath"] = json!(root.map(|r| r.join("Simeon.html").display().to_string()));
+    }
+    health
+}
+
 fn page_key_matches(sent: Option<&str>) -> bool {
     let k = page_key();
     let Some(sent) = sent else { return false };
@@ -592,6 +653,21 @@ mod key_tests {
         near.pop();
         near.push(if k.ends_with('A') { 'B' } else { 'A' });
         assert!(!page_key_matches(Some(&near)));
+    }
+
+    /// /health without the page's key (any website, through the "null" origin) says Simeon is here and what it can do,
+    /// never where the page is (the account name) or the one-time reminders flag.
+    #[test]
+    fn health_keeps_the_path_for_the_page() {
+        let root = std::path::Path::new("/Users/someone/Simeon");
+        let open = health(false, Some(root));
+        assert_eq!(open["ok"], true);
+        for k in ["page", "pagePath", "turnOffReminders"] {
+            assert!(open.get(k).is_none(), "{k} without the key: {open}");
+        }
+        let mine = health(true, Some(root));
+        assert!(mine["pagePath"].as_str().unwrap().contains("someone"), "{mine}");
+        assert!(mine.get("turnOffReminders").is_some());
     }
 
     /// A website whose name is pointed at 127.0.0.1 still asks for its own name: only this server's address passes.

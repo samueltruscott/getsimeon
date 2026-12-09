@@ -23,6 +23,7 @@ built from the student's own course (docs/features.md, Why there's no sharing).
 import argparse
 import importlib
 import json
+import math
 import os
 import re
 import shutil
@@ -44,12 +45,21 @@ REQUIRED = ["id", "code", "subject", "title", "exam", "blurb", "planBlurb", "pra
 # scripts; the values the page puts inside its own code (ids, topic tags, page names) keep only plain
 # characters. A plan built on this Mac never goes through this; one from a recovery always does.
 ALLOWED_TAGS = {"b", "strong", "i", "em", "u", "s", "br", "sup", "sub", "p", "div", "span", "small", "ul", "ol", "li",
-                "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "h3", "h4", "h5", "hr", "blockquote", "a"}
+                "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "h3", "h4", "h5", "hr", "blockquote", "a", "img"}
 DROP_WITH_CONTENT = {"script", "style", "iframe", "object", "embed", "svg", "math", "template", "noscript",
                      "textarea", "select", "form", "frameset", "frame", "applet", "base", "link", "meta", "title"}
 SAFE_CLASS = re.compile(r"^[A-Za-z0-9 _-]{0,80}$")
 SAFE_ID = re.compile(r"[^A-Za-z0-9_.:+-]")
-ID_KEYS = {"id", "tag", "topic", "view", "v", "tags", "order", "twin"}
+ID_KEYS = {"id", "tag", "topic", "view", "v", "tags", "order", "twin", "kind", "made"}
+# the numbers the page puts inside its own code (a day in go('day',{day:…}), a version in seenUpdate(…)): a number, or
+# left out. Not inside a map of names (topics: "open" can be a topic's id there)
+NUM_KEYS = {"day", "days", "open", "version", "marks", "hours", "minutes", "mins", "minsPerMark"}
+MAPS = {"topics", "labels", "rename"}
+# never a key: in the page's `const DATA = {…}` "__proto__" sets the object's prototype
+BAD_KEYS = {"__proto__", "prototype", "constructor"}
+# a figure inside a plan: an image carried in the plan itself, never one fetched from elsewhere
+DATA_IMG = re.compile(r"^data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\s]+$")
+SAFE_STYLE = re.compile(r"^(\s*[a-z-]+\s*:\s*[A-Za-z0-9#%.,\s-]*;?)*\s*$")
 
 
 class _Clean(__import__("html.parser", fromlist=["HTMLParser"]).HTMLParser):
@@ -75,10 +85,20 @@ class _Clean(__import__("html.parser", fromlist=["HTMLParser"]).HTMLParser):
             v = v or ""
             if k == "class" and SAFE_CLASS.match(v):
                 kept.append(f' class="{v}"')
+            elif k == "type" and tag == "ol" and v in ("1", "a", "A", "i", "I"):
+                kept.append(f' type="{v}"')
             elif k in ("colspan", "rowspan") and v.isdigit() and len(v) < 3:
                 kept.append(f' {k}="{v}"')
             elif k == "href" and tag == "a" and re.match(r"^https?://[^\s\"'<>`]+$", v):
                 kept.append(f' href="{v}" target="_blank" rel="noopener noreferrer"')
+            elif k == "src" and tag == "img" and DATA_IMG.match(v):
+                kept.append(f' src="{v}"')
+            elif k == "alt" and tag == "img":
+                kept.append(' alt="' + v.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;").replace(">", "&gt;") + '"')
+            elif k == "style" and SAFE_STYLE.match(v) and len(v) < 200:
+                kept.append(f' style="{v}"')
+        if tag == "img" and not any(a.startswith(" src=") for a in kept):
+            return
         self.out.append(f"<{tag}{''.join(kept)}{' /' if close and tag in ('br', 'hr') else ''}>")
 
     def handle_endtag(self, tag):
@@ -106,7 +126,7 @@ def clean_html(text: str) -> str:
     if not re.search(r"<[A-Za-z!/?]", text):
         return text
     c = _Clean()
-    c.feed(text)
+    c.feed(re.sub(r"&(?!#?[A-Za-z0-9]+;)", "&amp;", text))     # a bare & ("S&P 500") stays one, with no ";" put after it
     c.close()
     return "".join(c.out)
 
@@ -116,22 +136,54 @@ def clean_html(text: str) -> str:
 CARD_IDS = frozenset(ID_KEYS - {"topic"})
 
 
-def clean_plan(value, key: str = "", ids: frozenset = frozenset(ID_KEYS)):
-    """The whole plan, every string in it: ids and tags to plain characters, the rest to safe HTML."""
+_DROP = object()
+
+
+def _number(v):
+    """A number as it is; a number written as text, as a number; anything else left out."""
+    if isinstance(v, bool) or v is None or isinstance(v, (dict, list)):
+        return v
+    if isinstance(v, (int, float)):
+        return v if math.isfinite(v) else _DROP
+    try:
+        f = float(str(v).strip())
+    except ValueError:
+        return _DROP
+    if not math.isfinite(f):
+        return _DROP
+    return int(f) if f.is_integer() else f
+
+
+def clean_plan(value, key: str = "", ids: frozenset = frozenset(ID_KEYS), in_map: bool = False):
+    """The whole plan, every string in it: ids and tags to plain characters, numbers the page puts in its code to
+    numbers, the rest to safe HTML."""
     if isinstance(value, dict):
         out = {}
         for k, v in value.items():
             k = str(k)
+            if k in BAD_KEYS:
+                continue
             ck = SAFE_ID.sub("", k)[:100] if key == "topics" and ids is not CARD_IDS else k
-            out[ck] = clean_plan(v, k, CARD_IDS if k == "flashcards" else ids)
+            if ck in BAD_KEYS:
+                continue
+            c = clean_plan(v, k, CARD_IDS if k == "flashcards" else ids, key in MAPS)
+            if c is not _DROP:
+                out[ck] = c
         return out
     if isinstance(value, list):
-        return [clean_plan(v, key, ids) for v in value]
+        return [c for c in (clean_plan(v, key, ids, in_map) for v in value) if c is not _DROP]
+    if key in NUM_KEYS and not in_map:
+        value = _number(value)
+        if value is _DROP or not isinstance(value, str):
+            return value
     if isinstance(value, str):
-        if key in ids:
+        if key in ids and not in_map:
             return SAFE_ID.sub("", value)[:100]
         return clean_html(value)
+    if isinstance(value, float) and not math.isfinite(value):
+        return _DROP
     return value
+
 
 class Problem(Exception):
     """A reason the file can't be added, as a code the Mac app turns into words."""

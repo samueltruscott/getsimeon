@@ -45,9 +45,9 @@ function reportHTML(lines) {
     return mark ? `<div class="rp rb"><span class="rm">${esc(mark)}</span><span>${p}</span></div>` : `<div class="rp">${p}</div>`;
   }).join("");
 }
-function toast(msg) {
+function toast(msg, ms) {
   const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t);
-  setTimeout(() => t.remove(), 2600);
+  setTimeout(() => t.remove(), ms || 2600);
 }
 async function call(cmd, args) {
   try { return await simeon.call(cmd, args) }
@@ -124,7 +124,7 @@ simeon.on("prefs", () => call("app_info").then(i => { S.info = i; applyLook(); r
 simeon.on("season", () => call("season_share").then(t => { S.seasonShare = t; todayHere(); if (S.screen === "home") render() }).catch(() => {}));
 simeon.on("time", () => call("time_share").then(t => { S.timeShare = t; if (S.screen === "home" || S.screen === "settings") render() }).catch(() => {}));
 simeon.on("remind", () => call("remind_share").then(t => { S.remindShare = t; if (S.screen === "settings") render() }).catch(() => {}));
-simeon.on("restore", () => call("restore_state").then(t => { S.restore = t; if (S.screen === "settings") render() }).catch(() => {}));
+simeon.on("restore-asked", () => call("restore_state").then(t => { S.restore = t; if (S.screen === "settings") render() }).catch(() => {}));
 // miniSimeon (minisimeon.js): a setting it changed itself (moved, hidden), and its ⋯ → Settings for miniSimeon…
 simeon.on("mini-settings", () => call("app_info").then(i => { S.info = i; if (S.screen === "settings" || S.screen === "home") render() }));
 simeon.on("mini-open-settings", () => { go("settings", { tab: "desktop" }); requestAnimationFrame(() => {
@@ -138,9 +138,12 @@ simeon.on("canvas", e => {
   if (e.phase === "ready" && !c.courses.length && c.phase !== "exporting") loadCourses()
   if (e.phase === "signin" && c.phase === "opening") c.phase = "signin"
   if (e.phase === "opening" && c.phase === "signin") c.phase = "opening"   // signed in: Canvas out of sight while the courses come
-  if (e.phase === "exporting") { c.phase = "exporting"; if (e.text && e.text !== c.text) c.heard = Date.now(); c.text = e.text || c.text }
-  if (e.phase === "failed") { c.phase = "failed"; c.text = e.text || ""; S.buildOnArrival = false; if (S.updWait) { S.updWait = ""; S.updErr = c.text } }
-  if (e.phase === "done") { c.phase = "done"; c.path = e.path; c.exam = pickedExam(); if (S.buildOnArrival) return buildOnArrival(); if (S.updWait) return updateOnArrival() }
+  if (e.phase === "exporting") { const t = exportSays(e); c.phase = "exporting"; if (t && t !== c.text) c.heard = Date.now(); c.text = t || c.text; if (e.step) c.share = exportShare(e) }
+  if (e.phase === "failed") { c.phase = "failed"; c.text = exportSays(Object.assign({ kind: "error" }, e)); S.buildOnArrival = false; if (S.updWait) { S.updWait = ""; S.updErr = c.text } }
+  // the Canvas window closed before anything was coming down (canvas.rs): nothing is on its way, so nothing waits for it
+  if (e.phase === "closed" && c.phase !== "exporting" && c.phase !== "done") { c.phase = ""; c.text = ""; S.buildOnArrival = false; S.updWait = "" }
+  // an Update's course comes first: the walk-through's flag never turns it into a new plan
+  if (e.phase === "done") { c.phase = "done"; c.path = e.path; c.exam = pickedExam(); c.missing = exportMissing(e.problems); if (c.missing) toast(c.missing, 15000); if (S.updWait) { S.buildOnArrival = false; return updateOnArrival() } if (S.buildOnArrival) return buildOnArrival() }
   if (S.screen === "canvas" || (S.screen === "update" && !S.updChange)) render();
 });
 /** Straight from the walk-through: the course is in, so the plan starts.
@@ -168,7 +171,7 @@ async function loadCourses() {
       if (c.courses.length) return;
       await new Promise(res => setTimeout(res, 2500));
       if (mine !== askingCourses || c.courses.length || c.phase === "exporting" || c.phase === "done") return;
-      c.phase = "failed"; c.text = (r && r.error) || tr("Canvas would not answer.", "Canvas svarade inte.", "Canvas gaf geen antwoord."); render(); return }
+      c.phase = "failed"; c.text = (r && exportSays(r, "error")) || tr("Canvas would not answer.", "Canvas svarade inte.", "Canvas gaf geen antwoord."); render(); return }
     const found = !!c.pick && (r.courses || []).some(x => x.id === c.pick);
     c.courses = r.courses || []; c.pick = found ? c.pick : (c.courses[0] || {}).id || "";
     c.phase = c.courses.length ? "ready" : "failed";
@@ -182,6 +185,8 @@ async function loadCourses() {
 simeon.on("link", url => {
   const u = String(url);
   if (/^simeon:\/\/share/.test(u)) return act("shareSimeon");
+  // simeon://library (the page's Make a course library…, shown when another plan has one): made in the Mac app only
+  if (/^simeon:\/\/library/.test(u)) return toast(tr("Course libraries are made in Simeon on a Mac. A plan with one, copied here, can still be referenced.", "Kursbibliotek görs i Simeon på en Mac. En plan som har ett och kopieras hit kan ändå användas som referens.", "Cursusbibliotheken worden gemaakt in Simeon op een Mac. Een plan met een bibliotheek dat je hierheen kopieert, kun je nog steeds raadplegen."));
   // simeon://cards?plan=<id> and simeon://summary?plan=<id>&focus=<their words>, from the study page: that plan picked,
   // and for a summary the focus written there, open to read over before Continue
   // simeon://build?exam=<date> and simeon://update?plan=<id>, from This exam season: that date, or that plan picked
@@ -199,7 +204,7 @@ simeon.on("link", url => {
   if (m[1] === "summary" && plan) { f.notes = focus; f.at = f.reached = 2 }
   go(m[1]);
 });
-simeon.on("restore", e => { S.imp = { file: e.file, restore: true, names: e.names || [], phase: "ask" }; go("import") });
+simeon.on("restore", e => { if (!e || !e.file) return; S.imp = { file: e.file, restore: true, names: e.names || [], phase: "ask" }; go("import") });
 simeon.on("plans", () => call("list_plans").then(p => { S.plans = p; render() }));
 // from the tray's menu (StatusMenu.swift)
 simeon.on("tray", a => {
@@ -257,7 +262,7 @@ function toggleGame() {
   if (!open) { g.hidden = true; g.innerHTML = ""; renderJob(); return }
   const m = /(\d+)\D+(\d+)\D+(\d+)/.exec(getComputedStyle(document.body).backgroundColor) || [0, 255, 255, 255];
   const hex = [m[1], m[2], m[3]].map(x => (+x).toString(16).padStart(2, "0")).join(""), dark = (+m[1] + +m[2] + +m[3]) / 3 < 128;
-  g.innerHTML = `<iframe src="run-game.html?app=1&theme=${dark ? "dark" : "light"}&bg=${hex}&lang=${LANG}" title="Simeon runs" style="width:100%;height:100%;border:0;display:block"></iframe>`;
+  g.innerHTML = `<iframe src="run-game.html?app=1&theme=${dark ? "dark" : "light"}&bg=${hex}&lang=${LANG}" title="${tr("Simeon runs", "Simeon springer", "Simeon rent")}" style="width:100%;height:100%;border:0;display:block"></iframe>`;
   g.hidden = false; renderJob();
   g.style.bottom = ($("#jobbar").offsetHeight + 12) + "px";
 }
@@ -300,11 +305,15 @@ if (!simeon.real) {
   addEventListener("drop", e => { e.preventDefault(); dropped([...e.dataTransfer.files].map(x => "/Users/you/Downloads/" + x.name), { x: e.clientX * devicePixelRatio, y: e.clientY * devicePixelRatio }) });
 }
 
-function go(screen, extra) { S.screen = screen; S.more = false; Object.assign(S, extra || {}); render(); app.scrollTop = 0 }
+function go(screen, extra) {
+  // leaving the Canvas screen with nothing coming down: Update and the walk-through stop waiting for a course
+  if (S.screen === "canvas" && screen !== "canvas" && S.canvas.phase !== "exporting" && S.canvas.phase !== "done") { S.updWait = ""; S.buildOnArrival = false }
+  S.screen = screen; S.more = false; Object.assign(S, extra || {}); render(); app.scrollTop = 0 }
 // Do more closes on any click but its own button's, once that click has done its job, and on Escape
 document.addEventListener("click", e => { if (S.more && !e.target.closest('[data-act="more"]')) setTimeout(() => { if (S.more) { S.more = false; render() } }) });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && S.more) { S.more = false; render() } });
 window.addEventListener("keydown", e => {
+  if (S.screen === "setup") return;   // first-run setup: there's nowhere else to be until the folder is there
   if ((e.metaKey || e.ctrlKey) && e.key === ",") { e.preventDefault(); go("settings") }
   if (e.key === "Escape" && S.screen !== "home") go("home");
 });
@@ -433,7 +442,7 @@ function noFolder() {
     <p class="mut">${tr("Simeon keeps your plans in a folder called Simeon in your home folder. Install it from getsimeon.com, or choose where it is.",
       "Simeon sparar dina planer i en mapp som heter Simeon i din hemmapp. Installera den från getsimeon.com, eller välj var den finns.",
       "Simeon bewaart je plannen in een map die Simeon heet in je thuismap. Installeer hem via getsimeon.com, of kies waar hij staat.")}</p></div></div>
-    <div class="row"><button class="btn primary" data-act="site">getsimeon.com</button><button class="btn" data-act="chooseRoot">${tr("Choose the folder…", "Välj mappen…", "Kies de map…")}</button></div>
+    <div class="row">${S.setup && S.setup.canSetUp ? `<button class="btn primary" data-act="toSetup">${tr("Set Simeon up", "Installera Simeon", "Simeon instellen")}</button>` : ""}<button class="btn${S.setup && S.setup.canSetUp ? "" : " primary"}" data-act="site">getsimeon.com</button><button class="btn" data-act="chooseRoot">${tr("Choose the folder…", "Välj mappen…", "Kies de map…")}</button></div>
   </div>`;
 }
 
@@ -1027,6 +1036,15 @@ function heavyWarning(f) {
     : tr(`${list} is on, and uses far more of your ${a} usage than an Easy build. On a big course it can use it all up.`, `${list} är på, och använder mycket mer av din ${a}-användning än ett enkelt bygge. På en stor kurs kan den ta slut.`, `${list} staat aan, en gebruikt veel meer van je ${a}-gebruik dan een eenvoudige build. Bij een grote cursus kan het helemaal op raken.`));
 }
 
+/** Ollama only: the model a plan would be built on, or this computer, is small for plans (assistant::ollama_small_warnings,
+ *  in the Rust's words and language). Plain, never red: it's allowed, and never blocks anything. */
+function ollamaNote(model) {
+  const c = S.conn;
+  if (!c || !c.local || !c.ollamaSmall) return "";
+  const w = c.ollamaSmall[model] || (model ? "" : c.ollamaSmall[""]);
+  return w ? `<p class="note small" style="margin-top:12px">${esc(w)}</p>` : "";
+}
+
 /** A red warning: something that uses much more of the student's usage. */
 function usageWarning(text) { return `<div class="usagewarn">${icon("flame", 14)}<span>${text}</span></div>` }
 
@@ -1229,7 +1247,7 @@ function flowView() {
     if (i !== f.at && i <= f.reached) return `<div class="card step done"><span class="tick">${icon("check", 12)}</span><span class="t">${stepTitle(f, s)}</span><span class="s">${stepSummary(f, s)}</span>
       <button class="btn quiet" data-step="${i}" ${busy ? "disabled" : ""}>${tr("Change", "Ändra", "Wijzigen")}</button></div>`;
     if (i > f.reached) return `<div class="step later"><span class="n">${i + 1}</span><span class="t">${stepTitle(f, s)}</span></div>`;
-    const body = s === "overview" ? `${recap(f, ss)}${heavyWarning(f)}
+    const body = s === "overview" ? `${recap(f, ss)}${heavyWarning(f)}${kind === "build" ? ollamaNote(f.advanced ? f.model : "") : ""}
       ${busy ? `<p class="small" style="color:var(--warn);margin-top:10px">${tr("Simeon is already working on something: wait for it to finish.", "Simeon jobbar redan med något: vänta tills det är klart.", "Simeon is al met iets bezig: wacht tot het klaar is.")}</p>` : ""}
       ${kind === "update" && !updateHasWork(f) ? `<p class="small" style="margin-top:10px">${tr("With no new export, say what to change under Anything to know, or add your own files.", "Utan en ny export, skriv vad som ska ändras under Något att veta, eller lägg till dina egna filer.", "Zonder nieuwe export: zeg onder Nog iets om te weten wat er moet veranderen, of voeg je eigen bestanden toe.")}</p>` : ""}
       <div class="stepact"><button class="btn primary" data-act="start" ${busy || (kind === "update" && !updateHasWork(f)) ? "disabled" : ""}>${{ build: tr("Build my plan", "Bygg min plan", "Maak mijn plan"), update: tr("Update my plan", "Uppdatera min plan", "Werk mijn plan bij"), cards: tr("Make my flashcards", "Gör mina flashcards", "Maak mijn flashcards"), summary: tr("Make my summary", "Gör min sammanfattning", "Maak mijn samenvatting") }[kind]}</button></div>`
@@ -1324,8 +1342,62 @@ function updateOnArrival() {
 /** An update with no new export needs something to do: the student's words, their files, or a new aim from the page. */
 const updateHasWork = f => !!f.source || !!(f.notes || "").trim() || (f.ownFiles || []).length > 0 || (f.aimAsked && f.aim === f.aimAsked);
 
+/** Asked before Throw it away or Start over: what goes (ContentView.askThrowAway). True to go ahead. */
+async function askThrowAway(update, startOver) {
+  const go = startOver ? tr("Start over", "Börja om", "Opnieuw beginnen") : tr("Throw it away", "Släng den", "Weggooien");
+  const n = await call("ask_choice", {
+    title: startOver ? tr("Start over?", "Börja om?", "Opnieuw beginnen?") : tr("Throw it away?", "Släng den?", "Weggooien?"),
+    message: update
+      ? tr("The plan goes back to how it was before this update, and the update's work so far is thrown away.",
+           "Planen blir som den var före den här uppdateringen, och uppdateringens arbete hittills slängs.",
+           "Het plan wordt weer zoals het was vóór deze update, en het werk van de update tot nu toe wordt weggegooid.")
+      : tr("Its work so far, and the half-written plan, go to the Bin.",
+           "Arbetet hittills och den halvskrivna planen hamnar i papperskorgen.",
+           "Het werk tot nu toe en het half geschreven plan gaan naar de prullenmand."),
+    buttons: [go, tr("Cancel", "Avbryt", "Annuleren")] });
+  return n === 0;
+}
+
+/** A new build or update over a half-done one (ContentView.askReplace): "continue", "replace" or "cancel". */
+async function askReplace(name, update) {
+  const n = await call("ask_choice", {
+    title: update ? tr(`An update of ${name} is half-done`, `En uppdatering av ${name} är halvklar`, `Een update van ${name} is half af`)
+                  : tr(`A plan is half-built: ${name}`, `En plan är halvbyggd: ${name}`, `Een plan is half af: ${name}`),
+    message: update
+      ? tr(`Starting this one throws it away: ${name} goes back to how it was before that update.`,
+           `Om du börjar den här slängs den: ${name} blir som den var före den uppdateringen.`,
+           `Als je deze begint, wordt die weggegooid: ${name} wordt weer zoals het was vóór die update.`)
+      : tr("Building a new one throws it away: its work so far, and the half-written plan, go to the Bin.",
+           "Om du bygger en ny slängs den: arbetet hittills och den halvskrivna planen hamnar i papperskorgen.",
+           "Als je een nieuw plan maakt, wordt dit weggegooid: het werk tot nu toe en het half geschreven plan gaan naar de prullenmand."),
+    buttons: [update ? tr("Continue updating", "Fortsätt uppdatera", "Verder bijwerken") : tr("Continue building", "Fortsätt bygga", "Verder maken"),
+              tr("Throw it away", "Släng den", "Weggooien"), tr("Cancel", "Avbryt", "Annuleren")] });
+  return ["continue", "replace", "cancel"][n] || "cancel";
+}
+
 async function startFlow() {
   const f = S.flow;
+  // a new build or update over a half-done one: asked, not thrown away unseen (review X1-3, X1-4)
+  if (f.kind === "build" || f.kind === "update") {
+    const update = f.kind === "update";
+    let j = S.job;
+    try { j = await call("job_state") } catch (e) {}
+    const pending = j && (update ? j.canContinueUpdate : j.canContinue);
+    if (pending) {
+      let name = update ? planName(j.pendingUpdate) : "";
+      if (!update) {   // the course it was building, by its export's name (BuildCheckpoint.courseName)
+        let c = null; try { c = await call("checkpoint") } catch (e) {}
+        const n = ((c && c.req && c.req.source) || "").split(/[\\/]/).pop().replace(/\.[^.]*$/, "");
+        name = n.startsWith("Simeon - ") ? n.slice(9) : n;
+      }
+      const what = await askReplace(name, update);
+      if (what === "cancel") return;
+      if (what === "continue") {
+        try { S.job = await call("start_job", { req: { kind: update ? "plan_update" : "build", resume: true } }); S.flow = null; go("home") } catch (e) {}
+        return;
+      }
+    }
+  }
   const req = { kind: f.kind === "update" ? "plan_update" : f.kind, source: (f.kind === "cards" || f.kind === "summary") && f.from === "plan" ? "" : f.source, plan: f.plan, examDate: f.examDate, notes: f.notes,
     notesFile: f.notesFile, ownFiles: f.ownFiles, imageHeavy: f.imageHeavy, extraChecks: !!(f.advanced && f.extraChecks), model: f.advanced ? f.model : "", effort: "", topics: f.allTopics ? [] : f.topics, resume: false,
     aim: f.aim, aimSay: f.aimSay };
@@ -1338,22 +1410,71 @@ async function startFlow() {
 
 // ---------- getting a course from Canvas (CanvasExport.swift)
 
-/* How far the export has got, from what mapper.js says it's doing (extension/mapper.js,
+/* How far the export has got, from the step mapper.js says it's at (extension/mapper.js, generateMap's
    sendProgress): the course's pages and topics are the first fifth, its files most of the rest. */
-function exportShare(text) {
-  const t = String(text || ""), m = /\((\d+)\/(\d+)\)/.exec(t), part = m && +m[2] ? +m[1] / +m[2] : 0;
-  if (/^Creating ZIP|^Downloading vault/.test(t)) return .97;
-  if (/^Downloading external files \(/.test(t)) return .9 + .05 * part;
-  if (/^Downloading \d+ external/.test(t)) return .9;
-  if (/^Downloading files \(/.test(t)) return .25 + .65 * part;
-  if (/^Downloading \d+ files|^No accessible files|^No downloadable files/.test(t)) return .25;
-  if (/^Building notes/.test(t)) return .22;
-  if (/^Resolving/.test(t)) return .18;
-  if (/^Fetching comments/.test(t)) return .15;
-  if (/^Fetching \d+ topic/.test(t)) return .12;
-  if (/^Fetching \d+ page/.test(t)) return .08;
-  if (/^Loading data/.test(t)) return .04;
-  return .02;
+function exportShare(e) {
+  const d = +(e && e.done) || 0, t = +(e && e.total) || 0, part = t ? d / t : 0;
+  return { zip: .97, save: .97, external: .9 + .05 * part, files: .25 + .65 * part, nofiles: .25, notes: .22, resolve: .18,
+           replies: .15, topics: .12, pages: .08, modules: .06, load: .04 }[e && e.step] || .02;
+}
+
+/* What mapper.js says it's doing (its `step`) or what went wrong (its `code`), in the student's language; its
+   English `text` only for one this doesn't know. The study page's canvasSays (build_app.py) words the same steps. */
+/** What didn't come out of Canvas (the export's export_problems, canvas.rs export_problems), in the student's
+    language; "" for a whole export. The Mac's CanvasExporter.missing words it the same (review D-2). */
+function exportMissing(p) {
+  if (!p || typeof p !== "object") return "";
+  const names = { modules: ["modules", "moduler", "modules"], assignments: ["assignments", "uppgifter", "opdrachten"], pages: ["pages", "sidor", "pagina's"],
+    discussions: ["discussions", "diskussioner", "discussies"], announcements: ["announcements", "meddelanden", "aankondigingen"], files: ["files", "filer", "bestanden"],
+    folders: ["folders", "mappar", "mappen"], grading: ["grading", "betygsättning", "beoordeling"], calendar: ["calendar", "kalender", "agenda"], staff: ["teachers", "lärare", "docenten"] };
+  const name = l => { l = String(l || ""); const w = names[l] || (l.startsWith("items of module") ? ["module items", "modulinnehåll", "module-items"] : [l, l, l]); return tr(w[0], w[1], w[2]) };
+  const num = k => Math.max(0, +p[k] || 0), said = [];
+  (Array.isArray(p.lists_cut_short) ? p.lists_cut_short : []).forEach(l => said.push(tr(`the list of ${name(l.list)} stopped at page ${+l.page || 0} (Canvas answered ${+l.status || 0})`, `listan över ${name(l.list)} stannade på sida ${+l.page || 0} (Canvas svarade ${+l.status || 0})`, `de lijst met ${name(l.list)} stopte bij pagina ${+l.page || 0} (Canvas antwoordde ${+l.status || 0})`)));
+  (Array.isArray(p.lists_failed) ? p.lists_failed : []).forEach(l => said.push(tr(`the list of ${name(l.list)} couldn't be read`, `listan över ${name(l.list)} gick inte att läsa`, `de lijst met ${name(l.list)} kon niet worden gelezen`)));
+  let n = num("pages_failed");
+  if (n) said.push(tr(`${n} page${n === 1 ? "" : "s"} couldn't be read`, `${n} ${n === 1 ? "sida" : "sidor"} gick inte att läsa`, n === 1 ? "1 pagina kon niet worden gelezen" : `${n} pagina's konden niet worden gelezen`));
+  n = num("files_failed");
+  if (n) said.push(tr(`${n} file${n === 1 ? "" : "s"} couldn't be downloaded`, `${n} ${n === 1 ? "fil" : "filer"} gick inte att ladda ner`, n === 1 ? "1 bestand kon niet worden gedownload" : `${n} bestanden konden niet worden gedownload`));
+  n = num("external_failed");
+  if (n) said.push(tr(`${n} file${n === 1 ? "" : "s"} from outside Canvas couldn't be downloaded`, `${n} ${n === 1 ? "fil" : "filer"} utanför Canvas gick inte att ladda ner`, n === 1 ? "1 bestand van buiten Canvas kon niet worden gedownload" : `${n} bestanden van buiten Canvas konden niet worden gedownload`));
+  n = num("pages_instead_of_files");
+  if (n) said.push(tr(`${n} download${n === 1 ? "" : "s"} came back as a sign-in or error page, not the file`, `${n} ${n === 1 ? "nedladdning" : "nedladdningar"} blev en inloggnings- eller felsida, inte filen`, `${n} download${n === 1 ? "" : "s"} gaf een inlog- of foutpagina, niet het bestand`));
+  if (!said.length) return "";
+  return tr(`Part of the course is missing: ${said.join("; ")}. The plan is made from the rest; get the course again later to fill it in.`,
+            `En del av kursen saknas: ${said.join("; ")}. Planen görs av resten; hämta kursen igen senare för att fylla i det som saknas.`,
+            `Een deel van de cursus ontbreekt: ${said.join("; ")}. Het plan wordt gemaakt van de rest; haal de cursus later opnieuw op om het aan te vullen.`);
+}
+function exportSays(m, field) {
+  m = m || {};
+  const n = +m.n || 0, d = +m.done || 0, t = +m.total || 0, f = +m.failed || 0;
+  const of = t ? ` (${d}/${t})` : "", bad = f ? tr(` · ${f} failed`, ` · ${f} misslyckades`, ` · ${f} mislukt`) : "";
+  const step = {
+    course: () => tr("Fetching the course…", "Hämtar kursen…", "De cursus ophalen…"),
+    load: () => tr(`Reading “${m.name || ""}”…`, `Läser ”${m.name || ""}”…`, `“${m.name || ""}” lezen…`),
+    modules: () => tr(`Fetching what's in ${n} module${n === 1 ? "" : "s"}…`, `Hämtar innehållet i ${n} ${n === 1 ? "modul" : "moduler"}…`, `De inhoud van ${n} module${n === 1 ? "" : "s"} ophalen…`),
+    pages: () => tr(`Fetching ${n} page${n === 1 ? "" : "s"}…`, `Hämtar ${n} ${n === 1 ? "sida" : "sidor"}…`, `${n} pagina${n === 1 ? "" : "'s"} ophalen…`),
+    topics: () => tr(`Fetching ${n} discussion${n === 1 ? "" : "s"}…`, `Hämtar ${n} ${n === 1 ? "diskussion" : "diskussioner"}…`, `${n} discussie${n === 1 ? "" : "s"} ophalen…`),
+    replies: () => tr(`Fetching the replies in ${n} discussion${n === 1 ? "" : "s"}…`, `Hämtar svaren i ${n} ${n === 1 ? "diskussion" : "diskussioner"}…`, `De reacties in ${n} discussie${n === 1 ? "" : "s"} ophalen…`),
+    resolve: () => tr(`Finding ${n} more file${n === 1 ? "" : "s"}…`, `Letar upp ${n} ${n === 1 ? "fil" : "filer"} till…`, `Nog ${n} bestand${n === 1 ? "" : "en"} opzoeken…`),
+    notes: () => tr("Writing the notes…", "Skriver anteckningarna…", "De aantekeningen schrijven…"),
+    nofiles: () => n ? tr(`No files to download: ${n} ${n === 1 ? "is" : "are"} closed to students.`, `Inga filer att ladda ner: ${n} ${n === 1 ? "är stängd" : "är stängda"} för studenter.`, `Geen bestanden om te downloaden: ${n} ${n === 1 ? "is" : "zijn"} afgesloten voor studenten.`)
+                     : tr("No files to download in this course.", "Inga filer att ladda ner i den här kursen.", "Geen bestanden om te downloaden in deze cursus."),
+    files: () => !d && m.size ? tr(`Downloading ${t} files (~${m.size})…`, `Laddar ner ${t} filer (~${m.size})…`, `${t} bestanden downloaden (~${m.size})…`)
+                              : tr(`Downloading files${of}${bad}…`, `Laddar ner filer${of}${bad}…`, `Bestanden downloaden${of}${bad}…`),
+    external: () => tr(`Downloading files from outside Canvas${of}${bad}…`, `Laddar ner filer utanför Canvas${of}${bad}…`, `Bestanden van buiten Canvas downloaden${of}${bad}…`),
+    zip: () => tr("Packing it up…", "Packar ihop…", "Inpakken…"),
+    save: () => tr(`Saving it${m.size ? ` (${m.size})` : ""}…`, `Sparar${m.size ? ` (${m.size})` : ""}…`, `Opslaan${m.size ? ` (${m.size})` : ""}…`),
+  }[m.step];
+  if (step) return step();
+  const code = {
+    login: () => m.kind === "error" ? tr("Your Canvas sign-in has run out. Log in to Canvas again, then get the course again.", "Din inloggning på Canvas har gått ut. Logga in på Canvas igen och hämta sedan kursen igen.", "Je inlog bij Canvas is verlopen. Log opnieuw in bij Canvas en haal de cursus dan opnieuw op.")
+                                    : tr("Log in to Canvas, then try again.", "Logga in på Canvas och försök sedan igen.", "Log in bij Canvas en probeer het dan opnieuw."),
+    course: () => tr(`Canvas wouldn't open this course${m.status ? ` (${m.status})` : ""}.`, `Canvas ville inte öppna den här kursen${m.status ? ` (${m.status})` : ""}.`, `Canvas wilde deze cursus niet openen${m.status ? ` (${m.status})` : ""}.`),
+    nocourse: () => tr("Canvas didn't send this course.", "Canvas skickade inte den här kursen.", "Canvas heeft deze cursus niet gestuurd."),
+    notcourse: () => tr("That isn't a Canvas course.", "Det är ingen Canvas-kurs.", "Dat is geen Canvas-cursus."),
+  }[m.code];
+  if (code) return code();
+  return String((field === "error" ? m.error : m.text) || "");
 }
 
 // how long it's been going, and since Canvas last said anything: a slow step, not a stall
@@ -1428,9 +1549,10 @@ function canvasView() {
   let body;
   if (c.phase === "done") {
     body = `<h3>${tr("Got it", "Klart", "Gelukt")}</h3><p class="mut">${tr("Kept in Documents › Simeon:", "Sparad i Dokument › Simeon:", "Bewaard in Documenten › Simeon:")} <b>${esc(base(c.path))}</b></p>
+      ${c.missing ? `<p class="small" style="color:var(--bad)">${esc(c.missing)}</p>` : ""}
       <button class="btn primary" data-act="buildFromCanvas">${tr("Build a plan from it", "Bygg en plan av den", "Maak er een plan van")}</button>`;
   } else if (c.phase === "exporting") {
-    const pct = Math.round(exportShare(c.text) * 100);
+    const pct = Math.round((c.share || .02) * 100);
     body = `<div class="hello" style="margin:0 0 6px"><canvas class="simeon running"></canvas><h3 style="margin:0">${tr("Getting the course…", "Hämtar kursen…", "De cursus ophalen…")}</h3></div>
       <div class="bar cbar"><i style="width:${pct}%"></i></div>
       <p class="mut" style="margin-top:8px">${esc(c.text || tr("Starting…", "Startar…", "Starten…"))}</p>
@@ -1562,7 +1684,9 @@ function clockFraction(j) {
   return 0.95 * (1 - Math.exp(-2.25 * el / j.estimate));        // JobClock.fraction
 }
 function remaining(j) {
-  const left = j.estimate - (Date.now() - j.started) / 1000;
+  const el = (Date.now() - j.started) / 1000, left = j.estimate - el;
+  // well past the estimate, said, not "Nearly there" for an hour (JobClock.remaining, review X1-8)
+  if (left < -10 * 60) { const m = Math.floor(el / 60); return tr(`Taking longer than usual: ${m} minutes so far`, `Tar längre tid än vanligt: ${m} minuter hittills`, `Duurt langer dan gewoonlijk: al ${m} minuten`) }
   if (left < 45) return tr("Nearly there…", "Snart klart…", "Bijna klaar…");
   const m = Math.round(left / 60);
   return m <= 1 ? tr("About a minute left", "Ungefär en minut kvar", "Nog ongeveer een minuut") : tr(`About ${m} minutes left`, `Ungefär ${m} minuter kvar`, `Nog ongeveer ${m} minuten`);
@@ -1603,11 +1727,11 @@ function renderJob() {
   if (j.running) {
     const pct = Math.max(1, Math.round(100 * clockFraction(j)));
     body = `<div class="jhead" data-act="log" role="button" tabindex="0"><canvas class="simeon"></canvas><div class="grow">
-        <div class="row" style="flex-wrap:nowrap;gap:8px"><div class="label grow">${doing}</div><div class="left">${remaining(j)}</div></div>
+        <div class="row" style="flex-wrap:nowrap;gap:8px"><div class="label grow">${j.checking ? esc(j.stepLabel) : doing}</div><div class="left">${j.checking ? "" : remaining(j)}</div></div>
         <div class="bar"><i style="width:${pct}%"></i></div></div>
         <span class="chev">${icon(showLog ? "chevdown" : "chevup", 11)}</span></div>
       ${S.lowBat ? `<div class="warn small" style="padding:0 14px 6px">${tr("Your battery is low: plug in your computer.", "Batteriet är lågt: koppla in laddaren.", "Je batterij is bijna leeg: sluit je computer aan.")}</div>` : ""}
-      <div class="small row" style="padding:0 14px 8px;gap:14px">${pauses(j) ? `<a data-act="pause" title="${tr("Stop for now and keep everything: carry on later from where he got to.", "Stanna för nu och behåll allt: fortsätt senare där han kom till.", "Stop voor nu en bewaar alles: ga later verder waar hij gebleven was.")}">${icon("pause", 10)} ${tr("Pause", "Pausa", "Pauzeren")}</a>` : ""}<a data-act="game">${$("#gamebar").hidden ? tr("Play Simeon runs while you wait", "Spela Simeon springer medan du väntar", "Speel Simeon rent terwijl je wacht") : tr("Close the game", "Stäng spelet", "Spel sluiten")}</a></div>
+      <div class="small row" style="padding:0 14px 8px;gap:14px">${pauses(j) && !j.checking ? `<a data-act="pause" title="${tr("Stop for now and keep everything: carry on later from where he got to.", "Stanna för nu och behåll allt: fortsätt senare där han kom till.", "Stop voor nu en bewaar alles: ga later verder waar hij gebleven was.")}">${icon("pause", 10)} ${tr("Pause", "Pausa", "Pauzeren")}</a>` : ""}<a data-act="game">${$("#gamebar").hidden ? tr("Play Simeon runs while you wait", "Spela Simeon springer medan du väntar", "Speel Simeon rent terwijl je wacht") : tr("Close the game", "Stäng spelet", "Spel sluiten")}</a></div>
       ${showLog ? `<div class="more">
         ${j.stepLabel ? `<div class="mut">${tr(`Step ${j.step} of ${j.of}`, `Steg ${j.step} av ${j.of}`, `Stap ${j.step} van ${j.of}`)}: ${esc(j.stepLabel)}</div>` : ""}
         <div>${tr("You can carry on with whatever else you were doing: he tells you when he's done.", "Du kan fortsätta med det du höll på med: han säger till när han är klar.", "Je kunt gewoon doorgaan met wat je aan het doen was: hij laat het weten als hij klaar is.")}</div>
@@ -1630,6 +1754,21 @@ function renderJob() {
       ${j.canContinue ? `<button class="btn primary" data-act="continue">${tr("Continue building", "Fortsätt bygga", "Verder maken")}</button>` : ""}
       ${j.canContinueUpdate && j.kind === "plan_update" ? `<button class="btn primary" data-act="continueUpdate">${tr("Continue updating", "Fortsätt uppdatera", "Verder bijwerken")}</button>` : ""}</div>
       ${showLog ? `<div class="log mono" style="margin-top:8px">${esc((j.log || []).slice(-80).join("\n"))}</div>` : ""}`;
+  } else if (j.checkThings > 0 && pauses(j)) {
+    // built, but Simeon's own check found things (verify-plan): never "ready"; kept, to study from, and Continue fixes them
+    const n = j.checkThings, name = j.assistant === "codex" ? "ChatGPT Codex" : j.assistant === "ollama" ? "Ollama" : "Claude Code";
+    const title = n === 1 ? tr("Built, 1 thing not checked", "Byggd, 1 sak inte kontrollerad", "Gemaakt, 1 ding niet gecontroleerd")
+      : tr(`Built, ${n} things not checked`, `Byggd, ${n} saker inte kontrollerade`, `Gemaakt, ${n} dingen niet gecontroleerd`);
+    const probs = j.checkProblems || [], more = probs.length - 8;
+    const lines = reportLines(j.report);
+    body = `<div class="jhead"><canvas class="simeon"></canvas><div class="label grow">${title}</div><button class="x" data-act="closebar" title="${tr("Close", "Stäng", "Sluiten")}">${icon("x", 11)}</button></div>
+      <div class="small" style="padding:0 14px">${tr(`Simeon's own checks found things the plan doesn't have right yet. The plan is kept and you can study from it; Continue asks ${esc(name)} to fix them.`, `Simeons egna kontroller hittade saker som planen inte har rätt än. Planen sparas och du kan plugga med den; Fortsätt ber ${esc(name)} att rätta dem.`, `Simeons eigen controles vonden dingen die het plan nog niet goed heeft. Het plan blijft bewaard en je kunt ermee leren; met Verder laat je ${esc(name)} ze verbeteren.`)}</div>
+      ${probs.length ? `<ul class="small" style="margin:6px 14px 6px 32px;padding:0">${probs.slice(0, 8).map(p => `<li>${esc(p)}</li>`).join("")}${more > 0 ? `<li class="mut">${tr(`and ${more} more`, `och ${more} till`, `en nog ${more}`)}</li>` : ""}</ul>` : ""}
+      ${showLog ? `<div class="report">${reportHTML(lines.slice(0, 40))}</div>` : ""}
+      <div class="row" style="justify-content:flex-end"><button class="btn quiet" data-act="log">${showLog ? tr("Hide details", "Dölj detaljer", "Details verbergen") : tr("Details", "Detaljer", "Details")}</button>
+      ${j.plan ? `<button class="btn" data-act="openPlan">${tr("Open my study plan", "Öppna min studieplan", "Open mijn studieplan")}</button>` : ""}
+      ${j.canContinue && j.kind === "build" ? `<button class="btn primary" data-act="continue">${tr("Continue building", "Fortsätt bygga", "Verder maken")}</button>` : ""}
+      ${j.canContinueUpdate && j.kind === "plan_update" ? `<button class="btn primary" data-act="continueUpdate">${tr("Continue updating", "Fortsätt uppdatera", "Verder bijwerken")}</button>` : ""}</div>`;
   } else {
     const done = { build: tr("Your plan is ready", "Din plan är klar", "Je plan is klaar"), plan_update: tr("Your plan is up to date", "Din plan är uppdaterad", "Je plan is bijgewerkt"), cards: tr("Your flashcards are ready", "Dina flashcards är klara", "Je flashcards zijn klaar"), summary: tr("Your summary is ready", "Din sammanfattning är klar", "Je samenvatting is klaar") }[j.kind];
     const lines = reportLines(j.report);
@@ -1742,7 +1881,7 @@ function settingsBody(tab) {
       <div class="card" style="margin-top:14px"><div class="row"><div style="flex:1">${status}${c && c.path ? `<div class="small mut mono" style="margin-top:4px">${esc(c.path)}</div>` : ""}</div>
         <button class="iconbtn" data-act="recheck" title="${tr("Recheck", "Kontrollera igen", "Opnieuw controleren")}" aria-label="${tr("Recheck", "Kontrollera igen", "Opnieuw controleren")}">↻</button></div>
       ${c && (!c.path || c.signedIn === false) ? installGuide(c) : ""}</div>
-      ${who === "ollama" ? `<p class="small mut" style="margin-top:8px"><b>${tr("Most private:", "Mest privat:", "Meest privé:")}</b> ${tr("your course stays on this computer.", "din kurs stannar på den här datorn.", "je cursus blijft op deze computer.")}</p>`
+      ${who === "ollama" ? `<p class="small mut" style="margin-top:8px"><b>${tr("Most private:", "Mest privat:", "Meest privé:")}</b> ${tr("your course stays on this computer.", "din kurs stannar på den här datorn.", "je cursus blijft op deze computer.")}</p>${ollamaNote((S.info.settings || {}).model || "")}`
         : `<div class="row" style="margin-top:12px"><span class="status ${trainOff() ? "good" : ""}" style="flex:1"><i></i>${trainOff() ? tr(`Training: you turned it off on ${esc(trainOff())}`, `Träning: du stängde av den ${esc(trainOff())}`, `Training: je hebt het uitgezet op ${esc(trainOff())}`) : tr("Training: not turned off yet", "Träning: inte avstängd än", "Training: nog niet uitgezet")}</span>
           <button class="btn quiet" data-act="trainHow">${tr("How…", "Hur…", "Hoe…")}</button></div>`}
       ${checksCard()}
@@ -1993,8 +2132,8 @@ function ollamaGuide(c) {
       <li>${tr("Simeon sees it's ready by himself.", "Simeon ser själv att det är klart.", "Simeon ziet vanzelf dat het klaar is.")}</li></ol>
     ${connectButton(c, "btn primary")}
     <p class="small mut" style="margin-top:12px">${roomy
-      ? tr("What to expect: plans are good, but slower and rougher than with Claude or ChatGPT, and the computer works hard while it builds. Marking a photo needs a model that can see pictures.", "Vad du kan vänta dig: planerna blir bra, men långsammare och grövre än med Claude eller ChatGPT, och datorn jobbar hårt medan den bygger. Att rätta ett foto kräver en modell som kan se bilder.", "Wat je kunt verwachten: plannen worden goed, maar trager en ruwer dan met Claude of ChatGPT, en de computer werkt hard terwijl hij bouwt. Een foto nakijken vraagt een model dat afbeeldingen kan zien.")
-      : tr("What to expect on this computer: Ask Simeon and the chat work, but a small model gets things wrong more often, and plans come out rough: they need 16 GB of memory to be good. Marking a photo and the cheat sheet may not work.", "Vad du kan vänta dig på den här datorn: Fråga Simeon och chatten fungerar, men en liten modell har fel oftare, och planerna blir grova: de behöver 16 GB minne för att bli bra. Att rätta ett foto och fusklappen kanske inte fungerar.", "Wat je op deze computer kunt verwachten: Vraag het Simeon en de chat werken, maar een klein model vergist zich vaker, en plannen worden ruw: ze hebben 16 GB geheugen nodig om goed te worden. Een foto nakijken en het spiekbriefje werken misschien niet.")}</p>`;
+      ? tr("What to expect: plans take much longer and come out rougher than with Claude or ChatGPT, and the computer works hard while it builds. Marking a photo needs a model that can see pictures.", "Vad du kan vänta dig: planerna tar mycket längre tid och blir grövre än med Claude eller ChatGPT, och datorn jobbar hårt medan den bygger. Att rätta ett foto kräver en modell som kan se bilder.", "Wat je kunt verwachten: plannen duren veel langer en worden ruwer dan met Claude of ChatGPT, en de computer werkt hard terwijl hij bouwt. Een foto nakijken vraagt een model dat afbeeldingen kan zien.")
+      : tr("What to expect on this computer: Ask Simeon and the chat work, but a small model gets things wrong more often, and plans come out rough: a larger model on 32 GB of memory or more does much better. Marking a photo and the cheat sheet may not work.", "Vad du kan vänta dig på den här datorn: Fråga Simeon och chatten fungerar, men en liten modell har fel oftare, och planerna blir grova: en större modell med 32 GB minne eller mer klarar det mycket bättre. Att rätta ett foto och fusklappen kanske inte fungerar.", "Wat je op deze computer kunt verwachten: Vraag het Simeon en de chat werken, maar een klein model vergist zich vaker, en plannen worden ruw: een groter model met 32 GB geheugen of meer doet het veel beter. Een foto nakijken en het spiekbriefje werken misschien niet.")}</p>`;
 }
 
 /** Check everything (checks.rs): each check with what it found, and for one that failed, what to do and a
@@ -2482,7 +2621,7 @@ async function act(a, el) {
     case "schoolSearch": S.school.typing = false; render(); break;
     case "schoolCancel": S.school = null; render(); break;
     case "canvasExport": {
-      const c = S.canvas; c.phase = "exporting"; c.text = ""; c.started = c.heard = Date.now(); render();
+      const c = S.canvas; c.phase = "exporting"; c.text = ""; c.share = 0; c.started = c.heard = Date.now(); render();
       simeon.call("canvas_ask", { msg: { type: "SIMEON_EXPORT", courseId: c.pick, includeFiles: true } }).catch(() => {});
       break;
     }
@@ -2493,9 +2632,9 @@ async function act(a, el) {
     case "stop": askStop = false; call("cancel_job"); break;
     case "pause": call("pause_job"); break;
     case "continue": try { S.job = await call("start_job", { req: { kind: "build", resume: true } }); renderJob() } catch (e) {} break;
-    case "forget": await call("forget_build"); S.job = await call("job_state"); render(); break;
+    case "forget": if (await askThrowAway(false, true)) { await call("forget_build"); S.job = await call("job_state"); render() } break;
     case "continueUpdate": try { S.job = await call("start_job", { req: { kind: "plan_update", resume: true } }); renderJob() } catch (e) {} break;
-    case "forgetUpdate": await call("forget_update"); S.job = await call("job_state"); render(); break;
+    case "forgetUpdate": if (await askThrowAway(true, false)) { try { await call("forget_update") } catch (e) {} S.job = await call("job_state"); render() } break;
     case "log": showLog = !showLog; renderJob(); break;
     case "closebar": S.job = { ...S.job, report: null, error: null, paused: false }; showLog = false; renderJob(); break;
     case "install": case "signin": {
@@ -2515,6 +2654,7 @@ async function act(a, el) {
     case "installGit": call("install_git").catch(e => toast(String(e))); break;
     case "recheck": S.conn = null; render(); S.conn = await call("connection", { fresh: true }); render(); break;
     case "copy": navigator.clipboard.writeText(S.conn.installCommand).then(() => toast(tr("Copied", "Kopierat", "Gekopieerd"))); break;
+    case "toSetup": go("setup"); break;
     case "chooseRoot": { const p = await call("pick_folder"); if (p) { await call("set_setting", { key: "simeonRoot", value: p }); S.info = await call("app_info"); load() } break }
     case "prepare": toast(tr("Setting up Python… this can take a few minutes.", "Installerar Python… det kan ta några minuter.", "Python instellen… dit kan een paar minuten duren."));
       call("prepare_engine").then(() => toast(tr("Ready", "Redo", "Klaar"))); break;

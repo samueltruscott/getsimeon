@@ -41,12 +41,35 @@
     }
   }
 
-  async function fetchAll(path) {
+  // What went wrong during an export, so a partial one says so (course.json's export_problems, and the done
+  // message). A list Canvas hides from the student (403/404 on its first page: the Files or Pages tab off) is
+  // usual, and noted apart; one cut short part-way, or failing with anything else, is a problem. Canvas answers
+  // 401 both when the sign-in ran out and when one thing is closed to the student, so a 401 is checked against
+  // /users/self (stillSignedIn) before the export stops. Set by generateMap; null outside an export.
+  let PROBLEMS = null;
+  const signInError = () => Object.assign(new Error('Your Canvas sign-in has run out. Sign in to Canvas again, then get the course again.'), { login: true, code: 'login' });
+  async function stillSignedIn() {
+    if (!PROBLEMS || !PROBLEMS.saw401) return;
+    PROBLEMS.saw401 = false;
+    const me = await cfetch('/api/v1/users/self', { credentials: 'include' }).catch(() => null);
+    if (me && me.status === 401) throw signInError();
+  }
+
+  async function fetchAll(path, label) {
     let url = path.startsWith('http') ? path : `https://${location.host}${path}`;
     const results = [];
+    let page = 0;
     while (url) {
       const res = await cfetch(url, { credentials: 'include' });
-      if (!res.ok) break;
+      page++;
+      if (!res.ok) {
+        if (res.status === 401 && PROBLEMS) PROBLEMS.saw401 = true;
+        if (PROBLEMS && label) {
+          if (page === 1 && [401, 403, 404].includes(res.status)) PROBLEMS.hidden.push({ list: label, status: res.status });
+          else PROBLEMS.lists_cut_short.push({ list: label, status: res.status, page, kept: results.length });
+        }
+        break;
+      }
       const data = await res.json();
       if (Array.isArray(data)) results.push(...data);
       const link = res.headers.get('Link');
@@ -61,6 +84,41 @@
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 100);
+  }
+
+  // One segment of a path in the zip: no separators or characters Windows refuses, never "." or "..", no trailing
+  // dot or space, not a name Windows reserves, and not too long (the extension kept). '#' is fine in a file name.
+  const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i;
+  function safeSegment(str, max = 100) {
+    let s = String(str ?? '').replace(/[\u0000-\u001f/\\:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim();
+    if (s.length > max) {
+      const dot = s.lastIndexOf('.'), ext = dot > 0 && s.length - dot <= 8 ? s.slice(dot) : '';
+      s = s.slice(0, max - ext.length).trim() + ext;
+    }
+    s = s.replace(/[. ]+$/, '');
+    if (!s || s === '.' || s === '..') s = '_';
+    if (RESERVED.test(s)) s = '_' + s;
+    return s;
+  }
+
+  // Names already used in one folder of the zip, case aside (JSZip replaces an entry of the same name, and a Mac
+  // or Windows disk can't hold two that differ only in case): a clash gets " (2)", " (3)" before the extension.
+  function namer(reserved = []) {
+    const used = new Set(reserved.map(n => n.toLowerCase()));
+    return name => {
+      const dot = name.lastIndexOf('.'), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : '';
+      let out = name;
+      for (let n = 2; used.has(out.toLowerCase()); n++) out = `${stem} (${n})${ext}`;
+      used.add(out.toLowerCase());
+      return out;
+    };
+  }
+
+  // The note each assignment, page, discussion and announcement was saved as, for links to it. Set by generateMap.
+  let NOTES = { byId: new Map(), byTitle: new Map() };
+  function noteLink(folder, title, id) {
+    const n = (id != null && NOTES.byId.get(`${folder}:${id}`)) || NOTES.byTitle.get(`${folder}:${safeName(title).toLowerCase()}`);
+    return `[[${folder}/${n || safeName(title)}]]`;
   }
 
   function fmtDate(iso) {
@@ -191,11 +249,11 @@
       out.push(`- [[Modules/${String(modules.indexOf(m) + 1).padStart(2, '0')} - ${safeName(m.name)}]]`));
     section('Assignments', assignments, a => {
       const due = a.due_at ? ` · Due ${fmtDate(a.due_at)}` : '';
-      out.push(`- [[Assignments/${safeName(a.name)}]]${due}`);
+      out.push(`- ${noteLink('Assignments', a.name, a.id)}${due}`);
     });
-    section('Pages', pageDetails, p => out.push(`- [[Pages/${safeName(p.title)}]]`));
-    section('Discussions', discussions, d => out.push(`- [[Discussions/${safeName(d.title)}]]`));
-    section('Announcements', announcements, a => out.push(`- [[Announcements/${safeName(a.title)}]]`));
+    section('Pages', pageDetails, p => out.push(`- ${noteLink('Pages', p.title, p.url)}`));
+    section('Discussions', discussions, d => out.push(`- ${noteLink('Discussions', d.title, d.id)}`));
+    section('Announcements', announcements, a => out.push(`- ${noteLink('Announcements', a.title, a.id)}`));
     if (files.length) out.push(`## Files (${files.length})\n\nSee [[Files/Files Index]]\n`);
     if (externalCount) out.push(`## External Files (${externalCount})\n\nSee [[Files/External Files]]\n`);
     return out.join('\n');
@@ -235,9 +293,10 @@
         const title = item.title || item.type || 'Item';
         const type = (item.type || '').toLowerCase();
         let link = title;
-        if (type === 'assignment' || type === 'quiz') link = `[[Assignments/${safeName(title)}]]`;
-        else if (type === 'page' || type === 'wiki_page') link = `[[Pages/${safeName(title)}]]`;
-        else if (type === 'discussion_topic') link = `[[Discussions/${safeName(title)}]]`;
+        if (type === 'assignment') link = noteLink('Assignments', title, item.content_id);
+        else if (type === 'quiz') link = noteLink('Assignments', title);
+        else if (type === 'page' || type === 'wiki_page') link = noteLink('Pages', title, item.page_url);
+        else if (type === 'discussion' || type === 'discussion_topic') link = noteLink('Discussions', title, item.content_id);
         const ext = item.external_url ? ` ([link](${item.external_url}))` : '';
         const indent = '  '.repeat(item.indent || 0);
         out.push(`${indent}- ${link}${ext}`);
@@ -606,13 +665,25 @@
     return [...byId.values()];
   }
 
+  // The folder and name a file goes under in Files/, each part cleaned (safeSegment). Unique names: generateMap.
   function getFilePath(file, folderMap) {
-    const name = file.display_name || file.filename || `file-${file.id}`;
+    const name = safeSegment(file.display_name || file.filename || `file-${file.id}`, 120);
     const folder = folderMap.get(file.folder_id);
     if (!folder) return name;
     // full_name looks like "course files/Lectures/Week 1" — strip the root prefix
-    const path = (folder.full_name || '').replace(/^course files\/?/, '');
-    return path ? `${path}/${name}` : name;
+    const parts = (folder.full_name || '').replace(/^course files\/?/, '').split('/').filter(Boolean).map(x => safeSegment(x, 60));
+    return parts.length ? `${parts.join('/')}/${name}` : name;
+  }
+
+  // What came back is what was asked for: not Canvas's or a library's sign-in page, or an error page, saved
+  // under a file's name. An HTML answer counts only for a file that is HTML; a .pdf must start "%PDF".
+  function looksRight(bytes, contentType, name) {
+    const isHtmlName = /\.(x?html?|htm)$/i.test(name || '');
+    if (/text\/html|application\/xhtml/i.test(contentType || '') && !isHtmlName) return false;
+    const head = new Uint8Array(bytes.slice ? bytes.slice(0, 512) : bytes).reduce((t, b) => t + String.fromCharCode(b), '');
+    if (/\.pdf$/i.test(name || '') && !head.startsWith('%PDF') && !/^\s*%PDF/.test(head)) return false;
+    if (!isHtmlName && /^\s*(<!doctype html|<html)/i.test(head)) return false;
+    return true;
   }
 
   async function downloadFileBinary(file, courseId) {
@@ -630,7 +701,13 @@
     for (const url of urls) {
       try {
         const res = await cfetch(url, { credentials: 'include' });
-        if (res.ok) return await res.arrayBuffer();
+        if (res.ok) {
+          const bytes = await res.arrayBuffer();
+          if (looksRight(bytes, res.headers.get('content-type'), file.display_name || file.filename)) return bytes;
+          console.warn(`Simeon file ${file.id}: a web page came back, not the file, from ${url.slice(0, 60)}…`);
+          if (PROBLEMS) PROBLEMS.pages_instead_of_files++;
+          continue;
+        }
         console.warn(`Simeon file ${file.id} HTTP ${res.status} from ${url.slice(0, 60)}…`);
       } catch (err) {
         console.warn(`Simeon file ${file.id} fetch error from ${url.slice(0, 60)}…:`, err.message);
@@ -741,7 +818,7 @@
         const enc = r.localPath.split('/').map(encodeURIComponent).join('/');
         link = `[Open](${enc})`;
       } else {
-        link = `[Source](${r.url})`;
+        link = `[Source](${r.url})${r.signIn ? ' (not downloaded: a sign-in or error page came back; needs your library sign-in)' : ''}`;
       }
       out.push(`| ${name} | ${esc(host)} | ${link} |`);
     });
@@ -786,30 +863,61 @@
 
   // ── Main generator ─────────────────────────────────────────────────────────
 
+  // sendProgress(text, step): `text` is English, for the extension's own popup and older apps; `step` says the
+  // same as data ({ step: 'files', done, total, failed }, …), so each app words it in the student's language
+  // (canvasSays in build_app.py, CanvasExporter.says in the Mac app, exportSays in desktop/ui/app.js) and
+  // Windows' bar works out how far it's got without reading English. Errors carry a `code` the same way.
   async function generateMap(courseId, sendProgress, { includeFiles = false, keepNames = false } = {}) {
     KEEP_NAMES = !!keepNames;
     SEEN.lecturers.clear(); SEEN.students.clear();
-    sendProgress('Fetching course info…');
-    const course = await cfetch(
+    PROBLEMS = { saw401: false, hidden: [], lists_cut_short: [], lists_failed: [], modules_without_items: 0,
+                 pages_failed: 0, files_failed: 0, files_restricted: 0, external_failed: 0, pages_instead_of_files: 0 };
+    NOTES = { byId: new Map(), byTitle: new Map() };
+    sendProgress('Fetching course info…', { step: 'course' });
+    // signed out, or a course that isn't the student's: say so in words, not as a programmer's error
+    const courseRes = await cfetch(
       `/api/v1/courses/${courseId}?include[]=syllabus_body&include[]=term&include[]=teachers`,
-      { credentials: 'include' }
-    ).then(r => r.json());
+      { credentials: 'include' });
+    if (courseRes.status === 401) { PROBLEMS.saw401 = true; await stillSignedIn(); }
+    if (!courseRes.ok) throw Object.assign(new Error(`Canvas wouldn’t open this course (${courseRes.status}).`), { code: 'course', status: courseRes.status });
+    const course = await courseRes.json().catch(() => null);
+    if (!course || typeof course.name !== 'string') throw Object.assign(new Error('Canvas didn’t send this course.'), { code: 'nocourse' });
+    // a list that throws (the network dropped) is a problem too, not quietly nothing
+    const list = (path, label) => fetchAll(path, label).catch(e => {
+      PROBLEMS.lists_failed.push({ list: label, error: String((e && e.message) || e) });
+      return [];
+    });
 
-    sendProgress(`Loading data for "${course.name}"…`);
+    sendProgress(`Loading data for "${course.name}"…`, { step: 'load', name: course.name });
 
     const [modules, assignments, pageList, discussions, announcements, filesFromApi, folders, groups, events, staff] = await Promise.all([
-      fetchAll(`/api/v1/courses/${courseId}/modules?include[]=items&per_page=100`),
-      fetchAll(`/api/v1/courses/${courseId}/assignments?per_page=100`).catch(() => []),
-      fetchAll(`/api/v1/courses/${courseId}/pages?per_page=100`).catch(() => []),
-      fetchAll(`/api/v1/courses/${courseId}/discussion_topics?per_page=100`).catch(() => []),
-      fetchAll(`/api/v1/courses/${courseId}/discussion_topics?only_announcements=true&per_page=100`).catch(() => []),
-      fetchAll(`/api/v1/courses/${courseId}/files?per_page=100`).catch(() => []),
-      includeFiles ? fetchAll(`/api/v1/courses/${courseId}/folders?per_page=100`).catch(() => []) : Promise.resolve([]),
+      fetchAll(`/api/v1/courses/${courseId}/modules?include[]=items&per_page=100`, 'modules'),
+      list(`/api/v1/courses/${courseId}/assignments?per_page=100`, 'assignments'),
+      list(`/api/v1/courses/${courseId}/pages?per_page=100`, 'pages'),
+      list(`/api/v1/courses/${courseId}/discussion_topics?per_page=100`, 'discussions'),
+      list(`/api/v1/courses/${courseId}/discussion_topics?only_announcements=true&per_page=100`, 'announcements'),
+      list(`/api/v1/courses/${courseId}/files?per_page=100`, 'files'),
+      includeFiles ? list(`/api/v1/courses/${courseId}/folders?per_page=100`, 'folders') : Promise.resolve([]),
       // how the course is graded, its calendar, and who teaches it (each optional: a course may hide them)
-      fetchAll(`/api/v1/courses/${courseId}/assignment_groups?include[]=assignments&per_page=100`).catch(() => []),
-      fetchAll(`/api/v1/calendar_events?context_codes[]=course_${courseId}&type=event&all_events=true&per_page=100`).catch(() => []),
-      fetchAll(`/api/v1/courses/${courseId}/users?enrollment_type[]=teacher&enrollment_type[]=ta&per_page=100`).catch(() => []),
+      list(`/api/v1/courses/${courseId}/assignment_groups?include[]=assignments&per_page=100`, 'grading'),
+      list(`/api/v1/calendar_events?context_codes[]=course_${courseId}&type=event&all_events=true&per_page=100`, 'calendar'),
+      list(`/api/v1/courses/${courseId}/users?enrollment_type[]=teacher&enrollment_type[]=ta&per_page=100`, 'staff'),
     ]);
+    await stillSignedIn();
+
+    // Canvas may leave a big module's items out of the list ("too numerous"): ask for them on their own
+    const short = modules.filter(m => m && !Array.isArray(m.items) && (m.items_count > 0 || m.items_url));
+    if (short.length) {
+      sendProgress(`Fetching the items of ${short.length} module(s)…`, { step: 'modules', n: short.length });
+      await pMap(short, CANVAS_AT_ONCE, async (m) => {
+        const url = m.items_url ? `${m.items_url}${m.items_url.includes('?') ? '&' : '?'}per_page=100`
+                                : `/api/v1/courses/${courseId}/modules/${m.id}/items?per_page=100`;
+        m.items = await list(url, `items of module "${m.name}"`);
+      });
+      PROBLEMS.modules_without_items = short.length;
+      console.log(`Simeon modules: ${short.length} came without their items and were asked for on their own`);
+      await stillSignedIn();
+    }
     const staffList = [...(course.teachers || []), ...(Array.isArray(staff) ? staff : [])].filter(Boolean);
     TEACHERS = new Set(staffList.map(t => t.id).filter(x => x != null));
     staffList.forEach(t => [t.display_name, t.name, t.sortable_name].filter(Boolean).forEach(n => SEEN.lecturers.add(n)));
@@ -826,14 +934,15 @@
     const moduleOnlyCount = [...slugsFromModules].filter(s => !slugsFromList.has(s)).length;
     console.log(`Simeon pages: ${slugsFromList.size} from list + ${moduleOnlyCount} from modules → fetching ${allPageSlugs.size}`);
 
-    sendProgress(`Fetching ${allPageSlugs.size} page(s)…`);
+    sendProgress(`Fetching ${allPageSlugs.size} page(s)…`, { step: 'pages', n: allPageSlugs.size });
     const pageDetails = (await Promise.all(
       [...allPageSlugs].map(slug =>
         cfetch(`/api/v1/courses/${courseId}/pages/${slug}`, { credentials: 'include' })
-          .then(r => r.ok ? r.json() : null)
-          .catch(() => null)
+          .then(r => r.ok ? r.json() : (r.status === 401 && (PROBLEMS.saw401 = true), PROBLEMS.pages_failed++, null))
+          .catch(() => (PROBLEMS.pages_failed++, null))
       )
     )).filter(Boolean);
+    await stillSignedIn();
 
     // Separate pure discussions from announcements
     const annIds = new Set(announcements.map(a => a.id));
@@ -843,7 +952,7 @@
     // `message` body. Backfill any with empty messages by fetching the topic directly.
     const topicsNeedingBody = [...announcements, ...pureDiscussions].filter(t => !t.message);
     if (topicsNeedingBody.length) {
-      sendProgress(`Fetching ${topicsNeedingBody.length} topic body(ies)…`);
+      sendProgress(`Fetching ${topicsNeedingBody.length} topic body(ies)…`, { step: 'topics', n: topicsNeedingBody.length });
       await pMap(topicsNeedingBody, CANVAS_AT_ONCE, async (t) => {
         try {
           const res = await cfetch(`/api/v1/courses/${courseId}/discussion_topics/${t.id}`, { credentials: 'include' });
@@ -861,7 +970,7 @@
     // plus a `participants` array for resolving author names — all in one call.
     const topicsForReplies = [...pureDiscussions, ...announcements];
     if (topicsForReplies.length) {
-      sendProgress(`Fetching comments for ${topicsForReplies.length} topic(s)…`);
+      sendProgress(`Fetching comments for ${topicsForReplies.length} topic(s)…`, { step: 'replies', n: topicsForReplies.length });
       let withReplies = 0;
       await pMap(topicsForReplies, CANVAS_AT_ONCE, async (t) => {
         try {
@@ -954,7 +1063,7 @@
     scrapedRefs.forEach((r, id) => { if (!fileById.has(id)) unknownIds.add(id); });
 
     if (unknownIds.size) {
-      sendProgress(`Resolving ${unknownIds.size} additional file(s)…`);
+      sendProgress(`Resolving ${unknownIds.size} additional file(s)…`, { step: 'resolve', n: unknownIds.size });
       await pMap([...unknownIds], CANVAS_AT_ONCE, async (id) => {
         const hint = scrapedRefs.get(id);
         // Try the file's originating course first (pages frequently embed files
@@ -1009,46 +1118,60 @@
       totalUnique: allFiles.length,
     });
 
-    sendProgress('Building notes…');
+    sendProgress('Building notes…', { step: 'notes' });
     const vaultName = `Simeon - ${safeName(course.name)}`;
     const zip = new JSZip();
     const root = zip.folder(vaultName);
 
-    root.file('Course Index.md', courseIndexMd(course, modules, assignments, pageDetails, pureDiscussions, announcements, allFiles, externalFiles.size));
     root.file('Map.md', mapMd(course, modules));
     root.file('Syllabus.md', syllabusMd(course));
     if (Array.isArray(events) && events.length) root.file('Calendar.md', calendarMd(course, events));
     if (Array.isArray(groups) && groups.length) root.file('Grading.md', gradingMd(course, groups));
 
+
+    const notes = [['Assignments', assignments, a => a.name, a => a.id, a => assignmentMd(course, a)],
+                   ['Pages', pageDetails, p => p.title, p => p.url, p => pageMd(course, p)],
+                   ['Discussions', pureDiscussions, d => d.title, d => d.id, d => discussionMd(course, d, false)],
+                   ['Announcements', announcements, a => a.title, a => a.id, a => discussionMd(course, a, true)]];
+    notes.forEach(([folder, items, title, id, md]) => {
+      const f = root.folder(folder), name = namer();
+      items.forEach(it => {
+        const note = name(`${safeName(title(it))}.md`).slice(0, -3);
+        NOTES.byId.set(`${folder}:${id(it)}`, note);
+        const t = `${folder}:${safeName(title(it)).toLowerCase()}`;
+        if (!NOTES.byTitle.has(t)) NOTES.byTitle.set(t, note);
+        f.file(`${note}.md`, md(it));
+      });
+    });
+
+    // the index and the modules link to the notes by the names they were given
+    root.file('Course Index.md', courseIndexMd(course, modules, assignments, pageDetails, pureDiscussions, announcements, allFiles, externalFiles.size));
     const modsF = root.folder('Modules');
     modules.forEach((m, i) => modsF.file(`${String(i + 1).padStart(2, '0')} - ${safeName(m.name)}.md`, moduleMd(course, m, i)));
 
-    const assignF = root.folder('Assignments');
-    assignments.forEach(a => assignF.file(`${safeName(a.name)}.md`, assignmentMd(course, a)));
-
-    const pagesF = root.folder('Pages');
-    pageDetails.forEach(p => pagesF.file(`${safeName(p.title)}.md`, pageMd(course, p)));
-
-    const discF = root.folder('Discussions');
-    pureDiscussions.forEach(d => discF.file(`${safeName(d.title)}.md`, discussionMd(course, d, false)));
-
-    const annF = root.folder('Announcements');
-    announcements.forEach(a => annF.file(`${safeName(a.title)}.md`, discussionMd(course, a, true)));
-
-    // Files: index always, binaries opt-in
+    // Files: index always, binaries opt-in. Each file's own name in its folder (two "Exam.pdf" from two years,
+    // put together when the folder list is hidden, become "Exam.pdf" and "Exam (2).pdf").
     const folderMap = new Map(folders.map(f => [f.id, f]));
-    const filePaths = new Map(allFiles.map(f => [f.id, getFilePath(f, folderMap)]));
+    const namers = new Map([['', namer(['Files Index.md', 'External Files.md', 'External'])]]);
+    const filePaths = new Map(allFiles.map(f => {
+      const want = getFilePath(f, folderMap), cut = want.lastIndexOf('/');
+      const dir = cut < 0 ? '' : want.slice(0, cut), key = dir.toLowerCase();
+      if (!namers.has(key)) namers.set(key, namer());
+      const name = namers.get(key)(want.slice(cut + 1));
+      return [f.id, dir ? `${dir}/${name}` : name];
+    }));
     const downloadedIds = new Set();
     const hashes = new Map();
     const restrictedFiles = allFiles.filter(f => f.restricted);
+    PROBLEMS.files_restricted = restrictedFiles.length;
 
     if (includeFiles) {
       const downloadable = allFiles.filter(f => !f.restricted);
       if (!downloadable.length) {
         if (restrictedFiles.length) {
-          sendProgress(`No accessible files to download — ${restrictedFiles.length} are access-restricted (listed in Files Index).`);
+          sendProgress(`No accessible files to download — ${restrictedFiles.length} are access-restricted (listed in Files Index).`, { step: 'nofiles', n: restrictedFiles.length });
         } else {
-          sendProgress('No downloadable files found in this course.');
+          sendProgress('No downloadable files found in this course.', { step: 'nofiles', n: 0 });
           console.warn(
             'Simeon: no files discovered. Check the diagnostic log above — if all sources are 0, ' +
             'files may be in an external tool (Panopto, SCORM, etc.) which the Canvas API does not expose.'
@@ -1056,13 +1179,13 @@
         }
       } else {
         const totalBytes = downloadable.reduce((s, f) => s + (f.size || 0), 0);
-        sendProgress(`Downloading ${downloadable.length} files (~${formatBytes(totalBytes)})…`);
+        sendProgress(`Downloading ${downloadable.length} files (~${formatBytes(totalBytes)})…`, { step: 'files', done: 0, total: downloadable.length, failed: 0, size: formatBytes(totalBytes) });
 
         let done = 0, failed = 0;
         await pMap(downloadable, CANVAS_AT_ONCE, async (file) => {
           const bytes = await downloadFileBinary(file, courseId);
           if (bytes) {
-            root.folder('Files').file(filePaths.get(file.id), bytes);
+            root.folder('Files').file(filePaths.get(file.id), bytes, { compression: 'STORE' });   // already compressed, mostly
             downloadedIds.add(file.id);
             const h = await sha256(bytes);
             if (h) hashes.set(file.id, h);
@@ -1070,8 +1193,11 @@
             failed++;
           }
           done++;
-          sendProgress(`Downloading files (${done}/${downloadable.length})${failed ? ` · ${failed} failed` : ''}…`);
+          sendProgress(`Downloading files (${done}/${downloadable.length})${failed ? ` · ${failed} failed` : ''}…`, { step: 'files', done, total: downloadable.length, failed });
         });
+        PROBLEMS.files_failed = failed;
+        // failures may be a sign-in that ran out part-way: ask Canvas who this is
+        if (failed) { PROBLEMS.saw401 = true; await stillSignedIn(); }
         console.log(
           `Simeon download summary: ${downloadedIds.size} ok, ${failed} failed, ` +
           `${restrictedFiles.length} access-restricted (listed only) of ${allFiles.length} total`
@@ -1091,13 +1217,17 @@
     if (externalList.length) {
       const externalResults = [];
       if (includeFiles) {
-        sendProgress(`Downloading ${externalList.length} external file(s)…`);
+        sendProgress(`Downloading ${externalList.length} external file(s)…`, { step: 'external', done: 0, total: externalList.length, failed: 0 });
         const extFolder = root.folder('Files').folder('External');
         const usedNames = new Set();
         let done = 0, failed = 0;
         await pMap(externalList, CANVAS_AT_ONCE, async (ef) => {
-          const data = await fetchExternal(ef.url);
-          let localPath = null;
+          let data = await fetchExternal(ef.url);
+          let localPath = null, signIn = false;
+          // a library's sign-in page (EZproxy, Shibboleth…) or an error page, not the reading itself
+          if (data && !looksRight(data.bytes, data.contentType, externalFileName(ef.url, ef.name, ''))) {
+            data = null; signIn = true; PROBLEMS.pages_instead_of_files++;
+          }
           if (data) {
             let fname = externalFileName(ef.url, ef.name, data.contentType);
             const dot = fname.lastIndexOf('.');
@@ -1106,15 +1236,16 @@
             let n = 1;
             while (usedNames.has(fname)) fname = `${stem} (${n++})${ext}`;
             usedNames.add(fname);
-            extFolder.file(fname, data.bytes);
+            extFolder.file(fname, data.bytes, { compression: 'STORE' });
             localPath = `External/${fname}`;
           } else {
             failed++;
           }
-          externalResults.push({ ...ef, localPath, ok: !!data });
+          externalResults.push({ ...ef, localPath, ok: !!data, signIn });
           done++;
-          sendProgress(`Downloading external files (${done}/${externalList.length})${failed ? ` · ${failed} failed` : ''}…`);
+          sendProgress(`Downloading external files (${done}/${externalList.length})${failed ? ` · ${failed} failed` : ''}…`, { step: 'external', done, total: externalList.length, failed });
         });
+        PROBLEMS.external_failed = failed;
         console.log(`Simeon external download summary: ${externalList.length - failed} ok, ${failed} failed of ${externalList.length}`);
       } else {
         externalList.forEach(ef => externalResults.push({ ...ef, ok: false }));
@@ -1144,8 +1275,10 @@
       gradingGroups: Array.isArray(groups) ? groups.length : 'failed', calendarEvents: Array.isArray(events) ? events.length : 'failed',
       teachers: TEACHERS.size, rubrics: assignments.filter(a => Array.isArray(a.rubric) && a.rubric.length).length, fingerprinted: hashes.size,
     });
-    root.file('course.json', JSON.stringify(courseJson(course, modules, allFiles, filePaths, fileModule, hashes, downloadedIds,
-      Array.isArray(events) ? events : [], Array.isArray(groups) ? groups : []), null, 2));
+    const problems = exportProblems(PROBLEMS);
+    if (problems) console.warn('Simeon export problems:', problems);
+    root.file('course.json', JSON.stringify({ ...courseJson(course, modules, allFiles, filePaths, fileModule, hashes, downloadedIds,
+      Array.isArray(events) ? events : [], Array.isArray(groups) ? groups : []), ...(problems ? { export_problems: problems } : {}) }, null, 2));
 
     if (!KEEP_NAMES) {
       // the names the engine takes out of every text (course_context/names.py), then deletes; a teacher's never counts as a student's
@@ -1153,17 +1286,36 @@
       root.file('_names.json', JSON.stringify({ lecturers: [...SEEN.lecturers], students: [...SEEN.students] }, null, 1));
     }
 
-    sendProgress('Creating ZIP…');
+    sendProgress('Creating ZIP…', { step: 'zip' });
     const blob = await zip.generateAsync({
       type: 'blob',
       compression: 'DEFLATE',
       compressionOptions: { level: 6 },
     });
 
-    sendProgress(`Downloading vault (${formatBytes(blob.size)})…`);
+    sendProgress(`Downloading vault (${formatBytes(blob.size)})…`, { step: 'save', size: formatBytes(blob.size) });
     triggerDownload(blob, `${vaultName}.zip`);
 
-    return { ok: true, name: course.name, file: `${vaultName}.zip` };
+    return { ok: true, name: course.name, file: `${vaultName}.zip`, problems };
+  }
+
+  // The problems worth telling the build and the student about, with a line in words; null when the export is whole.
+  // Lists Canvas hides (hidden) and access-restricted files are usual, so they're listed but don't count.
+  function exportProblems(p) {
+    const said = [];
+    p.lists_cut_short.forEach(l => said.push(`the ${l.list} list stopped at page ${l.page} (Canvas answered ${l.status})`));
+    p.lists_failed.forEach(l => said.push(`the ${l.list} list couldn't be read`));
+    if (p.pages_failed) said.push(`${p.pages_failed} page(s) couldn't be read`);
+    if (p.files_failed) said.push(`${p.files_failed} file(s) couldn't be downloaded`);
+    if (p.external_failed) said.push(`${p.external_failed} external file(s) couldn't be downloaded`);
+    if (p.pages_instead_of_files) said.push(`${p.pages_instead_of_files} of those downloads came back as a sign-in or error page, not the file`);
+    if (!said.length) return null;
+    return {
+      summary: `Part of the course is missing: ${said.join('; ')}.`,
+      lists_cut_short: p.lists_cut_short, lists_failed: p.lists_failed, pages_failed: p.pages_failed,
+      files_failed: p.files_failed, external_failed: p.external_failed, pages_instead_of_files: p.pages_instead_of_files,
+      files_restricted: p.files_restricted, hidden: p.hidden, modules_fetched_separately: p.modules_without_items,
+    };
   }
 
   // ── Simeon ─────────────────────────────────────────────────────────────────
@@ -1214,7 +1366,7 @@
         // Signed out, Canvas still serves its own login page — and every API call 401s.
         const me = await cfetch('/api/v1/users/self', { credentials: 'include' });
         if (!me.ok) return { ok: false, login: true, host: location.host,
-                             error: 'Sign in to Canvas, then try again.' };
+                             error: 'Sign in to Canvas, then try again.', code: 'login' };
         const courses = (await fetchCourses()).filter(c => c && c.id && c.name);
         const exams = await nextExams(courses.map(c => String(c.id))).catch(() => ({}));
         return {
@@ -1232,17 +1384,20 @@
 
     if (msg.type === 'SIMEON_EXPORT') {
       if (!/^\d+$/.test(String(msg.courseId))) {
-        sendResponse({ ok: false, error: 'That is not a Canvas course.' });
+        sendResponse({ ok: false, error: 'That is not a Canvas course.', code: 'notcourse' });
         return;
       }
       const tell = (kind, extra) => chrome.runtime.sendMessage(
         Object.assign({ type: 'SIMEON_EVENT', to: msg.replyTo, id: msg.id, kind }, extra)).catch(() => {});
-      generateMap(msg.courseId, text => tell('progress', { text }), { includeFiles: !!msg.includeFiles, keepNames: !!msg.keepNames })
-        .then(r => tell('done', { name: r.name, file: r.file }))
+      generateMap(msg.courseId, (text, step) => tell('progress', Object.assign({ text }, step || {})), { includeFiles: !!msg.includeFiles, keepNames: !!msg.keepNames })
+        .then(r => tell('done', { name: r.name, file: r.file, problems: r.problems || null,
+                                  ...(r.problems ? { text: r.problems.summary } : {}) }))
         .catch(e => {
           console.warn('Simeon export error:', e);
-          tell('error', { text: (e && e.message) || 'The export failed.' });
-        });
+          tell('error', { text: (e && e.message) || 'The export failed.', login: !!(e && e.login),
+                         code: (e && e.code) || '', status: (e && e.status) || 0 });
+        })
+        .finally(() => { PROBLEMS = null; });
       sendResponse({ ok: true, started: true });
       return;
     }

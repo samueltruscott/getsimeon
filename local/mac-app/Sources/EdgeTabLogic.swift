@@ -129,7 +129,7 @@ enum EdgeTabLogic {
     // MARK: - what it shows
 
     /// The card's rows: every plan, in the student's order, with the names they gave them; with `onlyLeft`,
-    /// only those with something still to do today (a finished plan never has).
+    /// only those with something still to do today (a finished plan never has, nor one your time gives no time today).
     static func plans(_ s: TodaySummary, onlyLeft: Bool, on date: String) -> [TodaySummary.Plan] {
         let order = s.order ?? []
         let sorted = s.plans.enumerated().sorted { a, b in
@@ -139,15 +139,16 @@ enum EdgeTabLogic {
         let named = sorted.map { p in
             guard let n = s.names?[p.id], !n.isEmpty else { return p }
             return TodaySummary.Plan(id: p.id, name: n, title: p.title, colour: p.colour, icon: p.icon, unit: p.unit, days: p.days,
-                                     exam: p.exam, today: p.today, next: p.next, studied: p.studied, finished: p.finished)
+                                     exam: p.exam, today: p.today, next: p.next, studied: p.studied, finished: p.finished, sched: p.sched)
         }
-        return onlyLeft ? named.filter { !$0.finished && !s.doneToday($0, on: date) } : named
+        return onlyLeft ? named.filter { s.waits($0, on: date) } : named
     }
 
-    /// Plans still with work today, and of how many (finished plans left out of both).
+    /// Plans done today, of those with work today: finished plans, and plans your time gives nothing today
+    /// (a day off), are in neither, as on the page (tdWaits) and the home screen.
     static func doneCount(_ s: TodaySummary, on date: String) -> (done: Int, of: Int) {
-        let live = s.plans.filter { !$0.finished }
-        return (live.filter { s.doneToday($0, on: date) }.count, live.count)
+        let today = s.plans.filter { !$0.finished && (s.doneToday($0, on: date) || s.waits($0, on: date)) }
+        return (today.filter { s.doneToday($0, on: date) }.count, today.count)
     }
 
     /// The dot: some plan still has work today.
@@ -183,9 +184,11 @@ enum EdgeTabLogic {
             .filter { $0 >= 0 }.min()
     }
 
-    /// Time to peek out: the setting's on, it's afternoon, nothing's been studied today, and it hasn't today.
+    /// Time to peek out: the setting's on, it's afternoon, nothing's been studied today, it hasn't today, and
+    /// today isn't a day off.
     static func nudgeDue(_ s: TodaySummary?, on date: String, hour: Int, nudged: String?) -> Bool {
         guard let s, hour >= 16, hour < 22, nudged != date, (s.dates[date] ?? 0) == 0 else { return false }
+        if date == s.date, s.goal?.goal == 0 { return false }
         return dot(s, on: date)
     }
 }

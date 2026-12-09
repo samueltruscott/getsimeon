@@ -20,7 +20,8 @@ SAME = {"Simeon", "BETA", "Claude Code", "Codex", "Auto", "English", "Svenska", 
 SHOWN = re.compile(r'(?:\bText|\bButton|\bLabel|\.help|\bTextField|\bSection|\bPicker|\bsegButton|\bdropCaption'
                    r'|\bsettingField|\bsettingText|\blabeledMenu|\bstep\(\s*[^,()]+,|title:|blurb:|action:'
                    r'|errorMessage\s*=|lastError\s*=|stageLabel\s*=|restoreNote\s*=|progress\s*=|\.failed|\.missing'
-                   r'|panel\.message\s*=)\s*\(?\s*"')
+                   r'|panel\.message\s*=|"error":(?:[^"\n\]]*\?)?|\bDeskProblem\(|\.why\s*\?\?|\.failure\(|Refused\(message:'
+                   r'|problems\.append\()\s*\(?\s*"')
 
 
 def string_at(src, i):

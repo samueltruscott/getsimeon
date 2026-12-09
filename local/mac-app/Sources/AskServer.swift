@@ -126,7 +126,7 @@ final class AskServer: ObservableObject {
             let firstLine = buf.prefix(200).split(separator: 13, maxSplits: 1).first.map { String(decoding: $0, as: UTF8.self) } ?? ""
             let limit = firstLine.hasPrefix("POST /desk/") ? Self.maxDesk : Self.maxBody
             if buf.count > limit {
-                self.send(conn, 413, ["error": "That is too much."], origin: nil)
+                self.send(conn, 413, ["error": tr("That is too much.", "Det är för mycket.", "Dat is te veel.")], origin: nil)
                 return
             }
             guard let headEnd = buf.range(of: Data("\r\n\r\n".utf8)) else {
@@ -135,7 +135,13 @@ final class AskServer: ObservableObject {
             }
             let head = String(decoding: buf[..<headEnd.lowerBound], as: UTF8.self)
             let body = buf[headEnd.upperBound...]
-            let want = Self.header(head, "content-length").flatMap(Int.init) ?? 0
+            let length = Self.header(head, "content-length")
+            let want = length.flatMap(Int.init) ?? 0
+            // a length that isn't one (negative, or not a number) is refused here: `prefix` of a negative length would stop the app
+            if want < 0 || (length != nil && Int(length!) == nil) {
+                self.send(conn, 400, ["error": tr("That isn't a request Simeon understands.", "Det är inte en förfrågan som Simeon förstår.", "Dat is geen verzoek dat Simeon begrijpt.")], origin: nil)
+                return
+            }
             if body.count < want, !done { self.read(conn, into: buf); return }
             Task { @MainActor in self.handle(conn, head: head, body: Data(body.prefix(want))) }
         }
@@ -165,7 +171,7 @@ final class AskServer: ObservableObject {
             return
         }
         guard allowed else {
-            send(conn, 403, ["error": "Not a Simeon page."], origin: nil)
+            send(conn, 403, ["error": tr("Not a Simeon page.", "Inte en Simeon-sida.", "Geen Simeon-pagina.")], origin: nil)
             return
         }
         // Beyond saying it's here (and telling an old shared page that plans aren't added any more), only the
@@ -173,21 +179,31 @@ final class AskServer: ObservableObject {
         // and one with no Origin gets no further either.
         let open = (method == "GET" && path.hasPrefix("/health")) || (method == "POST" && path.hasPrefix("/import"))
         guard open || PageKey.matches(Self.header(head, "x-simeon")) else {
-            send(conn, 403, ["error": "Not this Mac's Simeon page. Open it from the Simeon app."], origin: origin)
+            send(conn, 403, ["error": tr("Not this Mac's Simeon page. Open it from the Simeon app.", "Inte den här Macens Simeon-sida. Öppna den från Simeon-appen.", "Niet de Simeon-pagina van deze Mac. Open hem vanuit de Simeon-app.")], origin: origin)
             return
         }
         if method == "GET", path.hasPrefix("/health") {
-            let turnOn = turnOnReminders && remindersEnabled
-            if turnOn { turnOnReminders = false }
-            let turnOff = turnOffReminders
-            if turnOff { turnOffReminders = false; UserDefaults.standard.removeObject(forKey: "remindersEnabled") }
-            send(conn, 200, ["ok": true, "answered": answered, "ask": askEnabled, "chat": askEnabled, "files": askEnabled, "about": askEnabled, "think": askEnabled, "testMe": askEnabled, "cheatsheet": askEnabled, "calendar": askEnabled, "recap": askEnabled, "season": askEnabled,
+            // What only the student's own page may know (where the page is, so the account name; the one-time flags,
+            // which a stray request would use up; whether marks wait) only with its key: /health answers without one,
+            // to any page that sends the "null" origin (review I-5, as Windows' server::health).
+            let mine = PageKey.matches(Self.header(head, "x-simeon"))
+            var health: [String: Any] = ["ok": true, "answered": answered, "ask": askEnabled, "chat": askEnabled, "files": askEnabled, "about": askEnabled, "think": askEnabled, "testMe": askEnabled, "cheatsheet": askEnabled, "calendar": askEnabled, "recap": askEnabled, "season": askEnabled,
                              "reference": askEnabled && !simeonRoot.isEmpty,
                              "reminders": remindersEnabled, "backup": backupsEnabled,
-                             "turnOnReminders": turnOn, "turnOffReminders": turnOff, "restore": true, "delete": !simeonRoot.isEmpty,
-                             "marks": ChatMarks.waiting, "profile": true, "prefs": true, "time": true, "seasonShare": true, "remindShare": true, "restoreAsk": RestoreAsk.current != nil, "devices": true, "calendarSync": true, "calendarOn": CalendarSync.on, "fix": true,
+                             "turnOnReminders": false, "turnOffReminders": false, "restore": true, "delete": !simeonRoot.isEmpty,
+                             "marks": false, "profile": true, "prefs": true, "time": true, "seasonShare": true, "remindShare": true, "restoreAsk": RestoreAsk.current != nil, "devices": true, "calendarSync": true, "calendarOn": CalendarSync.on, "fix": true,
                              "desk": !simeonRoot.isEmpty, "deskDocs": Array(Desk.documents.keys).sorted()]
-                             .merging(Self.pageOnDisk(simeonRoot)) { a, _ in a }, origin: origin)
+            if mine {
+                let turnOn = turnOnReminders && remindersEnabled
+                if turnOn { turnOnReminders = false }
+                let turnOff = turnOffReminders
+                if turnOff { turnOffReminders = false; UserDefaults.standard.removeObject(forKey: "remindersEnabled") }
+                health["turnOnReminders"] = turnOn
+                health["turnOffReminders"] = turnOff
+                health["marks"] = ChatMarks.waiting
+                health.merge(Self.pageOnDisk(simeonRoot)) { _, b in b }
+            }
+            send(conn, 200, health, origin: origin)
             return
         }
         // Study reminders' settings, kept here too (RemindShare): set in the app's Settings or on the page, the newer winning.
@@ -253,7 +269,7 @@ final class AskServer: ObservableObject {
         // A shared plan's page (from before October 2026) asking to be added: plans aren't shared any more, since each is
         // built from the student's own course. Gone, and the old page shows this as it is.
         if method == "POST", path.hasPrefix("/import") {
-            send(conn, 410, ["error": "Simeon doesn't add shared plans any more."], origin: origin)
+            send(conn, 410, ["error": tr("Simeon doesn't add shared plans any more.", "Simeon lägger inte till delade planer längre.", "Simeon voegt geen gedeelde plannen meer toe.")], origin: origin)
             return
         }
         // Delete a plan: its page asked the student first. Its folder goes to the Bin and Simeon
@@ -262,7 +278,7 @@ final class AskServer: ObservableObject {
             let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
             let id = json["id"] as? String ?? ""
             guard !simeonRoot.isEmpty, id.range(of: #"^[A-Za-z0-9_-]{1,60}$"#, options: .regularExpression) != nil else {
-                send(conn, 400, ["error": "No such plan."], origin: origin)
+                send(conn, 400, ["error": tr("No such plan.", "Den planen finns inte.", "Dat plan bestaat niet.")], origin: origin)
                 return
             }
             let root = simeonRoot, py = pythonPath
@@ -281,7 +297,7 @@ final class AskServer: ObservableObject {
         if method == "POST", path.hasPrefix("/restore") {
             let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
             guard let got = try? Imports.receiveRestore(json) else {
-                send(conn, 400, ["error": "No plans came with it."], origin: origin)
+                send(conn, 400, ["error": tr("No plans came with it.", "Inga planer följde med.", "Er kwamen geen plannen mee.")], origin: origin)
                 return
             }
             NotificationCenter.default.post(name: Imports.restoring, object: got.file, userInfo: ["names": got.names])
@@ -320,7 +336,7 @@ final class AskServer: ObservableObject {
                 let key = json["key"] as? String ?? ""
                 guard let state = json["state"] as? [String: Any],
                       let data = try? JSONSerialization.data(withJSONObject: state) else {
-                    send(conn, 400, ["error": "No progress was sent."], origin: origin)
+                    send(conn, 400, ["error": tr("No progress was sent.", "Inga framsteg skickades.", "Er is geen voortgang verstuurd.")], origin: origin)
                     return
                 }
                 do {
@@ -336,7 +352,7 @@ final class AskServer: ObservableObject {
                     }
                     send(conn, 200, ["ok": true, "at": ISO8601DateFormatter().string(from: at)], origin: origin)
                 } catch {
-                    send(conn, 400, ["error": "That backup couldn't be kept (\(error))."], origin: origin)
+                    send(conn, 400, ["error": tr("That backup couldn't be kept (\(error)).", "Den säkerhetskopian kunde inte sparas (\(error)).", "Die back-up kon niet worden bewaard (\(error)).")], origin: origin)
                 }
                 return
             }
@@ -356,24 +372,24 @@ final class AskServer: ObservableObject {
         }
         // The Desk's files, kept in the plan's folder too (Desk.swift); and documents turned into PDFs for it
         if path.hasPrefix("/desk/") {
-            guard !simeonRoot.isEmpty else { send(conn, 404, ["error": "Simeon's folder isn't set."], origin: origin); return }
+            guard !simeonRoot.isEmpty else { send(conn, 404, ["error": tr("Simeon's folder isn't set.", "Simeons mapp är inte vald.", "De map van Simeon is niet ingesteld.")], origin: origin); return }
             let q = URLComponents(string: "http://x" + path)?.queryItems ?? []
             func item(_ k: String) -> String { q.first { $0.name == k }?.value ?? "" }
             let json = method == "POST" ? (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:] : [:]
             func bytes(_ k: String) -> Data? { (json[k] as? String).flatMap { Data(base64Encoded: $0) } }
             if method == "POST", path.hasPrefix("/desk/convert") {
-                guard let data = bytes("data") else { send(conn, 400, ["error": "No document was sent."], origin: origin); return }
+                guard let data = bytes("data") else { send(conn, 400, ["error": tr("No document was sent.", "Inget dokument skickades.", "Er is geen document verstuurd.")], origin: origin); return }
                 do { send(conn, 200, ["ok": true, "pdf": try Desk.pdf(from: data, ext: json["ext"] as? String ?? "").base64EncodedString()], origin: origin) }
-                catch { send(conn, 400, ["error": (error as? DeskProblem)?.why ?? "That document couldn't be read."], origin: origin) }
+                catch { send(conn, 400, ["error": (error as? DeskProblem)?.why ?? tr("That document couldn't be read.", "Dokumentet kunde inte läsas.", "Dat document kon niet worden gelezen.")], origin: origin) }
                 return
             }
             if method == "POST", path.hasPrefix("/desk/keep") {
-                guard let pdf = bytes("pdf") else { send(conn, 400, ["error": "No file was sent."], origin: origin); return }
+                guard let pdf = bytes("pdf") else { send(conn, 400, ["error": tr("No file was sent.", "Ingen fil skickades.", "Er is geen bestand verstuurd.")], origin: origin); return }
                 do {
                     try Desk.keep(simeonRoot: simeonRoot, plan: json["plan"] as? String ?? "", file: json["file"] as? String ?? "",
                                   name: json["name"] as? String ?? "", pdf: pdf, original: bytes("original"), originalName: json["originalName"] as? String)
                     send(conn, 200, ["ok": true], origin: origin)
-                } catch { send(conn, 400, ["error": (error as? DeskProblem)?.why ?? "That file couldn't be kept (\(error))."], origin: origin) }
+                } catch { send(conn, 400, ["error": (error as? DeskProblem)?.why ?? tr("That file couldn't be kept (\(error)).", "Filen kunde inte sparas (\(error)).", "Dat bestand kon niet worden bewaard (\(error)).")], origin: origin) }
                 return
             }
             if method == "GET", path.hasPrefix("/desk/file") {
@@ -404,7 +420,19 @@ final class AskServer: ObservableObject {
                 }
                 return
             }
-            let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+            // a body that isn't the page's list is refused, never read as an empty one (which would clear the calendar)
+            guard let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], json["events"] is [Any] else {
+                send(conn, 400, ["error": tr("That isn't a list of events.", "Det är inte en lista med händelser.", "Dat is geen lijst met afspraken.")], origin: origin)
+                return
+            }
+            // switched off (here, or in another browser), only the page's own switch turns it on again (`turnOn`): a tab
+            // that hasn't heard yet is refused, not obeyed, so the calendar never switches itself back on (H-10)
+            if !CalendarSync.on, json["turnOn"] as? Bool != true {
+                send(conn, 409, ["error": tr("Keeping your calendar up to date is switched off in Simeon.",
+                                             "Att hålla din kalender uppdaterad är avstängt i Simeon.",
+                                             "Je agenda bijhouden staat uit in Simeon."), "why": "off"], origin: origin)
+                return
+            }
             CalendarSync.shared.sync(json) { result, why in
                 Task { @MainActor in
                     if let why { self.send(conn, why == "denied" ? 403 : 500, ["error": CalendarSync.say(why), "why": why], origin: origin) }
@@ -416,7 +444,7 @@ final class AskServer: ObservableObject {
         // Study reminders: the page's finished list, to schedule (or /test, to show now)
         if method == "POST", path.hasPrefix("/reminders") {
             guard remindersEnabled else {
-                send(conn, 403, ["error": "Study reminders are off in the Simeon app's Settings."], origin: origin)
+                send(conn, 403, ["error": tr("Study reminders are off in the Simeon app's Settings.", "Studiepåminnelser är avstängda i Simeon-appens Inställningar.", "Studieherinneringen staan uit in de Instellingen van de Simeon-app.")], origin: origin)
                 return
             }
             let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
@@ -435,7 +463,7 @@ final class AskServer: ObservableObject {
             if path.hasPrefix("/fix/act") {
                 let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
                 guard let a = Check.Fix(rawValue: json["action"] as? String ?? "") else {
-                    send(conn, 400, ["error": "No such fix."], origin: origin); return
+                    send(conn, 400, ["error": tr("No such fix.", "Den lösningen finns inte.", "Die oplossing bestaat niet.")], origin: origin); return
                 }
                 if a == .install || a == .signIn {        // MenuAction.connection, by name (Menus.swift isn't in the tests' build)
                     NotificationCenter.default.post(name: Notification.Name("SimeonMenu"), object: "connection")
@@ -455,17 +483,17 @@ final class AskServer: ObservableObject {
         }
         let chat = path.hasPrefix("/chat")      // the board: a question about the whole course
         guard method == "POST", path.hasPrefix("/ask") || chat else {
-            send(conn, 404, ["error": "No such thing here."], origin: origin)
+            send(conn, 404, ["error": tr("No such thing here.", "Det finns inget sådant här.", "Zoiets is hier niet.")], origin: origin)
             return
         }
         guard askEnabled else {
-            send(conn, 403, ["error": "Answering questions is off in the Simeon app's Settings."], origin: origin)
+            send(conn, 403, ["error": tr("Answering questions is off in the Simeon app's Settings.", "Att svara på frågor är avstängt i Simeon-appens Inställningar.", "Vragen beantwoorden staat uit in de Instellingen van de Simeon-app.")], origin: origin)
             return
         }
         let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
         let question = (json["question"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty else {
-            send(conn, 400, ["error": chat ? "Nothing was asked." : "Nothing was highlighted."], origin: origin)
+            send(conn, 400, ["error": chat ? tr("Nothing was asked.", "Ingenting frågades.", "Er is niets gevraagd.") : tr("Nothing was highlighted.", "Ingenting markerades.", "Er is niets gemarkeerd.")], origin: origin)
             return
         }
         let who = assistant, custom = binPath
@@ -511,7 +539,7 @@ final class AskServer: ObservableObject {
                 if let image { try? FileManager.default.removeItem(atPath: image) }
                 forget()
                 await MainActor.run {
-                    self.send(conn, 503, ["error": "\(who.name) isn't installed on this Mac."], origin: origin)
+                    self.send(conn, 503, ["error": tr("\(who.name) isn't installed on this Mac.", "\(who.name) är inte installerat på den här Macen.", "\(who.name) is niet geïnstalleerd op deze Mac.")], origin: origin)
                 }
                 return
             }
@@ -521,7 +549,7 @@ final class AskServer: ObservableObject {
             // Nothing back, or it wouldn't start: often a copy that was updated or moved since it was found. Found
             // afresh (what Check everything does) and, if that's another copy or it gave nothing, asked once more.
             if case .failure(let why) = first, Self.worthAgain(why),
-               let again = who.find(custom: custom, fresh: true), again != bin || why.hasSuffix("gave nothing back.") {
+               let again = who.find(custom: custom, fresh: true), again != bin || why == Self.nothingBack(who.name) {
                 first = Self.run(bin: again, who: who, prompt: prompt, image: image, images: extra, limit: long ? 600 : Self.timeout)
             }
             let answer = first
@@ -1137,7 +1165,15 @@ final class AskServer: ObservableObject {
 
     /// A failure that asking again might mend: not one that only the student can (signed out, usage gone), nor a slow one.
     nonisolated static func worthAgain(_ why: String) -> Bool {
-        why.hasSuffix("gave nothing back.") || why.hasPrefix("Couldn't start")
+        Assistant.allCases.contains { why == nothingBack($0.name) || why.hasPrefix(couldntStart($0.name, "")) }
+    }
+
+    /// Those two, in the app's language (the page shows them as they are).
+    nonisolated static func nothingBack(_ name: String) -> String {
+        tr("\(name) gave nothing back.", "\(name) gav inget svar.", "\(name) gaf geen antwoord.")
+    }
+    nonisolated static func couldntStart(_ name: String, _ why: String) -> String {
+        tr("Couldn't start \(name): \(why)", "Kunde inte starta \(name): \(why)", "Kon \(name) niet starten: \(why)")
     }
 
     /// One prompt in, the answer out, with no tools and nothing to read (the home screen's chat
@@ -1157,21 +1193,78 @@ final class AskServer: ObservableObject {
         p.standardOutput = out
         p.standardError = err
         do { try p.run() } catch {
-            return .failure("Couldn't start \(who.name): \(error.localizedDescription)")
+            return .failure(couldntStart(who.name, error.localizedDescription))
         }
-        let deadline = Date().addingTimeInterval(limit)
-        let data = out.fileHandleForReading.readDataToEndOfFile()
+        // Both pipes are read at once, each on its own thread: an assistant that writes a lot of
+        // progress to stderr (Codex does) would otherwise fill that pipe and wait on it for ever,
+        // while Simeon waits on stdout. stderr keeps only its last 64 KB: the reason is at the end.
+        let pipes = Drained(out.fileHandleForReading, err.fileHandleForReading)
+        // …and the limit is kept: past it the assistant is stopped, then made to stop.
+        let lock = NSLock()
+        var stopped = false
+        let pid = p.processIdentifier
+        let killer = DispatchWorkItem {
+            lock.lock(); stopped = true; lock.unlock()
+            p.terminate()
+            DispatchQueue.global().asyncAfter(deadline: .now() + 3) { if p.isRunning { kill(pid, SIGKILL) } }
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + limit, execute: killer)
         p.waitUntilExit()
-        if Date() > deadline { return .failure("\(who.name) took too long.") }
+        killer.cancel()
+        // something it started may still hold the pipes open: wait a moment for them, not for ever
+        let (data, errData) = pipes.wait(upTo: 2)
+        lock.lock(); let tooLong = stopped; lock.unlock()
+        if tooLong { return .failure(tr("\(who.name) took too long.", "\(who.name) tog för lång tid.", "\(who.name) deed er te lang over.")) }
         let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         if p.terminationStatus != 0 || text.isEmpty {
-            let e = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            let e = String(decoding: errData, as: UTF8.self)
             if Assistant.signedOut(e + " " + text) {
-                return .failure("\(who.name) isn't signed in. Open the Simeon Mac app and sign in.")
+                return .failure(tr("\(who.name) isn't signed in. Open the Simeon Mac app and sign in.", "\(who.name) är inte inloggat. Öppna Simeon-appen på Macen och logga in.", "\(who.name) is niet ingelogd. Open de Simeon-app op je Mac en log in."))
             }
-            return .failure(e.isEmpty ? "\(who.name) gave nothing back." : String(e.prefix(300)))
+            return .failure(e.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nothingBack(who.name) : lastWords(e))
         }
         return .success(text)
+    }
+
+    /// What an assistant said last, up to 300 characters: why it stopped is at the end, after
+    /// Codex's banner (its version, folder and model), which comes first.
+    nonisolated static func lastWords(_ e: String, max: Int = 300) -> String {
+        let lines = e.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        var kept: [String] = []
+        var size = 0
+        for l in lines.reversed() {
+            if kept.isEmpty, l.count > max { return String(l.suffix(max)) }
+            if size + l.count + (kept.isEmpty ? 0 : 1) > max { break }
+            kept.insert(l, at: 0); size += l.count + (kept.count > 1 ? 1 : 0)
+        }
+        return kept.joined(separator: "\n")
+    }
+
+    /// A process's stdout and stderr, each read to its end on a thread of its own; stderr keeps its last `tail` bytes.
+    nonisolated final class Drained: @unchecked Sendable {
+        private let lock = NSLock()
+        private var out = Data(), err = Data()
+        private let done = DispatchGroup()
+        init(_ o: FileHandle, _ e: FileHandle, tail: Int = 64 * 1024) {
+            for (h, isErr) in [(o, false), (e, true)] {
+                done.enter()
+                DispatchQueue.global().async { [self] in
+                    while true {
+                        let chunk = h.availableData
+                        if chunk.isEmpty { break }
+                        lock.lock()
+                        if isErr { err.append(chunk); if err.count > tail { err = Data(err.suffix(tail)) } } else { out.append(chunk) }
+                        lock.unlock()
+                    }
+                    done.leave()
+                }
+            }
+        }
+        func wait(upTo seconds: TimeInterval) -> (Data, Data) {
+            _ = done.wait(timeout: .now() + seconds)
+            lock.lock(); defer { lock.unlock() }
+            return (out, err)
+        }
     }
 
     // MARK: - replies

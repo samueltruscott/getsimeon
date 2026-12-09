@@ -29,6 +29,8 @@ import zipfile
 from datetime import date
 from pathlib import Path
 
+from .utils import linked
+
 FORMAT = 1
 # The one line an export writes differently every time, whatever the course did.
 VOLATILE = re.compile(r"(?m)^created: .*\n")
@@ -122,7 +124,8 @@ def _walk(src: Path):
                 yield n[len(root):], z.read(n)
         return
     if src.is_dir():
-        paths = [p for p in src.rglob("*") if p.is_file() and not _junk(p.relative_to(src).as_posix())]
+        paths = [p for p in src.rglob("*") if p.is_file() and not linked(p, src)
+                 and not _junk(p.relative_to(src).as_posix())]
         rels = [p.relative_to(src).as_posix() for p in paths]   # as a zip names them, on Windows too
         root = _common_root(rels)
         for p, rel in zip(paths, rels):

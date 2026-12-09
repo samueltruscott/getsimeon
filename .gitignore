@@ -64,3 +64,4 @@ desktop/src-tauri/resources/python/*
 brand/poster/ideas/
 # the Desk's files, kept in the plan's folder by the Mac app (Desk.swift): the student's own, on this Mac only
 src/subjects/*/desk/
+src/subjects/*/build/

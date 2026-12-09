@@ -1,10 +1,11 @@
 //! Simeon's own Python: the engine (course_context), build_app.py, import_plan.py, versions.py.
 //!
-//! The build procedures name it `local/.venv/bin/python` (and allow exactly that command), so on
+//! The build procedures name it `local/.venv/bin/python` (and allow exactly that command: no other Python, review S4-2), so on
 //! Windows, where a venv keeps it in `Scripts\python.exe`, the app makes `local\.venv\bin` too: a
 //! junction to `Scripts`. Git Bash and PowerShell both run `local/.venv/bin/python` from it, and
 //! the skills stay one text for both. (desktop/WINDOWS.md)
 
+use crate::lang::tr;
 use crate::proc;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -81,8 +82,8 @@ fn windows_pythons() -> Vec<PathBuf> {
 pub fn ensure_venv(root: &Path) -> Result<(), String> {
     let venv = root.join("local").join(".venv");
     if !venv_python(root).is_file() {
-        let py = system_python().ok_or_else(|| "No Python found. Install Python 3 first.".to_string())?;
-        let r = proc::capture(&py, &["-m", "venv", &venv.to_string_lossy()], Duration::from_secs(300)).ok_or("Python wouldn't run.")?;
+        let py = system_python().ok_or_else(|| tr("No Python found. Install Python 3 first.", "Ingen Python hittades. Installera Python 3 först.", "Geen Python gevonden. Installeer eerst Python 3."))?;
+        let r = proc::capture(&py, &["-m", "venv", &venv.to_string_lossy()], Duration::from_secs(300)).ok_or_else(|| tr("Python wouldn't run.", "Python startade inte.", "Python wilde niet starten."))?;
         if r.status != 0 {
             return Err(last_line(&r.err));
         }
@@ -97,7 +98,7 @@ pub fn ensure_venv(root: &Path) -> Result<(), String> {
     let want = std::fs::read_to_string(&req).unwrap_or_default();
     if !want.is_empty() && std::fs::read_to_string(&stamp).unwrap_or_default() != want {
         let r = proc::capture(&venv_python(root), &["-m", "pip", "install", "-q", "-r", &req.to_string_lossy()], Duration::from_secs(1200))
-            .ok_or("pip wouldn't run.")?;
+            .ok_or_else(|| tr("pip wouldn't run.", "pip startade inte.", "pip wilde niet starten."))?;
         if r.status != 0 {
             return Err(last_line(&r.err));
         }
@@ -161,18 +162,18 @@ pub struct Ran {
 /// One of Simeon's scripts, in the Simeon folder.
 pub fn run(root: &Path, script: &str, args: &[&str], timeout: Duration) -> Ran {
     let Some(py) = python(root) else {
-        return Ran { ok: false, out: String::new(), err: "No Python found.".into() };
+        return Ran { ok: false, out: String::new(), err: tr("No Python found.", "Ingen Python hittades.", "Geen Python gevonden.") };
     };
     let mut c = proc::command_for(&py);
     c.current_dir(root).arg(script).args(args).env("PATH", proc::path()).env("PYTHONIOENCODING", "utf-8").env("PYTHONUTF8", "1");
     c.stdin(std::process::Stdio::null());
     match spawn_wait(c, timeout) {
         Some((code, out, err)) => Ran { ok: code == 0, out, err },
-        None => Ran { ok: false, out: String::new(), err: "Couldn't run Python.".into() },
+        None => Ran { ok: false, out: String::new(), err: tr("Couldn't run Python.", "Kunde inte köra Python.", "Kon Python niet uitvoeren.") },
     }
 }
 
-fn spawn_wait(mut c: std::process::Command, timeout: Duration) -> Option<(i32, String, String)> {
+pub(crate) fn spawn_wait(mut c: std::process::Command, timeout: Duration) -> Option<(i32, String, String)> {
     c.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     let child = c.spawn().ok()?;
     let start = std::time::Instant::now();
@@ -186,7 +187,7 @@ fn spawn_wait(mut c: std::process::Command, timeout: Duration) -> Option<(i32, S
             return Some((o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into(), String::from_utf8_lossy(&o.stderr).into()));
         }
         if start.elapsed() > timeout {
-            return Some((-9, String::new(), "took too long".into()));
+            return Some((-9, String::new(), tr("took too long", "tog för lång tid", "duurde te lang")));
         }
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -208,7 +209,6 @@ pub fn last_line(s: &str) -> String {
 
 /// Deletes a plan: its folder to the Bin, then Simeon rebuilt without it; put back if that fails.
 pub fn delete_plan(root: &Path, id: &str) -> Result<(), String> {
-    use crate::lang::tr;
     let r = run(root, "src/import_plan.py", &["where", id], Duration::from_secs(60));
     let line = r.out.lines().last().unwrap_or("").to_string();
     let v: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();

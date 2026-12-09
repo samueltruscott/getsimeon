@@ -2,13 +2,15 @@
 // first, a few mistakes with their causes, one topic you can explain; a streak with a
 // day off let off, mixed marks, a goal), the exam is always a few weeks ahead, and a returning visitor's own saves are
 // left alone. A normal build never does any of it.
+require('./sandbox');   // SIMEON_DATA_DIR in a temp folder: no build here touches the real Simeon folder
+require('./clock').pinDay(14);   // whatever the date, an afternoon: never late evening, across midnight or a clock change (M-4)
 const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync } = require('child_process');
 let fails = 0, passes = 0;
 const ok = (l, c, d) => { c ? passes++ : fails++; console.log(`  ${c ? 'PASS' : 'FAIL'}  ${l}${d ? '  → ' + d : ''}`); };
 
 const ROOT = path.join(__dirname, '..');
 const subject = (JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'deploy.json'), 'utf8')).demo || [])[0];
-if(!subject || !fs.existsSync(path.join(ROOT, 'src', 'subjects', subject))){ console.log('  (no demo plan in this copy: nothing to check)'); process.exit(0); }
+if(!subject || !fs.existsSync(path.join(ROOT, 'src', 'subjects', subject))){ require('./skip')('no demo plan in this copy'); }
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'simeon-demo-'));
 const build = demo => { const out = path.join(tmp, demo ? 'demo.html' : 'plain.html');
   execFileSync('python3', [path.join(ROOT, 'src', 'build_app.py'), '--subjects', subject, '--out', out, ...(demo ? ['--demo'] : [])], {stdio: 'ignore'});
@@ -32,7 +34,7 @@ function load(js, store, search, width){
   };
   const names = Object.keys(env);
   return new Function(...names, js + `
-    return { S: () => S, C, CS, save, miniAuto, tourStart, TOUR, gated: () => gated, streakOf, studyLog, sinceExport, timeOf, isoNow, examDateOf, miniToday, miniGeo, miniPaint, miniQuick, todayDay, goalLog, streakRule, MINI, PHONE, KEY, dpGeo, dpMake, DP, progressMerge, DEMO_FRAME };`)(...names.map(n => env[n]));
+    return { doc: document, goalRun, S: () => S, C, CS, save, miniAuto, tourStart, TOUR, gated: () => gated, streakOf, studyLog, sinceExport, timeOf, isoNow, examDateOf, miniToday, miniGeo, miniPaint, miniQuick, todayDay, goalLog, streakRule, MINI, PHONE, KEY, dpGeo, dpMake, DP, progressMerge, DEMO_FRAME };`)(...names.map(n => env[n]));
 }
 
 const demo = build(true), plain = build(false);
@@ -58,7 +60,8 @@ ok('…a didn\'t know it among them', marked.some(id => (R[id].why || []).includ
 ok('one topic tested with Simeon: Can explain it shows', (() => { const ex = A.CS().ex || {}, t = Object.keys(ex)[0];
   return t && ex[t].v === 'yes' && (c.topics || {})[t] !== undefined; })());
 ok('the demo plan has kinds, so What this exam rewards shows', c.questions.filter(q => q.year !== 'Practice').every(q => q.kind));
-ok('a goal of half an hour a day', A.timeOf() && A.timeOf().hours === 0.5);
+ok('a goal in whole hours that the plan fits in (never Doesn\'t fit)', (() => { const t = A.timeOf(), g = A.goalRun();
+  return t && Number.isInteger(t.hours) && g.ps.every(p => p.state !== 'short' && p.state !== 'nodays'); })(), JSON.stringify(A.timeOf()));
 ok('focus blocks', A.S().pomCount > 0);
 ok('no nudge to back up a week that isn\'t theirs', A.sinceExport() === 0, A.sinceExport());
 const away = Math.round((new Date(A.examDateOf(c) + 'T12:00:00') - new Date(A.isoNow() + 'T12:00:00')) / 864e5);
@@ -74,13 +77,24 @@ ok('…and the streak', mk.streak === 7, mk.streak);
 const g = A.miniGeo(450);
 ok('his tab is on the left edge (the phone has the right), 62% of the way up', !g.right && g.tab.x === 0 && Math.abs((g.tab.y + g.tab.h / 2) - 0.38 * 800) < 1, JSON.stringify(g.tab));
 ok('…and his card opens from it, against the same edge', g.card.x === 0 && g.card.y <= g.tab.y && g.card.y + g.card.h >= g.tab.y + g.tab.h);
+{ const side = A.doc.getElementById('side'), was = side.getBoundingClientRect;
+  side.getBoundingClientRect = () => ({left: 0, right: 235, width: 235, top: 0, bottom: 800, height: 800});
+  const gs = A.miniGeo(450);
+  ok('with the sidebar there, his tab rests against its edge, not over its icons; the card still opens from the window\'s edge (P-2)', gs.tab.x === 235 && gs.card.x === 0, JSON.stringify(gs.tab));
+  A.S().dphone = {side: 'left', place: 1, tucked: true};
+  const dl = A.dpGeo();
+  ok('…and the phone tucked on his side stays clear of him', Math.abs(dl.x + 417 * dl.k - (235 + 46 + 8) - 44) < 0.01, JSON.stringify(dl));
+  delete A.S().dphone;
+  side.getBoundingClientRect = () => ({left: -240, right: -6, width: 234, top: 0, bottom: 800, height: 800});
+  ok('…a sidebar slid out of view counts for nothing', A.miniGeo(450).tab.x === 0);
+  side.getBoundingClientRect = was; }
 A.S().mini = {side: 'right', place: 0.95};
 const gl = A.miniGeo(450);
 ok('dragged to the right near the top: there, and the card kept on the window', gl.right && gl.tab.x + gl.tab.w === 1280 && gl.card.x + gl.card.w === 1280 && gl.card.y >= 14 && gl.tab.y >= 14, JSON.stringify(gl.tab));
 delete A.S().mini;
 ok('a page with no real window to draw on is left alone', (A.miniPaint(), !A.MINI.el));
 
-ok('half an hour\'s goal, a quarter of an hour of it today', Math.round((A.goalLog(c)[A.isoNow()] || {}).m) === 15, JSON.stringify(A.goalLog(c)[A.isoNow()]));
+ok('a quarter of an hour of the goal today', Math.round((A.goalLog(c)[A.isoNow()] || {}).m) === 15, JSON.stringify(A.goalLog(c)[A.isoNow()]));
 ok('today is the seventh day, not a finished one', A.todayDay() === c.plan[6].day, A.todayDay());
 
 // ---- Ask Simeon, on miniSimeon's card ----
@@ -98,6 +112,8 @@ r = ans('what is the meaning of life');
 ok('anything else: it\'s a demo, and where to get Simeon', /demo/.test(r.html) && /#download/.test(r.html) && !r.links.length);
 
 // ---- the phone, floating over the page ----
+ok('in a window with no room beside the page (1280) the phone starts tucked at the side, over nothing', A.dpGeo().x === 1280 - 44, A.dpGeo().x);
+A.S().dphone = {side: 'right', place: 0.5, tucked: false};
 const dg = A.dpGeo();
 ok('the phone: on the right, miniSimeon on the left, scaled to fit the window\'s height', Math.abs(dg.x + dg.w - (1280 - 20)) < 0.01 && dg.h <= 800 - 64 - 20 + 0.01 && dg.k < 1 && dg.y >= 64, JSON.stringify(dg));
 A.S().dphone = {side: 'right', place: 0.5, tucked: true};

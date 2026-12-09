@@ -34,6 +34,15 @@ fn valid(plan: &str) -> bool {
     !plan.is_empty() && plan.len() <= 64 && plan.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
+/// Whether any plan has a course library. This app can look in one (Reference the course) but can't make one: that is
+/// the Mac app's Make a course library. So it tells the page it can reference only when there is one to look in,
+/// or the page would offer a "Make a course library…" that goes nowhere here.
+pub fn any(root: &Path) -> bool {
+    std::fs::read_dir(root.join("src").join("subjects"))
+        .map(|d| d.flatten().any(|e| e.path().join("library").join("library.json").is_file()))
+        .unwrap_or(false)
+}
+
 impl Library {
     pub fn load(root: &Path, plan: &str) -> Option<Library> {
         if !valid(plan) {
@@ -206,6 +215,9 @@ mod tests {
         std::fs::write(dir.join("src/subjects/be999_2/subject.json"), r#"{"id": "be999-2"}"#).unwrap();
         std::fs::rename(&lib, dir.join("src/subjects/be999_2/library")).unwrap();
         assert!(lookup(&json!({"plan": "be999-2", "question": "what is working capital?"}), &dir).is_some());
+        assert!(any(&dir), "a plan with a library");
+        std::fs::remove_dir_all(dir.join("src/subjects/be999_2/library")).unwrap();
+        assert!(!any(&dir), "no library: the page isn't told it can reference");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

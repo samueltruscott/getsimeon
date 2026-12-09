@@ -1,5 +1,6 @@
 // Simeon with no subjects — what a new copy looks like before its first /build-subject —
 // and with only some of them. Builds into a temp folder; Simeon.html is left alone.
+require('./sandbox');   // SIMEON_DATA_DIR in a temp folder: no build here touches the real Simeon folder
 const fs = require('fs'), os = require('os'), path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 

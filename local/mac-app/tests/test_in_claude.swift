@@ -76,5 +76,15 @@ setenv("SIMEON_HOME", bare, 1)
 check("with neither on the Mac, nothing is set up", SimeonInClaude.install(claude: nil, codex: nil).isEmpty
       && !fm.fileExists(atPath: bare + "/.claude.json") && !fm.fileExists(atPath: bare + "/.codex"))
 
+forgetOwnDefaults()
 print(fails == 0 ? "All passed." : "\(fails) failed.")
 exit(fails == 0 ? 0 : 1)
+
+// UserDefaults.standard, which the app's code uses, is this binary's own settings domain: forgotten, so no
+// ~/Library/Preferences/<name>.plist is left behind (run.plist and harness.plist were, before the binaries had these names)
+func forgetOwnDefaults() {
+    let me = ProcessInfo.processInfo.processName
+    UserDefaults.standard.removePersistentDomain(forName: me)
+    CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
+    try? FileManager.default.removeItem(atPath: NSHomeDirectory() + "/Library/Preferences/\(me).plist")
+}

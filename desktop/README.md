@@ -33,6 +33,19 @@ src-tauri/             the Rust core
   src/awake.rs         keeping the computer awake during a job
   src/store.rs         settings.json and the app's own folder; finding the Simeon folder
   src/lang.rs          English, Swedish, Dutch
+  src/install.rs       Install and sign in, with no PowerShell or Terminal window (InstallRun.swift)
+  src/checks.rs        Check everything, under AI connection (Checks.swift)
+  src/setup.rs         setting up Simeon's folder on a computer without the Mac installer
+  src/proc.rs          running other programs with a PATH that finds them, no console window flashing up
+  src/updates.rs       updating itself (Updates.swift)
+  src/counts.rs        anonymous counts, only if the student says yes (Counts.swift)
+  src/reminders.rs     study reminders, sent for the page (Reminders.swift)
+  src/time_share.rs, season_share.rs, remind_share.rs   your time, this exam season and reminders' settings,
+                       kept by the app too (TimeShare, SeasonShare, RemindShare in Today.swift)
+  src/desk.rs          the Desk's files, kept in the plan's folder too (Desk.swift)
+  src/imports.rs       plans back from a recovery code (Imports.swift)
+  src/versions.rs      a plan's versions, the app's half (Versions.swift)
+  src/library.rs       a plan's course library, searched for Ask Simeon (CourseIndex.swift)
   scripts/canvas-bridge.js   mapper.js's chrome.* stand-in, through Tauri
   capabilities/        what each window may call: the app's window everything, Canvas only canvas_message,
                        miniSimeon today, its own window and a few of its settings
@@ -91,7 +104,8 @@ Done (Phase 3 of the plan, and the start of 4):
 - Continue building after usage runs out (checkpoints in `.simeon-tmp/builds/<id>`, kept across quitting)
 - the loopback server: /health, /ask, /chat (with files, learn mode, graphs), cheat sheets, marking photos and
   typed answers, /backup, /prefs, /profile, /delete
-- Settings: General, Appearance, Connection (Install and sign in, Recheck, the command to copy), Advanced
+- Settings: Your time, General, How Simeon looks, miniSimeon, AI connection (Install and sign in, Recheck, the command
+  to copy), Canvas, Reminders & backups, Privacy, Advanced (`settingsSections` in `ui/app.js`)
 - Canvas export in its own window, with mapper.js unchanged (checked on a Mac against a test site; not yet
   against a real Canvas)
 - keeping awake while a job runs; Claude Code found wherever it's installed, the Claude app's own copy included
@@ -115,6 +129,8 @@ and the repository holds no signing secrets, so someone who got into the account
 A debug build or the test copy never updates.
 
 Not yet:
+- **Lecture by lecture** and **making a course library**: the Mac app's builds only (a library made on a Mac is
+  still searched here, `library.rs`).
 - **reminders after quitting**: they come while Simeon is running (in the tray counts), not once he's quit.
 - **code signing** (Authenticode): a certificate has to be bought. Until then the installer is signed only for
   Simeon's own updater, and Windows may warn about an unknown publisher the first time it's run.

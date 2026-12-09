@@ -28,9 +28,14 @@ enum JobClock {
         return 0.95 * (1 - exp(-2.25 * elapsed / estimate))
     }
 
-    /// "About 12 minutes left", from the estimate; once past it, "Nearly there…".
+    /// "About 12 minutes left", from the estimate; once past it, "Nearly there…"; and well past it, how long it has
+    /// been going, rather than "Nearly there…" for an hour (review X1-8).
     static func remaining(elapsed: TimeInterval, estimate: TimeInterval) -> String {
         let left = estimate - elapsed
+        if left < -10 * 60 {
+            let m = Int(elapsed / 60)
+            return tr("Taking longer than usual: \(m) minutes so far", "Tar längre tid än vanligt: \(m) minuter hittills", "Duurt langer dan gewoonlijk: al \(m) minuten")
+        }
         if left < 45 { return tr("Nearly there…", "Snart klart…", "Bijna klaar…") }
         let m = Int((left / 60).rounded())
         return m <= 1 ? tr("About a minute left", "Ungefär en minut kvar", "Nog ongeveer een minuut")

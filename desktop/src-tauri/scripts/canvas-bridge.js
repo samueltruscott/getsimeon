@@ -30,7 +30,9 @@
         return;
       }
       if (msg && msg.type === 'SIMEON_EVENT') {
-        post({ kind: msg.kind, text: msg.text || '', name: msg.name || '', file: msg.file || '' });
+        // all of it: its step or code with their numbers (worded in the app), and a done's problems (review D-2)
+        const { type, to, id, ...said } = msg;
+        post(Object.assign({ text: '', name: '', file: '' }, said, { kind: msg.kind }));
       }
       return Promise.resolve();
     },

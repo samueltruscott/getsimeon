@@ -37,7 +37,8 @@ Claude Code is found in this order:
 3. the copy the Claude desktop app keeps
 
 Run by itself, the desktop app's copy needs its own sign-in, once. The pill in the top right
-shows the status (`claude auth status`), and **Sign in…** opens Terminal on `claude auth login`.
+shows the status (`claude auth status`), and **Install and sign in** (`InstallGuide.swift`, `InstallRun.swift`) runs the
+official installer and then the sign-in inside Simeon, with Terminal only as the fallback.
 
 The app never imports Python. It runs `python -m course_context build --progress json …`
 and reads the line-by-line JSON progress, so the engine and the window stay separate.
@@ -87,20 +88,26 @@ flashcards' plan list, and Claude Code or ChatGPT Codex following the skills.
 
 The engine's location defaults to `local/` in this repo. The app finds it from where it
 was built, so it follows the repo if the repo moves. The interpreter and folders can be
-changed in **Settings** and **Output folder**, and persist via `@AppStorage`.
+changed in **Settings → Advanced** (Simeon folder, Python, working dir) and the Local model card's
+**Output settings** (Save vaults to), and persist via `@AppStorage`.
 
 ## Files
+
+The sources are all in `Sources/` (about sixty files, one per part of the app). A few to start from:
 
 | File | Role |
 |------|------|
 | `Sources/CourseContextApp.swift` | `@main` app entry (hidden title bar, default size) |
-| `Sources/ContentView.swift` | the window: the four steps, progress, log, popovers |
+| `Sources/ContentView.swift` | the window: home, build, Settings' panes, progress, log, popovers |
 | `Sources/Theme.swift` | Simeon's palette and type, card and button styles |
 | `Sources/SimeonSprite.swift` | Simeon, drawn pixel by pixel. **Generated** by `src/make_icon.py` |
+| `Sources/Assistant.swift` | Claude Code or ChatGPT Codex: finding it, its sign-in, running it and reading its output |
+| `Sources/BuildRunner.swift` | runs `/build-subject` (or hands Codex the skill) and turns its steps into progress |
+| `Sources/InstallGuide.swift` / `InstallRun.swift` | Install and sign in |
 | `Sources/EngineRunner.swift` | runs the local build, parses its JSON progress |
-| `Sources/ClaudeCode.swift` | finds Claude Code and checks its sign-in; runs `/build-subject` and parses its stream-json |
 | `Sources/OllamaStatus.swift` | preflight via `check --json` + `models --json` |
 | `Sources/Models.swift` | decoded events, defaults, short-command runner |
+| `Sources/SettingsSearch.swift` / `Settings.swift` | Settings' sections (`SettingsTab`), its sidebar and search |
 | `Package.swift` / `build.sh` | SwiftPM build and `.app` assembly |
 | `project.yml` | optional XcodeGen spec |
 
@@ -119,14 +126,14 @@ It checks:
 
 ## Which assistant
 
-**Settings → Connection**: **Claude Code** or **ChatGPT Codex**. Everyone brings their own
+**Settings → AI connection**: **Claude Code** or **ChatGPT Codex**. Everyone brings their own
 subscription — Claude Code runs on a Claude account, ChatGPT Codex on a ChatGPT one — and the
 choice covers both jobs the app does, building a plan and answering a question.
 
-Connecting is in the same place as choosing, under the picker: a status dot, **Sign in…**
-when the CLI is there but signed out, a recheck button, and how to install it when it is
-not there at all. Sign in… opens Terminal on that CLI's own login command and finishes in
-the browser — once. The pill on the build screen says the same thing for when you are
+Connecting is in the same place as choosing, under the picker: a status dot, **Install and sign in**
+(or **Sign in…** when the CLI is there but signed out) and a recheck button. Install and sign in runs
+the official installer inside Simeon, then the CLI's own login, which finishes in the browser, once;
+Terminal, with the same command to copy, is only the fallback. The pill on the build screen says the same thing for when you are
 already on that screen, and the welcome screen shows a line only when something is
 actually wrong, so there is nothing to read when it is all working.
 

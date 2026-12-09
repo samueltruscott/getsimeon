@@ -2,7 +2,7 @@
 name: build-subject-with-notes
 description: Build a new Simeon subject from a Canvas course export together with the student's own notes — usually one Google Doc per course, downloaded as Word (.docx) or Markdown, with a tab or heading per lecture. Everything /build-subject does, plus reading the notes, using them to weight the plan (what the lecturer flagged, what the student struggled with, which lectures have no notes), and saving them into the subject so Simeon can show them, link them from each day and put them on the course map. Use when a subject is to be built and notes are attached; without notes, use /build-subject.
 argument-hint: "<export .zip or folder> --notes <notes file> [exam date, and anything to emphasise]"
-allowed-tools: Read, Write, Edit, Glob, Grep, Bash(python3:*), Bash(node:*), Bash(local/.venv/bin/python:*), Bash(ls:*), Bash(mkdir:*), Bash(unzip:*)
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash(node tests/test_subjects.js:*), Bash(node tests/test_empty.js:*), Bash(node tests/test_app.js:*), Bash(node --version), Bash(local/.venv/bin/python:*), Bash(ls:*), Bash(mkdir:*), Bash(unzip:*)
 ---
 
 # Build a Simeon subject, with the student's notes
@@ -37,7 +37,8 @@ print exactly this line:
 | 8 | `SIMEON STEP 8/9 — Building Simeon and running the checks` |
 | 9 | `SIMEON STEP 9/9 — Done` |
 
-Steps 1, 3–6 and 8 are build-subject's steps 1–7 as written. The rest are below.
+Steps 1, 3–6 and 8 are build-subject's steps 1, 2–5 and 7 as written. Step 7 is build-subject's step 6 plus the notes,
+and step 9 is its step 8 (the report); those and step 2 are below.
 
 **The student's goal**, when the prompt gives it (their aim, their words, their time and this course's time in
 total), works exactly as build-subject's **Your goal** section says, in step 4 here: it goes in `PROGRESS.md`, limits

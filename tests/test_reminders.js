@@ -3,12 +3,15 @@
 // Runs on Simeon.html with whatever plans are in it; the app's half is in
 // local/mac-app/tests (test_ask_server.swift).
 const fs = require('fs'), path = require('path');
+// The checks are written around Monday 5 October 2026, 09:00 (MON below), and the page reads the clock too ("studied
+// today", the schedule from today): so the clock is that Monday morning, whatever day the suite runs (review M-4).
+require('./clock').pin(new Date(2026, 9, 5, 9, 0));
 
 let fails = 0;
 const ok = (l, c, d) => { if (c) console.log(`  PASS  ${l}${d ? '  → ' + d : ''}`);
   else { fails++; console.log(`  FAIL  ${l}${d ? '  → ' + d : ''}`); } };
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'Simeon.html'), 'utf8');
+const html = fs.readFileSync(require('./page')(), 'utf8');
 const js = html.match(/<script>\n([\s\S]*)<\/script>/)[1];
 
 // just enough of a browser, with fetch, timers and Notification recorded
@@ -41,7 +44,7 @@ const A = new Function(...Object.keys(sandbox), js + `;return { DATA, S, C, CS, 
   remCard, remPlanCard, vSettings, remWhere, remLine, remArm, remFire, remTest, remSet, remDay, remTime, remBrowserStatus, save,
   setView: v => { view = v; } };`)(...Object.values(sandbox));
 
-if (!A.DATA.courses.length) { console.log('No plans in Simeon.html: nothing to remind about. Skipped.'); process.exit(0); }
+if (!A.DATA.courses.length) { require('./skip')('no plans in this Simeon.html, nothing to remind about'); }
 const [c1, c2] = A.DATA.courses;
 A.S.hidden = [];
 // there's always a time now (1.5 h a plan, assumed), and on it the schedule chooses the days: the reminder rule's own days
@@ -122,7 +125,9 @@ p1.mode = 'usual';
 {
   const was = A.S.time, wasEx = c1.examDate;
   const NOW = new Date(), iso = d => A.remIso(d), day = k => new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + k);   // the schedule runs from today
-  c1.examDate = iso(day(30)); inAll();
+  // c1 alone on the schedule: another plan with an earlier exam would take the whole hour first (review: a plan with an
+  // exam two weeks off left c1 no time today or tomorrow), and this block is about c1's reminders, not the sharing
+  c1.examDate = iso(day(30)); A.S.courses[c1.id].goal = { aim: 'good', at: 'y' };
   A.S.time = { hours: 1, weekend: null, off: [], at: 'x' };
   A.S.away = { dates: [iso(day(2)), iso(day(3))], at: 'x' };
   const rule = A.remG(), days = rule.days; rule.days = [(NOW.getDay() + 1) % 7];    // reminder days set to a single weekday
@@ -173,10 +178,11 @@ const b1 = A.S.courses[c1.id] || (A.S.courses[c1.id] = {});
 b1.results = b1.results || {};
 const q0 = c1.questions.find(q => q.day === w.day);
 b1.results[q0.id] = { done: true, at: new Date(2026, 9, 5, 8, 0).toISOString() };
-ok('studied today: no more today for that plan', !A.remSchedule(MON).some(r => r.plan === c1.id && at(r.at).getDate() === 5)
-   && A.remSchedule(MON).some(r => r.plan === c1.id && at(r.at).getDate() === 6));
+// whole dates: a schedule a month long has a 5th in November too
+ok('studied today: no more today for that plan', !A.remSchedule(MON).some(r => r.plan === c1.id && A.remIso(at(r.at)) === '2026-10-05')
+   && A.remSchedule(MON).some(r => r.plan === c1.id && A.remIso(at(r.at)) === '2026-10-06'));
 g.skipDone = false;
-ok('…unless told to keep on', A.remSchedule(MON).some(r => r.plan === c1.id && at(r.at).getDate() === 5));
+ok('…unless told to keep on', A.remSchedule(MON).some(r => r.plan === c1.id && A.remIso(at(r.at)) === '2026-10-05'));
 g.skipDone = true;
 const saved = b1.results;
 b1.results = Object.fromEntries(c1.questions.map(q => [q.id, { done: true, at: '2026-01-01T00:00:00Z' }]));

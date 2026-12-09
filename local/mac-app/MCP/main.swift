@@ -2,7 +2,7 @@ import Foundation
 
 /// simeon-mcp: Simeon inside Claude and Codex. A Model Context Protocol server the student's own assistant starts
 /// (Claude Desktop, Claude Code, Codex) and talks to over stdin and stdout, so no port opens and nothing else can
-/// reach it. It reads what Simeon already keeps on this Mac, and only reads:
+/// reach it. It reads what Simeon already keeps on this Mac, and writes only the marks save_mark keeps:
 ///
 /// - plans.json, every plan as plain text, written beside the page key whenever the page is built (build_app.py)
 /// - Backups/Progress/Latest.json, the page's progress, which it backs up to the app after every change

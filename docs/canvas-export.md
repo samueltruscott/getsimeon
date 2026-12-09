@@ -10,11 +10,13 @@ There is **one copy of the export logic**, `extension/mapper.js`. Three hosts ru
 | Host | Where mapper.js runs | Adapter | Zip lands in |
 |---|---|---|---|
 | Chrome extension (`extension/`, not released) | a content script in a real Canvas tab | `bridge.js` + `background.js` | Downloads |
-| Mac app (`local/mac-app/`) | a `WKWebView` signed in to Canvas | `Resources/canvas-bridge.js` + `CanvasExport.swift` | Documents → Simeon |
+| Mac app (`local/mac-app/`) | a `WKWebView` signed in to Canvas | `Resources/canvas-bridge.js` + `CanvasExport.swift` | Application Support → Simeon → Courses |
 | Windows/desktop app (`desktop/`) | a Tauri Canvas window (WebView2) | `src-tauri/scripts/canvas-bridge.js` + `src-tauri/src/canvas.rs` | Documents\Simeon |
 
-The apps copy `mapper.js` and `lib/jszip.min.js` (JSZip 3.10.1) from `extension/` at build time
-(`local/mac-app/build.sh`), so a change to the export is made once.
+The Mac app copies `mapper.js` and `lib/jszip.min.js` (JSZip 3.10.1) from `extension/` into its bundle at build time
+(`local/mac-app/build.sh`). Windows reads them at run time from the Simeon folder (`extension/`, or
+`local/mac-app/Resources/canvas/` in the copy handed out: `scripts` in `canvas.rs`). Either way a change to the
+export is made once.
 
 ---
 
@@ -67,6 +69,13 @@ Simeon page ──postMessage──▶ bridge.js ──runtime message──▶ 
   - `SIMEON_COURSES` → checks `/api/v1/users/self` (401 = signed out), then lists courses
   - `SIMEON_EXPORT` → replies `{ ok, started }` **at once**, then reports through `SIMEON_EVENT`
     messages (`progress`, `done`, `error`) addressed to the Simeon tab that asked (`replyTo`).
+    A `progress` event carries English `text` and, beside it, the same as data: `step` (`course`, `load`,
+    `modules`, `pages`, `topics`, `replies`, `resolve`, `notes`, `nofiles`, `files`, `external`, `zip`,
+    `save`) with `n`, `done`/`total`/`failed`, `size` or `name`. An `error` (and a failed `SIMEON_COURSES`
+    or `SIMEON_EXPORT` answer) carries a `code`: `login`, `course` (with Canvas's `status`), `nocourse`,
+    `notcourse`. Each app words them in the student's language (the page's `canvasSays`, the Mac's
+    `CanvasExporter.says`, Windows' `exportSays`, which also works the bar out from `step`/`done`/`total`);
+    the English `text` is for the extension's popup and anything without a code.
 
 Nothing waits on one long-lived message: a course with its files takes minutes, longer than the
 MV3 service worker's idle timeout. Each event wakes the worker again.
@@ -134,10 +143,15 @@ Every request mapper.js makes goes through `cfetch` (`mapper.js:18`):
 ```
 GET /api/v1/users/self                                   (401 → "Sign in to Canvas")
 GET /api/v1/courses?enrollment_type=student&state[]=available&include[]=term&per_page=100
+GET /api/v1/calendar_events?context_codes[]=course_:id…&type=event&start_date=…&end_date=…   (ten courses at a time)
 ```
 
-Each course becomes `{ id, name, code, term }`. Canvas returns one entry per enrollment, so the
-term (dropped when it is "Default Term") tells the same course apart across semesters.
+Each course becomes `{ id, name, code, term, termEnd, exam }`. Canvas returns one entry per enrollment, so the
+term (dropped when it is "Default Term") tells the same course apart across semesters. `termEnd` is the term's (or
+course's) end date; `exam` is the course's next exam on its own calendar (`nextExams`: calendar events from today on,
+ten courses a request, titles such as exam, tenta, tentamen, resit; `''` when none or the calendar can't be read). The
+list is sorted by `byExam`: nearest exam first, then courses whose term hasn't ended (soonest first), then the rest in
+Canvas's order.
 
 ---
 
@@ -310,8 +324,9 @@ Written while exporting, so a build doesn't have to work the course out from fil
 
 ## 6. What happens to the zip next
 
-The apps keep it in Documents → Simeon, one per course under the extension's name (a new export
-replaces the old). The engine's first stage, `course_context` `ingest`
+The apps keep it, one per course under the extension's name (a new export replaces the old): the Mac in
+`~/Library/Application Support/Simeon/Courses` (`CanvasExporter.folder`; older copies used Documents → Simeon, where
+those exports stay), Windows in Documents\Simeon. The engine's first stage, `course_context` `ingest`
 (`local/course_context/ingest.py`), walks the unzipped folder: every `.md` becomes an item typed
 from its frontmatter (or its top folder), PDFs and Office files become binary items for
 `extract`, and `Course Index.md` and `Modules/` give the hierarchy. When a plan is updated,

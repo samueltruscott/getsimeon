@@ -3,6 +3,7 @@
 //! added, under its own name, in `originals/`; `desk.json` says which is which. Documents are made PDFs here first, by
 //! Simeon's Python (local/course_context/deskpdf.py): no Office needed. Only the student's own page reaches any of it.
 
+use crate::lang::tr;
 use crate::{engine, plans, store};
 use base64::Engine as _;
 use serde_json::{json, Map, Value};
@@ -12,7 +13,13 @@ use std::time::Duration;
 /// What deskpdf.py reads. An old binary .doc needs Word itself, so it isn't one: the page is told to save it as .docx.
 pub const DOCUMENTS: [&str; 5] = ["docx", "md", "odt", "rtf", "txt"];
 
-const UNREADABLE: &str = "That document couldn't be read. Save it again as .docx, or as a PDF, and add that.";
+fn unreadable() -> String {
+    tr(
+        "That document couldn't be read. Save it again as .docx, or as a PDF, and add that.",
+        "Dokumentet kunde inte läsas. Spara det igen som .docx, eller som PDF, och lägg till det.",
+        "Dat document kon niet worden gelezen. Sla het opnieuw op als .docx, of als pdf, en voeg dat toe.",
+    )
+}
 
 /// What a Desk file may be called on disk: the page's ids are short and plain.
 pub fn valid_file(id: &str) -> bool {
@@ -76,7 +83,7 @@ fn write_index(dir: &Path, all: &Map<String, Value>) -> std::io::Result<()> {
 
 /// Keeps a Desk file: its PDF, and the original when it was something else. Nothing another file uses is overwritten.
 pub fn keep(root: &Path, plan: &str, file: &str, name: &str, pdf: &[u8], original: Option<(&[u8], &str)>) -> Result<(), String> {
-    let dir = folder(root, plan).filter(|_| valid_file(file)).ok_or("No such plan.")?;
+    let dir = folder(root, plan).filter(|_| valid_file(file)).ok_or_else(|| tr("No such plan.", "Den planen finns inte.", "Dat plan bestaat niet."))?;
     let originals = dir.join("originals");
     let keep = || -> std::io::Result<()> {
         private_dir(&dir)?;
@@ -106,7 +113,7 @@ pub fn keep(root: &Path, plan: &str, file: &str, name: &str, pdf: &[u8], origina
         all.insert(file.to_string(), entry);
         write_index(&dir, &all)
     };
-    keep().map_err(|e| format!("That file couldn't be kept ({e})."))
+    keep().map_err(|e| tr(&format!("That file couldn't be kept ({e})."), &format!("Filen kunde inte sparas ({e})."), &format!("Dat bestand kon niet worden bewaard ({e}).")))
 }
 
 /// A kept Desk file's PDF, for a page that has lost its own copy.
@@ -134,17 +141,25 @@ pub fn drop_file(root: &Path, plan: &str, file: &str) {
 pub fn convert(root: &Path, data: &[u8], ext: &str) -> Result<Vec<u8>, String> {
     let ext = ext.to_lowercase();
     if !DOCUMENTS.contains(&ext.as_str()) {
-        return Err(if ext == "doc" { "Simeon can't read the old .doc format here. Save it as .docx, or as a PDF, and add that.".into() } else { format!("Simeon can't read .{ext} files.") });
+        return Err(if ext == "doc" {
+            tr(
+                "Simeon can't read the old .doc format here. Save it as .docx, or as a PDF, and add that.",
+                "Simeon kan inte läsa det gamla .doc-formatet här. Spara det som .docx, eller som PDF, och lägg till det.",
+                "Simeon kan het oude .doc-formaat hier niet lezen. Sla het op als .docx, of als pdf, en voeg dat toe.",
+            )
+        } else {
+            tr(&format!("Simeon can't read .{ext} files."), &format!("Simeon kan inte läsa .{ext}-filer."), &format!("Simeon kan geen .{ext}-bestanden lezen."))
+        });
     }
     let dir = std::env::temp_dir();
     let id = store::uid();
     let (source, out) = (dir.join(format!("simeon-desk-{id}.{ext}")), dir.join(format!("simeon-desk-{id}.pdf")));
-    std::fs::write(&source, data).map_err(|_| UNREADABLE.to_string())?;
+    std::fs::write(&source, data).map_err(|_| unreadable())?;
     let ran = engine::run(root, "local/course_context/deskpdf.py", &[&source.to_string_lossy(), &out.to_string_lossy()], Duration::from_secs(120));
     let pdf = std::fs::read(&out).ok().filter(|p| ran.ok && !p.is_empty());
     let _ = std::fs::remove_file(&source);
     let _ = std::fs::remove_file(&out);
-    pdf.ok_or_else(|| if ran.out.trim() == "empty" { "That document is empty.".to_string() } else { UNREADABLE.to_string() })
+    pdf.ok_or_else(|| if ran.out.trim() == "empty" { tr("That document is empty.", "Dokumentet är tomt.", "Dat document is leeg.") } else { unreadable() })
 }
 
 /// One of the request's base64 fields.

@@ -17,6 +17,28 @@ fn i(j: &Value, k: &str) -> Option<i64> {
 pub fn pre(t: &str, n: usize) -> String {
     t.chars().take(n).collect()
 }
+
+/// What an assistant said last, up to `max` characters, in whole lines from the end: why it stopped
+/// is at the end, after Codex's banner (its version, folder and model), which comes first.
+/// The Mac's is AskServer.lastWords.
+pub fn last_words(e: &str, max: usize) -> String {
+    let lines: Vec<&str> = e.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let mut kept: Vec<&str> = Vec::new();
+    let mut size = 0;
+    for l in lines.iter().rev() {
+        let n = l.chars().count();
+        if kept.is_empty() && n > max {
+            return l.chars().skip(n - max).collect();
+        }
+        let add = n + if kept.is_empty() { 0 } else { 1 };
+        if size + add > max {
+            break;
+        }
+        kept.insert(0, l);
+        size += add;
+    }
+    kept.join("\n")
+}
 fn strs(j: &Value, k: &str) -> Vec<String> {
     j.get(k)
         .and_then(|v| v.as_array())
@@ -662,6 +684,21 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// A failed ask says what the assistant said last, not Codex's banner at the top (G-5).
+    #[test]
+    fn the_last_words_not_the_banner() {
+        let mut e = String::from("OpenAI Codex v0.172.0\n--------\nworkdir: C:\\Temp\\simeon-ask\nmodel: gpt-5\n");
+        for _ in 0..40 {
+            e.push_str("user\nprompt line\n");
+        }
+        e.push_str("ERROR: You've hit your usage limit. Try again in 2 hours.\n\n");
+        let w = last_words(&e, 300);
+        assert!(w.ends_with("Try again in 2 hours.") && !w.contains("OpenAI Codex"), "{w}");
+        assert!(w.chars().count() <= 300);
+        assert_eq!(last_words("a\nb\n\nc  \n", 300), "a\nb\nc");
+        assert_eq!(last_words(&"x".repeat(500), 300).chars().count(), 300);
+    }
+
     #[test]
     fn a_highlight() {
         let p = prompt(&json!({"question": "What is NPV?", "course": "Finance"}), None);
@@ -719,9 +756,14 @@ mod tests {
     }
 }
 
-/// The words here are the Mac app's (AskServer.swift, Assistant.swift, Reports.swift): this fails
-/// when one side's wording changes and the other's doesn't. Compared as words, so Swift's and
-/// Rust's ways of writing a long string don't matter.
+/// The words here are the Mac app's (AskServer.swift, Assistant.swift, Reports.swift, …): this fails
+/// when one side's wording changes and the other's doesn't, in either direction. Three ways:
+/// - every Rust prompt line is found, as whole words, among the Mac's strings (`notes_and_lines`, `calendar`,
+///   `the_prompts_themselves`);
+/// - each named line both apps have is the same text, word for word, digits and capitals too (`whole_lines`);
+/// - every sentence the Mac's prompt files write is found among Windows' strings, unless it's on `MAC_ONLY` with
+///   why (`and_back_again`). A line added to one app alone fails here until it's added to the other or listed.
+/// Compared as words, so Swift's and Rust's ways of writing a long string don't matter.
 #[cfg(test)]
 mod same_as_the_mac {
     fn words(s: &str) -> String {
@@ -730,16 +772,29 @@ mod same_as_the_mac {
             // values the Swift fills in, not words of its own
             .filter(|w| !["English", "Swedish", "Dutch"].contains(w)).map(|w| w.to_lowercase()).collect::<Vec<_>>().join(" ")
     }
-    fn swift() -> String {
+    /// `words` found in `hay` as whole words: "the lecturer" isn't in "the lecturers", nor "art" in "start".
+    fn has(hay: &str, w: &str) -> bool {
+        format!(" {hay} ").contains(&format!(" {w} "))
+    }
+    /// The Mac's files with prompt words in them (Language.swift for the reply line, HomeChat's and Flashcards' prompts).
+    const MAC_FILES: [&str; 9] = ["AskServer.swift", "Assistant.swift", "Reports.swift", "BuildRunner.swift", "Versions.swift",
+                                  "Names.swift", "HomeChat.swift", "Flashcards.swift", "Language.swift"];
+    /// Windows' files with prompt words in them.
+    const RUST_FILES: [&str; 5] = ["prompts.rs", "jobs.rs", "assistant.rs", "lang.rs", "lib.rs"];
+    fn mac_source(f: &str) -> String {
         let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../local/mac-app/Sources");
+        std::fs::read_to_string(dir.join(f)).unwrap_or_default()
+    }
+    fn swift() -> String {
         let mut all = String::new();
-        for f in ["AskServer.swift", "Assistant.swift", "Reports.swift", "BuildRunner.swift", "Versions.swift", "Names.swift"] {
-            all += &std::fs::read_to_string(dir.join(f)).unwrap_or_default();
+        for f in MAC_FILES {
+            all += &mac_source(f);
         }
         words(&without_interpolation(&all))
     }
     /// The text of every string in Swift source, one after another: what the prompts are made
-    /// of, without the code around them, and without \\(…), a value of its own.
+    /// of, without the code around them, and without \\(…), a value of its own. Each string, and
+    /// each value in one, ends with a NUL, so `pieces` can tell where one stops.
     fn without_interpolation(src: &str) -> String {
         let c: Vec<char> = src.chars().collect();
         let (mut out, mut i) = (String::new(), 0);
@@ -754,7 +809,7 @@ mod same_as_the_mac {
             let triple = at(i, "\"\"\"");
             if triple || c[i] == '"' {
                 i += if triple { 3 } else { 1 };
-                out.push(' ');
+                out.push('\0');
                 while i < c.len() {
                     if (triple && at(i, "\"\"\"")) || (!triple && c[i] == '"') {
                         i += if triple { 3 } else { 1 };
@@ -779,7 +834,7 @@ mod same_as_the_mac {
                             }
                             i += 1;
                         }
-                        out.push(' ');
+                        out.push('\0');
                         continue;
                     }
                     if c[i] == '\\' && i + 1 < c.len() {
@@ -790,7 +845,7 @@ mod same_as_the_mac {
                     out.push(c[i]);
                     i += 1;
                 }
-                out.push(' ');
+                out.push('\0');
                 continue;
             }
             i += 1;
@@ -798,7 +853,7 @@ mod same_as_the_mac {
         out
     }
     fn same(name: &str, text: &str, mac: &str) {
-        assert!(mac.contains(&words(text)), "{name} no longer matches the Mac app's words");
+        assert!(has(mac, &words(text)), "{name} no longer matches the Mac app's words");
     }
 
     #[test]
@@ -867,7 +922,7 @@ mod same_as_the_mac {
             // the words of each sentence the Mac writes too (those around a value, zv here, are pieced together in another order)
             for line in p.split(|c| c == '\n' || c == '.').filter(|l| l.split_whitespace().count() > 3 && !l.contains("zv")) {
                 let w = words(line);
-                assert!(w.is_empty() || mac.contains(&w), "calendar prompt line no longer matches the Mac's: {line}");
+                assert!(w.is_empty() || has(&mac, &w), "calendar prompt line no longer matches the Mac's: {line}");
             }
         }
     }
@@ -894,8 +949,270 @@ mod same_as_the_mac {
 
         for piece in all {
             for sentence in piece.split(['.', ':', '?', '\n']).filter(|x| words(x).split(' ').count() > 5) {
-                assert!(mac.contains(&words(sentence)), "not the Mac's words: {sentence}");
+                assert!(has(&mac, &words(sentence)), "not the Mac's words: {sentence}");
             }
         }
+    }
+    /// The text a named line has in Swift: `let <name> = "…"`, or `"""…"""`, or strings joined with +, as the app has it.
+    /// None if it isn't a plain string there (made with values, or gone).
+    fn swift_line(file: &str, name: &str) -> Option<String> {
+        let src = mac_source(file);
+        let at = src.find(&format!("let {name} = "))? + format!("let {name} = ").len();
+        let c: Vec<char> = src[at..].chars().collect();
+        let (mut i, mut lits) = (0, String::new());
+        loop {
+            while i < c.len() && c[i].is_whitespace() {
+                i += 1;
+            }
+            if i >= c.len() || c[i] != '"' {
+                break;
+            }
+            let triple = c[i..].starts_with(&['"', '"', '"']);
+            let start = i;
+            i += if triple { 3 } else { 1 };
+            while i < c.len() && !(if triple { c[i..].starts_with(&['"', '"', '"']) } else { c[i] == '"' }) {
+                i += if c[i] == '\\' { 2 } else { 1 };
+            }
+            i += if triple { 3 } else { 1 };
+            let lit: String = c[start..i.min(c.len())].iter().collect();
+            if lit.contains("\\(") {
+                return None;
+            }
+            lits += &lit;
+            let mut j = i;
+            while j < c.len() && c[j].is_whitespace() {
+                j += 1;
+            }
+            if j < c.len() && c[j] == '+' {
+                i = j + 1;
+                continue;
+            }
+            break;
+        }
+        if lits.is_empty() {
+            return None;
+        }
+        Some(without_interpolation(&lits).replace('\0', ""))
+    }
+    /// Spaces of every kind as one: a Swift """ block and a Rust "\n…\" continuation are the same text.
+    fn flat(s: &str) -> String {
+        s.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    /// Each line both apps have by name: the same text exactly (digits, capitals and all), not just found in the other's
+    /// words: "at most 3" against "at most 5", or a sentence added around one, fails here.
+    #[test]
+    fn whole_lines() {
+        if swift().is_empty() {
+            return;
+        }
+        use crate::jobs;
+        let lines: [(&str, &str, &str, &str); 26] = [
+            ("LEARN_NOTE", super::LEARN_NOTE, "AskServer.swift", "learnNote"),
+            ("TEST_NOTE", super::TEST_NOTE, "AskServer.swift", "testNote"),
+            ("THINK_LINE", super::THINK_LINE, "AskServer.swift", "thinkLine"),
+            ("COURSE_NOTE", super::COURSE_NOTE, "AskServer.swift", "courseNote"),
+            ("ACTIONS_NOTE", super::ACTIONS_NOTE, "AskServer.swift", "actionsNote"),
+            ("GRAPH_NOTE", super::GRAPH_NOTE, "AskServer.swift", "graphNote"),
+            ("MATH_LINE", super::MATH_LINE, "AskServer.swift", "mathLine"),
+            ("CALCULATOR_LINE", super::CALCULATOR_LINE, "AskServer.swift", "calculatorLine"),
+            ("THEIR_TIME_LINE", super::THEIR_TIME_LINE, "AskServer.swift", "theirTimeLine"),
+            ("RECAP_LINE", super::RECAP_LINE, "AskServer.swift", "recapLine"),
+            ("RECAP_KIND_LINE", super::RECAP_KIND_LINE, "AskServer.swift", "recapKindLine"),
+            ("RECAP_CHEEKY_LINE", super::RECAP_CHEEKY_LINE, "AskServer.swift", "recapCheekyLine"),
+            ("SEASON_RULES", super::SEASON_RULES, "AskServer.swift", "seasonRules"),
+            ("SEASON_FORMAT", super::SEASON_FORMAT, "AskServer.swift", "seasonFormat"),
+            ("CODEX_LIGHT_LINE", crate::assistant::CODEX_LIGHT_LINE, "Assistant.swift", "codexLightLine"),
+            ("PYTHON_LINE", jobs::PYTHON_LINE, "Assistant.swift", "pythonLine"),
+            ("REPORT_LINE", jobs::REPORT_LINE, "Reports.swift", "promptLine"),
+            ("NAMES_OUT_LINE", jobs::NAMES_OUT_LINE, "Names.swift", "outLine"),
+            ("IMAGE_HEAVY_LINE", jobs::IMAGE_HEAVY_LINE, "BuildRunner.swift", "imageHeavyLine"),
+            ("EXTRA_CHECKS_LINE", jobs::EXTRA_CHECKS_LINE, "BuildRunner.swift", "extraChecksLine"),
+            ("GOAL_SECTION_LINE", jobs::GOAL_SECTION_LINE, "BuildRunner.swift", "goalSectionLine"),
+            ("GOAL_NO_TIME_LINE", jobs::GOAL_NO_TIME_LINE, "BuildRunner.swift", "goalNoTimeLine"),
+            ("GOAL_NO_SHARE_LINE", jobs::GOAL_NO_SHARE_LINE, "BuildRunner.swift", "goalNoShareLine"),
+            ("GOAL_PAGE_LINE", jobs::GOAL_PAGE_LINE, "BuildRunner.swift", "goalPageLine"),
+            ("GOAL_ESTIMATE_LINE", jobs::GOAL_ESTIMATE_LINE, "BuildRunner.swift", "goalEstimateLine"),
+            ("NO_EXPORT_LINE", jobs::NO_EXPORT_LINE, "Versions.swift", "noExportLine"),
+        ];
+        let mut differ = vec![];
+        for (name, rust, file, swift_name) in lines {
+            match swift_line(file, swift_name) {
+                None => differ.push(format!("{name}: no plain `let {swift_name} = \"…\"` in {file} any more")),
+                Some(mac) if flat(&mac) != flat(rust) => differ.push(format!("{name} differs from {file}'s {swift_name}:\n  Windows: {}\n  Mac:     {}", flat(rust), flat(&mac))),
+                _ => {}
+            }
+        }
+        assert!(differ.is_empty(), "the two apps' lines differ:\n{}", differ.join("\n"));
+    }
+
+    /// The Mac's prompt sentences Windows doesn't send, and why. A new one fails `and_back_again` until it's
+    /// added to Windows too, or here with its reason; one no longer in the Mac's files fails too, so this stays true.
+    const MAC_ONLY: &[(&str, &str)] = &[
+        // Lecture by lecture is Mac only for now (docs/features.md, "Lecture by lecture")
+        ("Do the procedure's Lecture by lecture section", "Lecture by lecture: Mac only"),
+        ("a card for every teaching file, a concept map weighted by the past papers", "Lecture by lecture: Mac only"),
+        // the course library is made on the Mac (Windows only reads one: group 1's note on J-4)
+        ("Do the procedure's Course library step at the end", "course libraries are made on the Mac"),
+        ("Do the procedure's Library only section, and nothing else", "course libraries are made on the Mac"),
+        // the Mac's own name for itself, where Windows says "the Simeon app"
+        ("You are running unattended from the Simeon Mac app", "the app names itself"),
+        ("The Simeon Mac app has already saved this version of the plan", "the app names itself"),
+        // the Mac's home chat (HomeChat.swift) is a longer prompt than Windows' home_ask (lib.rs): pages, tags, settings
+        ("on the home screen of the Simeon Mac app", "home chat: Mac's own prompt"),
+        ("They have told you what they want to do, or asked", "home chat: Mac's own prompt"),
+        ("Answer in one to three short sentences, warm but dry, no preamble, and give", "home chat: Mac's own prompt"),
+        ("them the buttons that take them there, as tags written inline exactly so", "home chat: Mac's own prompt"),
+        ("each is built from the student's own course)", "home chat: Mac's own prompt"),
+        ("appearance, language, connecting Claude Code or ChatGPT Codex", "home chat: Mac's own prompt"),
+        ("A plan, in the browser, at the page they need", "home chat: Mac's own prompt"),
+        ("dash (today and progress), plan (every day), day", "home chat: Mac's own prompt"),
+        ("(worked examples, if listed), ref (formula sheet), cards (flashcards)", "home chat: Mac's own prompt"),
+        ("listed), board (the Ask Simeon board), chat (chat with Simeon about the course", "home chat: Mac's own prompt"),
+        ("the exam moved, behind, just started, a topic first), canvas (the Desk", "home chat: Mac's own prompt"),
+        ("ask about), map (how the course connects), prog (progress by topic)", "home chat: Mac's own prompt"),
+        ("Simeon on their iPad or phone, a recovery code if their laptop breaks", "home chat: Mac's own prompt"),
+        ("Use only ids, days and tags listed below", "home chat: Mac's own prompt"),
+        ("Use at most three tags, the most useful first", "home chat: Mac's own prompt"),
+        ("If it has nothing to do with studying or Simeon, reply with exactly OFF-TOPIC", "home chat: Mac's own prompt"),
+        // the Mac's topic list for a deck runs a line of Python
+        ("get(\"extras\") or [] if isinstance(e, dict) and e", "code, not words"),
+        // the Mac can read a course export's topics before a deck (Flashcards.topicsPrompt, its one job that writes a file
+        // outside a plan); Windows has no such pass, it ticks the plan's own topics, so there's no prompt to say it in
+        ("Write only that file, and nothing else in the Simeon folder", "the Mac's topics-from-an-export pass, which Windows doesn't have"),
+    ];
+
+    /// The text of every string in Rust source: "…" with its escapes and \ line ends, and r"…", r#"…"#.
+    fn rust_literals(src: &str) -> String {
+        let c: Vec<char> = src.chars().collect();
+        let (mut out, mut i) = (String::new(), 0);
+        while i < c.len() {
+            if c[i..].starts_with(&['/', '/']) {
+                while i < c.len() && c[i] != '\n' {
+                    i += 1;
+                }
+                continue;
+            }
+            // a char literal ('"', '\'', '\\'): not the start of a string
+            if c[i] == '\'' && (c.get(i + 2) == Some(&'\'') || (c.get(i + 1) == Some(&'\\') && c.get(i + 3) == Some(&'\''))) {
+                i += if c.get(i + 2) == Some(&'\'') { 3 } else { 4 };
+                continue;
+            }
+            let raw = c[i] == 'r' && (i == 0 || !(c[i - 1].is_alphanumeric() || c[i - 1] == '_')) && {
+                let mut j = i + 1;
+                while c.get(j) == Some(&'#') {
+                    j += 1;
+                }
+                c.get(j) == Some(&'"')
+            };
+            if raw {
+                let mut j = i + 1;
+                let mut hashes = 0;
+                while c[j] == '#' {
+                    hashes += 1;
+                    j += 1;
+                }
+                j += 1;
+                out.push('\0');
+                while j < c.len() && !(c[j] == '"' && (0..hashes).all(|k| c.get(j + 1 + k) == Some(&'#'))) {
+                    out.push(c[j]);
+                    j += 1;
+                }
+                i = j + 1 + hashes;
+                out.push('\0');
+                continue;
+            }
+            if c[i] == '"' {
+                i += 1;
+                out.push('\0');
+                while i < c.len() && c[i] != '"' {
+                    if c[i] == '\\' && i + 1 < c.len() {
+                        if c[i + 1] == '\n' {
+                            i += 2;
+                            while i < c.len() && c[i].is_whitespace() {
+                                i += 1;
+                            }
+                            continue;
+                        }
+                        out.push(if c[i + 1] == 'n' { '\n' } else { c[i + 1] });
+                        i += 2;
+                        continue;
+                    }
+                    out.push(c[i]);
+                    i += 1;
+                }
+                i += 1;
+                out.push('\0');
+                continue;
+            }
+            i += 1;
+        }
+        out
+    }
+    /// Swift source without its tr("…", "…", "…") calls: what the student reads, not what the assistant is told.
+    fn without_tr(src: &str) -> String {
+        let c: Vec<char> = src.chars().collect();
+        let (mut out, mut i) = (String::new(), 0);
+        while i < c.len() {
+            if c[i..].starts_with(&['t', 'r', '(']) && (i == 0 || !(c[i - 1].is_alphanumeric() || c[i - 1] == '_' || c[i - 1] == '.')) {
+                let (mut depth, mut inq) = (0, false);
+                while i < c.len() {
+                    match c[i] {
+                        '\\' if inq => i += 1,
+                        '"' => inq = !inq,
+                        '(' if !inq => depth += 1,
+                        ')' if !inq => {
+                            depth -= 1;
+                            if depth == 0 {
+                                i += 1;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    i += 1;
+                }
+                continue;
+            }
+            out.push(c[i]);
+            i += 1;
+        }
+        out
+    }
+
+    /// The other way: every sentence of eight words or more in the Mac's prompt files is one Windows has too, as whole
+    /// words, or is on MAC_ONLY. Code-like strings (patterns, shell, placeholders) are left out.
+    #[test]
+    fn and_back_again() {
+        if swift().is_empty() {
+            return;
+        }
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
+        // the code only: each file's tests are at its end, and this one's MAC_ONLY would otherwise count as Windows' words
+        let code = |f: &str| { let t = std::fs::read_to_string(dir.join(f)).unwrap(); t[..t.find("#[cfg(test)]").unwrap_or(t.len())].to_string() };
+        let windows = RUST_FILES.iter().map(|f| words(&rust_literals(&code(f)))).collect::<Vec<_>>().join(" ");
+        let codeish = |t: &str| t.contains(['\\', '^', '$', '|', '{', '}']) || t.contains("&&") || t.contains("/dev/") || t.contains("[[") || t.contains("]]");
+        let (mut missing, mut seen) = (vec![], vec![false; MAC_ONLY.len()]);
+        for f in MAC_FILES.iter().filter(|f| **f != "Language.swift") {
+            for piece in without_interpolation(&without_tr(&mac_source(f))).split('\0') {
+                for sentence in piece.split(['.', ':', '?', ';', '\n']) {
+                    let w = words(sentence);
+                    if w.split(' ').count() < 8 || codeish(sentence) || has(&windows, &w) {
+                        continue;
+                    }
+                    match MAC_ONLY.iter().position(|(start, _)| has(&words(sentence), &words(start)) || has(&words(start), &w)) {
+                        Some(k) => seen[k] = true,
+                        None => missing.push(format!("{f}: {}", sentence.trim())),
+                    }
+                }
+            }
+        }
+        // the reply line is Language.swift's own computed string, compared whole
+        let reply = |s: &str| words(s);
+        assert!(has(&swift(), &reply("Follow the procedure's Language rule: a new plan is written in")),
+                "Lang.replyLine changed: compare it with lang::reply_line");
+        assert!(missing.is_empty(), "the Mac says these and Windows doesn't (add them to Windows, or to MAC_ONLY with why):\n{}", missing.join("\n"));
+        let stale: Vec<_> = MAC_ONLY.iter().zip(&seen).filter(|(_, s)| !**s).map(|((t, _), _)| *t).collect();
+        assert!(stale.is_empty(), "on MAC_ONLY but no longer a Mac-only sentence (take them off): {stale:?}");
     }
 }

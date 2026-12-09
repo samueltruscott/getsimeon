@@ -34,15 +34,26 @@ ROOT = Path(__file__).resolve().parents[2]
 NUM_RE = re.compile(r"(?<![\w.,/])[-−]?\d{1,3}(?:[    ]\d{3})+(?:[.,]\d+)?(?!\w)|(?<![\w.,/])[-−]?\d+(?:[.,]\d+)?(?!\w)")
 
 
+def _separators(s: str) -> str:
+    """Which mark is the decimal point (as build_app.py's numSep): with both '.' and ',' the last one is ('1.234,56',
+    '1,234.56'); a comma after a leading 0 is one ('0,125'); a lone ',ddd' or more than one of a mark groups thousands."""
+    dot, comma = s.rfind("."), s.rfind(",")
+    if dot >= 0 and comma >= 0:
+        return s.replace(".", "").replace(",", ".") if comma > dot else s.replace(",", "")
+    if comma >= 0:
+        if s.count(",") > 1 or (re.search(r",\d{3}$", s) and not re.match(r"^-?0,", s)):
+            return s.replace(",", "")
+        return s.replace(",", ".")
+    if s.count(".") > 1:
+        return s.replace(".", "")
+    return s
+
+
 def norm(raw: str) -> str:
     """A written number as the page compares it: '47 418' and '47,418' → '47418'; '0,5' → '0.5'."""
     s = str(raw).replace("−", "-")
     s = re.sub(r"[    ]", "", s)
-    commas = s.count(",")
-    if "." in s or commas > 1 or re.search(r",\d{3}$", s):
-        s = s.replace(",", "")
-    else:
-        s = s.replace(",", ".", 1)
+    s = _separators(s)
     try:
         n = float(s)
     except ValueError:
@@ -57,26 +68,31 @@ def _text(html: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html or "")).replace("&nbsp;", " ")
 
 
-def _shown(text: str) -> list[tuple[str, float, int]]:
-    """Every number written in a text: (as written, its value, its decimals)."""
+def _shown(text: str) -> list[tuple[str, float, int, bool]]:
+    """Every number written in a text: (as written, its value, its decimals, whether a % follows it)."""
     out = []
     for m in NUM_RE.finditer(text):
         v = norm(m.group(0))
         if not v:
             continue
         dec = len(v.split(".")[1]) if "." in v else 0
-        out.append((m.group(0), float(v), dec))
+        pct = re.match(r"\s?(?:%|procent\b|percent\b|per cent\b)", text[m.end():], re.I) is not None
+        out.append((m.group(0), float(v), dec, pct))
     return out
 
 
-def _find(value: float, shown: list[tuple[str, float, int]]) -> str | None:
-    """The written figure that is this value, to that figure's own rounding (or the value as a percentage)."""
-    for cand in (value, value * 100):
-        for raw, v, dec in shown:
-            tol = 0.5 * 10 ** (-dec) + 1e-9
-            # a figure written to fewer decimals than it has (12 for 11.7?) isn't a match unless it's that rounding
-            if abs(cand - v) <= tol and not (dec == 0 and abs(cand) < 10 and abs(cand - v) > 1e-9):
-                return norm(raw)
+def _find(value: float, shown: list[tuple[str, float, int, bool]]) -> str | None:
+    """The written figure that is this value, to that figure's own rounding, or the value as a percentage where a %
+    is written after it (0.5 is "50%", not a cost of 50). An exact match wins over a rounded one."""
+    for cand, pct_only in ((value, False), (value * 100, True)):
+        for exact in (True, False):
+            for raw, v, dec, pct in shown:
+                if pct_only and not pct:
+                    continue
+                tol = 1e-9 if exact else 0.5 * 10 ** (-dec) + 1e-9
+                # a figure written to fewer decimals than it has (12 for 11.7?) isn't a match unless it's that rounding
+                if abs(cand - v) <= tol and not (dec == 0 and abs(cand) < 10 and abs(cand - v) > 1e-9):
+                    return norm(raw)
     return None
 
 
@@ -147,7 +163,7 @@ def keep(path: Path, plan: dict, skip: set) -> dict:
         q = qs.get(qid)
         if qid in skip or not q or not isinstance(lst, list):
             continue
-        figs = {norm(raw) for raw, _, _ in _shown(_text(q.get("answer", "")))}
+        figs = {norm(raw) for raw, *_ in _shown(_text(q.get("answer", "")))}
         good = [t for t in lst if isinstance(t, dict) and norm(str(t.get("v", ""))) in figs]
         if good:
             out[qid] = good
