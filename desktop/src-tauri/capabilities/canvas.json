@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "canvas",
+  "description": "The school's Canvas, in its own window: it may only hand the export to the app (canvas_message), nothing else.",
+  "windows": [
+    "canvas"
+  ],
+  "remote": {
+    "urls": [
+      "https://*"
+    ]
+  },
+  "permissions": [
+    "allow-canvas-message"
+  ]
+}

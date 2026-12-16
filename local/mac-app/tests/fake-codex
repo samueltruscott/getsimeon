@@ -1,0 +1,60 @@
+#!/bin/bash
+# Stands in for Codex: records how it was called, then prints the way it does — plain
+# lines, no event schema. `login status` answers so the sign-in check has something real
+# to read. Costs nothing, needs no ChatGPT account.
+printf '%s\0' "$@" > "$FAKE_ARGS"; pwd > "$FAKE_ARGS.cwd"; echo "$PATH" > "$FAKE_ARGS.path"
+[ -t 0 ] && echo "stdin is a tty" >> "$FAKE_ARGS.cwd"
+
+if [ "$1" = "login" ]; then
+  if [ "${FAKE_SIGNED_OUT:-}" = "1" ]; then echo "Not logged in. Run \`codex login\`." >&2; exit 1; fi
+  echo "Logged in using ChatGPT"; exit 0
+fi
+
+# /make-flashcards topics "<export>" --out "<file>": write the list where it was asked for,
+# the way the real one does, so the app's half can be tested end to end.
+# "-": the prompt comes on stdin, as the desktop app sends it
+PROMPT="$2"
+if [ "$PROMPT" = "-" ]; then PROMPT=$(cat); printf '%s' "$PROMPT" > "$FAKE_ARGS.stdin"; fi
+case "$PROMPT" in
+  *"make-flashcards topics"*)
+    OUT=$(printf '%s' "$PROMPT" | sed -n 's/.*--out "\([^"]*\)".*/\1/p' | tail -1)
+    for st in "1/3 — Reading the export" "2/3 — Finding the topics" "3/3 — Writing the list"; do
+      echo "SIMEON STEP $st"; sleep 0.05
+    done
+    printf '%s' '{"topics":[{"name":"Consolidation","note":"Lectures 4–5"},{"name":"Goodwill","note":"in 3 past papers"},{"name":"Consolidation","note":"a repeat"}]}' > "$OUT"
+    echo "Found 2 topics."
+    exit 0 ;;
+esac
+
+# Ask Simeon: read-only sandbox, one prompt, plain text back.
+case " $* " in
+  *" read-only "*)
+    echo "Because e to the minus x is never zero, you can divide it out. That leaves"
+    echo "y(1 - x - y) = 0, so either y = 0 or x + y = 1."
+    exit 0 ;;
+esac
+
+# Building a subject: the same step lines the procedure tells it to print.
+emit() { echo "$1"; sleep 0.05; }
+emit "Reading the export…"
+emit "SIMEON STEP 1/8 — Reading the export"
+emit "SIMEON STEP 2/8 — Finding the exam, past papers and assignments"
+emit "Found the exam format."
+# FAKE_PAUSE=1: a long step here, for Pause to stop it in
+if [ "${FAKE_PAUSE:-}" = "1" ]; then sleep 5; fi
+# FAKE_USAGE_OUT=1: usage runs out here, after step 2, the way Codex says it
+if [ "${FAKE_USAGE_OUT:-}" = "1" ]; then echo "You've hit your usage limit. Try again in 2 hours." >&2; exit 1; fi
+# an update compares the exports into its work folder's changes/, as the real one does (course_context diff)
+WORK=$(printf '%s' "$PROMPT" | grep -o '[^ "`]*\.simeon-tmp/updates/[A-Za-z0-9_-]*' | head -1)
+[ -n "$WORK" ] && mkdir -p "$WORK/changes"
+emit "SIMEON STEP 7/8 — Building Simeon and running the checks"
+emit "SIMEON STEP 8/8 — Done"
+emit "**BE999 Test Course** is in Simeon: 5 days, 20 questions."
+emit ""
+emit "Assumed the exam is on 2026-10-01."
+# what the real one does after its last message: its own commands, which a report must not show
+emit "exec"
+emit "/bin/zsh -lc \"local/.venv/bin/python - <<'PY'\""
+# -o FILE: the final message, as the real one writes it
+OUTF=""; prev=""; for a in "$@"; do [ "$prev" = "-o" ] && OUTF="$a"; prev="$a"; done
+[ -n "$OUTF" ] && printf '%s\n' "**BE999 Test Course** is in Simeon: 5 days, 20 questions." "" "Assumed the exam is on 2026-10-01." > "$OUTF"

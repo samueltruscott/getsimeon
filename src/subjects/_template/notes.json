@@ -1,0 +1,13 @@
+{
+ "made": "2026-09-22",
+ "source": "Template — my notes.docx",
+ "sections": [
+  {"id": "n-01", "title": "Lecture 1 – Present value", "topics": ["pv"], "days": [1],
+   "body": "A euro today is worth more than a euro tomorrow.\n- PV = C / (1 + r)^t\nProf said the discounting step will be on the exam!!\n## Worked example\n€1,000 in 3 years at 5% is worth €863.84 today.",
+   "flags": [{"kind": "exam", "text": "Prof said the discounting step will be on the exam!!"}]},
+  {"id": "n-02", "title": "Lecture 2 – Annuities", "topics": ["annuity"], "days": [2],
+   "body": "Annuity factor = (1 − (1 + r)^−T) / r\n- An annuity pays the same amount every period, for T periods.\ngrowing annuity vs growing perpetuity ?? don't get the difference",
+   "flags": [{"kind": "highlight", "text": "Annuity factor = (1 − (1 + r)^−T) / r"},
+             {"kind": "confused", "text": "growing annuity vs growing perpetuity ?? don't get the difference"}]}
+ ]
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "minisimeon",
+  "description": "miniSimeon, on the side of the screen: today's plans, opening the study page, placing its own window, and the few settings it keeps itself.",
+  "windows": [
+    "minisimeon"
+  ],
+  "permissions": [
+    "core:event:default",
+    "allow-mini-state",
+    "allow-mini-screen",
+    "allow-mini-frame",
+    "allow-mini-drag",
+    "allow-mini-drop",
+    "allow-mini-set",
+    "allow-mini-focus",
+    "allow-mini-main",
+    "allow-mini-quit",
+    "allow-open-study"
+  ]
+}

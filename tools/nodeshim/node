@@ -1,0 +1,25 @@
+#!/bin/bash
+# A stand-in for `node`, for a Mac without Node.js: Claude Code's and Codex's own installers don't
+# bring it, and a build ends by running Simeon's checks (node tests/test_subjects.js …). macOS has
+# JavaScriptCore on every Mac; prelude.js gives it the little of Node those checks use (fs, path,
+# process, console, Buffer). The Mac app puts this folder LAST on the build's PATH, so a real node,
+# wherever there is one, always comes first.
+#     node <script.js> [args…]      the only form it takes
+JSC=/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+case "${1:-}" in
+  ""|-e|-p|--eval|--print) echo "node (Simeon's stand-in, JavaScriptCore): only 'node <script.js> [args]' works here." >&2; exit 2 ;;
+  -v|--version) echo "v0.0.0-simeon-jsc"; exit 0 ;;
+esac
+[ -x "$JSC" ] || { echo "node: not installed, and JavaScriptCore wasn't found either" >&2; exit 127; }
+script="$1"; shift
+abs="$(cd "$(dirname "$script")" && pwd)/$(basename "$script")"
+# jsc ignores quit()'s code, so process.exit(n) ends with "SIMEON_EXIT n", turned back into n here
+out="$("$JSC" "$HERE/prelude.js" "$abs" -- "$abs" "$@" 2>&1)"; code=$?
+want="$(printf '%s\n' "$out" | sed -n 's/.*SIMEON_EXIT \([0-9][0-9]*\).*/\1/p' | tail -1)"
+if [ -n "$want" ]; then
+  printf '%s\n' "$out" | sed '/SIMEON_EXIT/,$d'
+  exit "$want"
+fi
+printf '%s\n' "$out"
+exit "$code"
