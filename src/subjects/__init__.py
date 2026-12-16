@@ -26,7 +26,7 @@ def names() -> list[str]:
 
 def _folder_for(name: str) -> str | None:
     """The folder of a plan asked for by its id rather than its folder's name: a plan added from a
-    friend's file lives in a folder named for its id with - as _ (be302b-2 in be302b_2)."""
+    friend's file lives in a folder named for its id with - as _ (be702b-2 in be702b_2)."""
     if "/" in name or "\\" in name or name.startswith("."):
         return None
     alt = name.replace("-", "_")

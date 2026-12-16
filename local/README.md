@@ -27,8 +27,7 @@ The Simeon Mac app fills them:
 
 The export is never modified; each course gets a fresh vault in `out/`.
 
-This is a copy of **SuperCanvas Local** (in `~/Claude Code/Local LLM to Analyse PDF's and so
-on.`, left exactly as it was), rebuilt as part of Simeon. The copy changes:
+This began as **SuperCanvas Local**, an earlier tool, rebuilt as part of Simeon. The copy changes:
 - Simeon's name, icon, colours and type
 - it takes the Simeon extension's `.zip` directly
 - it recognises "Simeon - " exports
@@ -63,7 +62,7 @@ Ollama has to be running (open the Ollama app, or `ollama serve`).
 ```bash
 cd local
 .venv/bin/python -m course_context check                  # is Ollama ready?
-.venv/bin/python -m course_context build "~/Downloads/Simeon - BE601 Data Analytics I.zip" -o ./out
+.venv/bin/python -m course_context build "~/Downloads/Simeon - BE706 Statistics I.zip" -o ./out
 .venv/bin/python -m course_context build "<zip or folder>" --model llama3.2:3b --limit 10   # quick try
 ```
 

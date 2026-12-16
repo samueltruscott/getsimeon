@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Formatting helpers for the maths-heavy BE601 content.
+"""Formatting helpers for the maths-heavy BE706 content.
 
 Two kinds of field, handled differently because the app renders them differently:
 

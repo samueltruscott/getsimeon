@@ -34,9 +34,9 @@ on its own; `--out <file>` writes somewhere other than `Simeon.html`.
 
 | Key | What it is |
 |---|---|
-| `id` | Unique lowercase slug, e.g. `"be602"`. Progress is saved under it, so **never change it** once in use |
-| `code` | Course code shown on cards, e.g. `"BE602"` |
-| `subject` | The big name on the home-screen card and sidebar, e.g. `"Data Analytics II"` |
+| `id` | Unique lowercase slug, e.g. `"be708"`. Progress is saved under it, so **never change it** once in use |
+| `code` | Course code shown on cards, e.g. `"BE708"` |
+| `subject` | The big name on the home-screen card and sidebar, e.g. `"Statistics II"` |
 | `title` | Full course title |
 | `exam` | Short line under the name, e.g. `"Final exam · 12 Jan"` |
 | `questions` | The question bank — list of questions (below) |
@@ -382,7 +382,7 @@ and writes two files beside the subject's own. Neither is written by hand.
   marked "new".
   ```json
   {"versions": [
-    {"version": 1, "date": "2026-09-01", "kind": "build", "export": "Simeon - BE602 ….zip",
+    {"version": 1, "date": "2026-09-01", "kind": "build", "export": "Simeon - BE708 ….zip",
      "summary": "Lectures 1–4", "totals": {"questions": 40, "days": 12}},
     {"version": 2, "date": "2026-10-15", "kind": "update", "summary": "Lectures 5–8, the 2025 paper",
      "added": {"questions": ["E25-Q1"], "days": [9, 10]}, "changed": {"questions": ["E24-Q3"]},

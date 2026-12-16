@@ -116,7 +116,7 @@ do {
 
 let asked = await call("POST", "/ask", origin: "null", body: [
     "question": "Since e^-x > 0 always, the system is:",
-    "where": "practice", "course": "DA I Dugga",
+    "where": "practice", "course": "Stats Quiz",
     "context": "Find any stationary points of f(x, y) = (xy + y²)e^-x.",
 ])
 let answer = asked.json["answer"] as? String ?? ""
@@ -147,7 +147,7 @@ await MainActor.run {
 }
 let viaCodex = await call("POST", "/ask", origin: "null", body: [
     "question": "Since e^-x > 0 always, the system is:",
-    "where": "practice", "course": "DA I Dugga",
+    "where": "practice", "course": "Stats Quiz",
 ])
 let codexAnswer = viaCodex.json["answer"] as? String ?? ""
 ok("the page gets an answer the same way", viaCodex.status == 200 && !codexAnswer.isEmpty,
@@ -207,10 +207,10 @@ ok("the student's notes go in, marked as theirs and second to the course",
 
 print("\nAsk Simeon's board (/chat):")
 ok("/health says the board can ask", (health.json["chat"] as? Bool) == true)
-let brief = "Course: BE601 — Mathematics A.\nTHE PLAN — link as [[day:N]]:\n1. Sets and Lagrange\n" +
+let brief = "Course: BE706 — Mathematics A.\nTHE PLAN — link as [[day:N]]:\n1. Sets and Lagrange\n" +
             "QUESTIONS — link as [[q:ID]]:\n24Q4 | Q4, 2024 | twovar | 8 | not done | Find the stationary points"
 let chatted = await call("POST", "/chat", origin: "null", body: [
-    "question": "How do I classify a stationary point?", "course": "BE601 Mathematics A", "brief": brief,
+    "question": "How do I classify a stationary point?", "course": "BE706 Mathematics A", "brief": brief,
     "thread": [["q": "What's on day 1?", "a": "Sets, then Lagrange."]],
 ])
 ok("a study question comes back with an answer", chatted.status == 200 && !((chatted.json["answer"] as? String) ?? "").isEmpty)
@@ -224,14 +224,14 @@ ok("…the study-only rule", chatPrompt.contains("reply with exactly OFF-TOPIC")
 ok("…answered in the language it was asked in", chatPrompt.contains("in the language they asked in"))
 ok("…and every tool still denied", chatArgs.contains("--disallowedTools") && chatArgs.contains("WebFetch"))
 let offTopic = await call("POST", "/chat", origin: "null", body: [
-    "question": "What's the best pizza in Stockholm?", "course": "BE601 Mathematics A", "brief": brief])
+    "question": "What's the best pizza in Stockholm?", "course": "BE706 Mathematics A", "brief": brief])
 ok("a question that isn't about studying comes back marked, not answered",
    offTopic.status == 200 && (offTopic.json["offTopic"] as? Bool) == true && offTopic.json["answer"] == nil)
 ok("the filter reads the one word however it's dressed",
    AskServer.offTopic("OFF-TOPIC") && AskServer.offTopic(" off-topic.\n") && AskServer.offTopic("OFF TOPIC")
    && !AskServer.offTopic("That's off-topic for the exam, but here's why the Hessian matters…"))
 let memes = await call("POST", "/ask", origin: "null", body: [
-    "question": "how do i send my professor the wildest memes?", "where": "board", "course": "BE302 Accounting II"])
+    "question": "how do i send my professor the wildest memes?", "where": "board", "course": "BE702 Accounting II"])
 ok("a highlight that isn't about studying is marked too, not answered",
    memes.status == 200 && (memes.json["offTopic"] as? Bool) == true && memes.json["answer"] == nil)
 let hlArgs = (try? String(contentsOfFile: sp + "/args.txt", encoding: .utf8)) ?? ""
@@ -239,7 +239,7 @@ ok("…because the highlight prompt carries the same rule", hlArgs.contains("rep
 print("\nThe Desk (a PDF of the student's own, through /ask):")
 let onPdf = await call("POST", "/ask", origin: "null", body: [
     "kind": "highlight", "document": "Lecture 3 - Liquidity", "page": 4, "question": "The quick ratio leaves out inventories.",
-    "highlight": "The quick ratio leaves out inventories.", "course": "BE302 Accounting II",
+    "highlight": "The quick ratio leaves out inventories.", "course": "BE702 Accounting II",
     "context": "--- page 4 (this one) ---\nThe quick ratio leaves out inventories.", "brief": "1. Liquidity ratios\nliq: Liquidity"])
 let pdfArgs = (try? String(contentsOfFile: sp + "/args.txt", encoding: .utf8)) ?? ""
 ok("a highlight in a PDF is answered", onPdf.status == 200 && !((onPdf.json["answer"] as? String) ?? "").isEmpty)
@@ -348,22 +348,22 @@ await MainActor.run { server.turnOnReminders = false }
 let off1 = await call("GET", "/health", origin: "null")
 let off2 = await call("GET", "/health", origin: "null")
 ok("the app's old switch being off reaches the page once", (off1.json["turnOffReminders"] as? Bool) == true && (off2.json["turnOffReminders"] as? Bool) == false)
-let items = Reminders.items(["list": [["id": "r1", "at": 1_900_000_000_000, "title": "Time to study BE602", "body": "Day 5"],
+let items = Reminders.items(["list": [["id": "r1", "at": 1_900_000_000_000, "title": "Time to study BE708", "body": "Day 5"],
                                       ["id": "bad"]]])
 ok("a reminder is read with its time, and a broken one is dropped",
-   items.count == 1 && items[0].title == "Time to study BE602" && Int(items[0].at.timeIntervalSince1970) == 1_900_000_000)
+   items.count == 1 && items[0].title == "Time to study BE708" && Int(items[0].at.timeIntervalSince1970) == 1_900_000_000)
 let remPage = URL(string: "file:///Users/me/Simeon/Simeon.html")!
-ok("pressing one plan's reminder opens that plan's Today", Reminders.pageURL(remPage, plan: "be602").absoluteString == "file:///Users/me/Simeon/Simeon.html#/be602/dash"
-   && Reminders.pageURL(remPage, plan: "be302b-2").fragment == "/be302b-2/dash")
+ok("pressing one plan's reminder opens that plan's Today", Reminders.pageURL(remPage, plan: "be708").absoluteString == "file:///Users/me/Simeon/Simeon.html#/be708/dash"
+   && Reminders.pageURL(remPage, plan: "be702b-2").fragment == "/be702b-2/dash")
 ok("…and one for several plans, or with an id that isn't one, just the page", Reminders.pageURL(remPage, plan: "") == remPage
    && Reminders.pageURL(remPage, plan: "x/../y") == remPage && Reminders.pageURL(remPage, plan: "a b") == remPage)
 ok("only Simeon's own pages are opened from one", Reminders.isSimeon("file:///Users/me/Simeon/Simeon.html")
    && !Reminders.isSimeon("https://evil.example/"))
-let place = URL(string: PageKey.folder.appendingPathComponent("Simeon.html").absoluteString + "#/be601/day/3")!
+let place = URL(string: PageKey.folder.appendingPathComponent("Simeon.html").absoluteString + "#/be706/day/3")!
 let hopped = PageKey.hop(place), hopPage = (try? String(contentsOf: hopped, encoding: .utf8)) ?? ""
 ok("a place in the page goes through a page beside it, # and all", hopped.lastPathComponent == ".simeon-open.html"
    && hopped.deletingLastPathComponent().path == PageKey.folder.path
-   && hopPage.contains(#"Simeon.html#\/be601\/day\/3")"#) && !hopPage.contains("</s" + "cript><"))
+   && hopPage.contains(#"Simeon.html#\/be706\/day\/3")"#) && !hopPage.contains("</s" + "cript><"))
 ok("…and the page with no place is opened as it is", PageKey.hop(URL(string: "file:///Users/me/Simeon/Simeon.html")!).lastPathComponent == "Simeon.html")
 
 print("\nBacking up progress:")
@@ -371,11 +371,11 @@ ok("backups go to the test's own folder", Backups.dir.path.hasSuffix("/backups")
 ok("…and /health says they're on", (both.json["backup"] as? Bool) == true)
 let none = await call("GET", "/backup?key=be502_trainer_v1", origin: "null")
 ok("before any, there's nothing to restore", none.status == 404 && (none.json["none"] as? Bool) == true)
-let progress: [String: Any] = ["course": "be502", "courses": ["be502": ["results": ["q1": ["done": true, "hit": 3, "tot": 4]]]]]
+let progress: [String: Any] = ["course": "be705", "courses": ["be705": ["results": ["q1": ["done": true, "hit": 3, "tot": 4]]]]]
 let put = await call("POST", "/backup", origin: "null", body: ["key": "be502_trainer_v1", "state": progress])
 ok("the page's progress is kept", put.status == 200 && (put.json["ok"] as? Bool) == true, "\(put.status) \(put.json)")
 let got = await call("GET", "/backup?key=be502_trainer_v1", origin: "null")
-let back = ((got.json["state"] as? [String: Any])?["courses"] as? [String: Any])?["be502"] as? [String: Any]
+let back = ((got.json["state"] as? [String: Any])?["courses"] as? [String: Any])?["be705"] as? [String: Any]
 ok("…and given back whole, with when", got.status == 200 && (back?["results"] as? [String: Any])?["q1"] != nil && got.json["at"] != nil)
 ok("…with today's copy kept beside it", (got.json["days"] as? [String])?.count == 1)
 ok("the app knows when it last kept one", await MainActor.run { server.lastBackup != nil })
@@ -411,14 +411,14 @@ ok("older backups move into the named folders, every day of them",
 print("\nToday, for the home screen:")
 let day1: [String: Any] = ["day": 3, "title": "Bonds", "total": 4, "done": 4, "mins": 0]
 let day2: [String: Any] = ["day": 4, "title": "Stocks", "total": 5, "done": 0, "mins": 30]
-let plan1: [String: Any] = ["id": "be401", "name": "Finance", "title": "Finance I", "colour": "#3e63dd", "icon": "coins", "unit": "Day",
+let plan1: [String: Any] = ["id": "be704", "name": "Finance", "title": "Finance I", "colour": "#3e63dd", "icon": "coins", "unit": "Day",
                             "days": 7, "exam": "2026-12-01", "today": day1, "next": day2, "studied": 4, "finished": false]
-var plan2 = plan1; plan2["id"] = "be502"; plan2["name"] = "Macro"; plan2["today"] = day2
+var plan2 = plan1; plan2["id"] = "be705"; plan2["name"] = "Macro"; plan2["today"] = day2
 let todayNow = TodayStore.iso(Date())
 _ = await call("POST", "/backup", origin: "null", body: ["key": "be502_trainer_v1", "state": progress,
                "today": ["date": todayNow, "plans": [plan1, plan2], "dates": [todayNow: 4]]])
 let sum = TodayStore.load()
-ok("where every plan is today comes with the backup, and is kept", sum?.plans.map(\.id) == ["be401", "be502"])
+ok("where every plan is today comes with the backup, and is kept", sum?.plans.map(\.id) == ["be704", "be705"])
 ok("…today, a finished day is done for today and the other isn't",
    sum.map { $0.doneToday($0.plans[0]) && !$0.doneToday($0.plans[1]) } == true)
 ok("…and read on a later date, a plan is on its next day, still to do",
@@ -482,15 +482,15 @@ Prefs.touch()
 ok("changed in the app, they're the newest", Prefs.at > 2_000_000_000_001 || Prefs.at > Date().timeIntervalSince1970 * 1000 - 5000)
 // Your time a day, shared the same way (TimeShare): the home screen's sliders and the page's, the newer winning
 UserDefaults.standard.removeObject(forKey: "studyTime")
-let t1 = await call("POST", "/time", origin: "null", body: ["at": 5_000, "hours": 3.1, "own": ["be502": 95, "be401": -1, "bad": 999]])
+let t1 = await call("POST", "/time", origin: "null", body: ["at": 5_000, "hours": 3.1, "own": ["be705": 95, "be704": -1, "bad": 999]])
 ok("your time from the page is kept, in quarter hours and 15 minutes", (t1.json["taken"] as? Bool) == true && TimeShare.hours == 3.0
-   && TimeShare.own["be502"] == 90 && TimeShare.own["be401"] == -1 && TimeShare.own["bad"] == nil)
+   && TimeShare.own["be705"] == 90 && TimeShare.own["be704"] == -1 && TimeShare.own["bad"] == nil)
 let t2 = await call("POST", "/time", origin: "null", body: ["at": 4_000, "hours": 9])
 ok("…an older one isn't", (t2.json["taken"] as? Bool) == false && TimeShare.hours == 3.0)
-TimeShare.set(hours: nil, own: ["be502": 0])
+TimeShare.set(hours: nil, own: ["be705": 0])
 let t3 = await call("GET", "/time", origin: "null")
 ok("moved on the home screen, it's the newest, for the page to take", (t3.json["at"] as? NSNumber)?.doubleValue ?? 0 > 5_000
-   && t3.json["hours"] == nil && (t3.json["own"] as? [String: Int])?["be502"] == 0)
+   && t3.json["hours"] == nil && (t3.json["own"] as? [String: Int])?["be705"] == 0)
 let h = await call("GET", "/health", origin: "null")
 ok("…and the page is told to ask", h.json["time"] as? Bool == true)
 // This exam season, kept here too (SeasonShare): set up on the home screen or on the page, the newer winning
@@ -502,30 +502,30 @@ let s2 = await call("POST", "/season", origin: "null", body: ["at": 4_000, "exam
 ok("…an older one isn't", (s2.json["taken"] as? Bool) == false && SeasonShare.exams.count == 2)
 let evilS = await call("POST", "/season", origin: "https://evil.example", body: ["at": 9_999_999_999_999, "exams": [[String: String]]()])
 ok("…and another site can't change it", evilS.status == 403 && SeasonShare.exams.count == 2)
-let pageRow = TodaySummary.SeasonRow(id: "be502", name: "Macro", colour: "#c33", date: "2027-01-20", plan: true, state: "", mins: 40)
-SeasonShare.set(exams: SeasonShare.exams.filter { $0.id != "x2" } + [SeasonShare.Exam(id: "x3", name: "Stats", date: "2027-01-15")], dates: ["be502": "2027-01-25"], pageAt: 6_000)
+let pageRow = TodaySummary.SeasonRow(id: "be705", name: "Macro", colour: "#c33", date: "2027-01-20", plan: true, state: "", mins: 40)
+SeasonShare.set(exams: SeasonShare.exams.filter { $0.id != "x2" } + [SeasonShare.Exam(id: "x3", name: "Stats", date: "2027-01-15")], dates: ["be705": "2027-01-25"], pageAt: 6_000)
 let s3 = await call("GET", "/season", origin: "null")
 ok("set up on the home screen, it's the newest, with a plan's date moved, for the page to take", (s3.json["at"] as? NSNumber)?.doubleValue ?? 0 > 6_000
-   && (s3.json["exams"] as? [[String: Any]])?.map { $0["id"] as? String ?? "" } == ["x1", "x3"] && (s3.json["dates"] as? [String: String])?["be502"] == "2027-01-25")
+   && (s3.json["exams"] as? [[String: Any]])?.map { $0["id"] as? String ?? "" } == ["x1", "x3"] && (s3.json["dates"] as? [String: String])?["be705"] == "2027-01-25")
 let ssOlder = try! JSONDecoder().decode(TodaySummary.self, from: JSONSerialization.data(withJSONObject: ["date": "2026-12-02", "plans": [Any](), "dates": [String: Int](), "seasonAt": 6_000,
-    "season": [["id": "be502", "name": "Macro", "colour": "#c33", "date": "2027-01-20", "plan": true, "state": "", "mins": 40], ["id": "x2", "name": "Tax", "date": "", "colour": "", "plan": false, "state": "", "mins": 0]]]))
+    "season": [["id": "be705", "name": "Macro", "colour": "#c33", "date": "2027-01-20", "plan": true, "state": "", "mins": 40], ["id": "x2", "name": "Tax", "date": "", "colour": "", "plan": false, "state": "", "mins": 0]]]))
 ok("the home screen shows it before the page has: the plan's new date, the exams as set up here, the nearest first",
-   SeasonShare.rows(ssOlder, today: "2026-12-02").map { "\($0.id) \($0.date)" } == ["x1 2027-01-12", "x3 2027-01-15", "be502 2027-01-25"])
+   SeasonShare.rows(ssOlder, today: "2026-12-02").map { "\($0.id) \($0.date)" } == ["x1 2027-01-12", "x3 2027-01-15", "be705 2027-01-25"])
 let ssNewer = try! JSONDecoder().decode(TodaySummary.self, from: JSONSerialization.data(withJSONObject: ["date": "2026-12-02", "plans": [Any](), "dates": [String: Int](), "seasonAt": SeasonShare.at,
-    "season": [["id": "be502", "name": "Macro", "colour": "#c33", "date": "2027-01-25", "plan": true, "state": "short", "mins": 40]]]))
+    "season": [["id": "be705", "name": "Macro", "colour": "#c33", "date": "2027-01-25", "plan": true, "state": "short", "mins": 40]]]))
 ok("…and the page's own once it has taken it", SeasonShare.rows(ssNewer, today: "2026-12-02") == ssNewer.season!)
-ok("…with a name that's a plan already there found, not written down twice", SeasonShare.match("macro", [pageRow])?.id == "be502" && SeasonShare.match("Micro", [pageRow]) == nil)
-SeasonShare.set(exams: SeasonShare.exams, names: ["be502": " Macro II "], pageAt: 6_000)
+ok("…with a name that's a plan already there found, not written down twice", SeasonShare.match("macro", [pageRow])?.id == "be705" && SeasonShare.match("Micro", [pageRow]) == nil)
+SeasonShare.set(exams: SeasonShare.exams, names: ["be705": " Macro II "], pageAt: 6_000)
 let s4 = await call("GET", "/season", origin: "null")
-ok("a plan renamed here goes to the page, with the date it hasn't taken yet, and shows at once", (s4.json["names"] as? [String: String])?["be502"] == "Macro II"
-   && (s4.json["dates"] as? [String: String])?["be502"] == "2027-01-25" && SeasonShare.rows(ssOlder, today: "2026-12-02").last?.name == "Macro II")
-SeasonShare.set(exams: SeasonShare.exams, hide: ["be502": true], pageAt: 6_000)
-ok("…hidden, it leaves the list", !SeasonShare.rows(ssOlder, today: "2026-12-02").contains { $0.id == "be502" } && SeasonShare.hide == ["be502": true])
-SeasonShare.set(exams: SeasonShare.exams, hide: ["be502": false], pageAt: 6_000)
+ok("a plan renamed here goes to the page, with the date it hasn't taken yet, and shows at once", (s4.json["names"] as? [String: String])?["be705"] == "Macro II"
+   && (s4.json["dates"] as? [String: String])?["be705"] == "2027-01-25" && SeasonShare.rows(ssOlder, today: "2026-12-02").last?.name == "Macro II")
+SeasonShare.set(exams: SeasonShare.exams, hide: ["be705": true], pageAt: 6_000)
+ok("…hidden, it leaves the list", !SeasonShare.rows(ssOlder, today: "2026-12-02").contains { $0.id == "be705" } && SeasonShare.hide == ["be705": true])
+SeasonShare.set(exams: SeasonShare.exams, hide: ["be705": false], pageAt: 6_000)
 ok("…and Undo puts it back, its name too", SeasonShare.rows(ssOlder, today: "2026-12-02").last?.name == "Macro II")
-SeasonShare.set(exams: SeasonShare.exams, gone: ["be502"], pageAt: 6_000)
+SeasonShare.set(exams: SeasonShare.exams, gone: ["be705"], pageAt: 6_000)
 let s5 = await call("GET", "/season", origin: "null")
-ok("…deleted, it leaves the list and the page is told", (s5.json["gone"] as? [String]) == ["be502"] && !SeasonShare.rows(ssOlder, today: "2026-12-02").contains { $0.id == "be502" })
+ok("…deleted, it leaves the list and the page is told", (s5.json["gone"] as? [String]) == ["be705"] && !SeasonShare.rows(ssOlder, today: "2026-12-02").contains { $0.id == "be705" })
 SeasonShare.set(exams: SeasonShare.exams, pageAt: SeasonShare.at)
 ok("…and none of it is sent again once the page has taken it", SeasonShare.names.isEmpty && SeasonShare.hide.isEmpty && SeasonShare.gone.isEmpty)
 ok("a date the page has taken isn't sent again over a newer one changed there", (SeasonShare.current["dates"] as? [String: String] ?? [:]).isEmpty)
@@ -602,14 +602,14 @@ ok("…and the page is told to ask", hRem.json["remindShare"] as? Bool == true)
 UserDefaults.standard.removeObject(forKey: "remindShare")
 // the rest of Your time rides on /time: kept when a slider moves here
 UserDefaults.standard.removeObject(forKey: "studyTime")
-_ = await call("POST", "/time", origin: "null", body: ["at": 5_000, "hours": 3, "own": [String: Int](), "weekend": 1.5, "off": [6, 0, 9], "away": ["2027-01-02", "nope"], "starts": ["be502": "2027-01-05", "x": "soon"], "aims": ["be502": "top", "x": "best"]])
+_ = await call("POST", "/time", origin: "null", body: ["at": 5_000, "hours": 3, "own": [String: Int](), "weekend": 1.5, "off": [6, 0, 9], "away": ["2027-01-02", "nope"], "starts": ["be705": "2027-01-05", "x": "soon"], "aims": ["be705": "top", "x": "best"]])
 ok("the rest of your time from the page is kept, each part checked", (TimeShare.current["weekend"] as? Double) == 1.5 && (TimeShare.current["off"] as? [Int]) == [0, 6]
-   && (TimeShare.current["away"] as? [String]) == ["2027-01-02"] && (TimeShare.current["starts"] as? [String: String]) == ["be502": "2027-01-05"]
-   && (TimeShare.current["aims"] as? [String: String]) == ["be502": "top"])
-TimeShare.set(hours: 4, own: ["be502": 30])
-ok("…and a slider moved on the home screen leaves it as it was", (TimeShare.current["weekend"] as? Double) == 1.5 && (TimeShare.current["aims"] as? [String: String]) == ["be502": "top"] && TimeShare.hours == 4)
-var tn = TimeShare.now(nil, rows: []); tn.weekend = nil; tn.away = []; tn.aims["be502"] = "pass"; TimeShare.set(tn)
-ok("Settings → Your time sends all of it, the weekend as the same again", (TimeShare.current["weekend"] as? Double) == -1 && TimeShare.now(nil, rows: []).weekend == nil && (TimeShare.current["away"] as? [String]) == [] && (TimeShare.current["aims"] as? [String: String])?["be502"] == "pass")
+   && (TimeShare.current["away"] as? [String]) == ["2027-01-02"] && (TimeShare.current["starts"] as? [String: String]) == ["be705": "2027-01-05"]
+   && (TimeShare.current["aims"] as? [String: String]) == ["be705": "top"])
+TimeShare.set(hours: 4, own: ["be705": 30])
+ok("…and a slider moved on the home screen leaves it as it was", (TimeShare.current["weekend"] as? Double) == 1.5 && (TimeShare.current["aims"] as? [String: String]) == ["be705": "top"] && TimeShare.hours == 4)
+var tn = TimeShare.now(nil, rows: []); tn.weekend = nil; tn.away = []; tn.aims["be705"] = "pass"; TimeShare.set(tn)
+ok("Settings → Your time sends all of it, the weekend as the same again", (TimeShare.current["weekend"] as? Double) == -1 && TimeShare.now(nil, rows: []).weekend == nil && (TimeShare.current["away"] as? [String]) == [] && (TimeShare.current["aims"] as? [String: String])?["be705"] == "pass")
 UserDefaults.standard.removeObject(forKey: "studyTime")
 
 print("\nA shared plan's page, from before sharing went:")
@@ -627,7 +627,7 @@ FileManager.default.createFile(atPath: stale, contents: Data("{}".utf8))
 Imports.sweep(now: Date().addingTimeInterval(2 * 86400))
 ok("a request never answered (the app quit first) goes after a day", !FileManager.default.fileExists(atPath: stale))
 // deleting a plan: only from Simeon's own pages, only a plan's id, only a plan that's here
-let delEvil = await call("POST", "/delete", origin: "https://evil.example", body: ["id": "be302"])
+let delEvil = await call("POST", "/delete", origin: "https://evil.example", body: ["id": "be702"])
 ok("another site can't delete a plan", delEvil.status == 403)
 let delBad = await call("POST", "/delete", origin: "null", body: ["id": "../../Documents"])
 ok("a path is never taken for a plan's id", delBad.status == 400)
@@ -636,12 +636,12 @@ ok("a plan that isn't here: nothing deleted, and said why", delNone.status == 40
 nonisolated(unsafe) var restored: (String, [String])?
 let watchR = NotificationCenter.default.addObserver(forName: Imports.restoring, object: nil, queue: nil) { n in
     restored = (n.object as? String ?? "", n.userInfo?["names"] as? [String] ?? []) }
-let rs = await call("POST", "/restore", origin: "null", body: ["plans": [["id": "be302", "subject": "Finance II", "code": "BE302"]]])
+let rs = await call("POST", "/restore", origin: "null", body: ["plans": [["id": "be702", "subject": "Finance II", "code": "BE702"]]])
 try? await Task.sleep(nanoseconds: 200_000_000)
 ok("plans from a recovery code are taken, and the window asks first, naming them",
-   rs.status == 200 && restored?.1 == ["Finance II · BE302"], "\(rs.status) \(String(describing: restored))")
+   rs.status == 200 && restored?.1 == ["Finance II · BE702"], "\(rs.status) \(String(describing: restored))")
 let restoreDoc = restored.flatMap { FileManager.default.contents(atPath: $0.0) }.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
-ok("…kept as the file import_plan.py restore reads", ((restoreDoc?["courses"] as? [[String: Any]])?.first?["id"] as? String) == "be302")
+ok("…kept as the file import_plan.py restore reads", ((restoreDoc?["courses"] as? [[String: Any]])?.first?["id"] as? String) == "be702")
 Imports.done(with: restored?.0 ?? "")
 restored = nil
 let noneR = await call("POST", "/restore", origin: "null", body: ["plans": [] as [Any]])

@@ -661,7 +661,7 @@ final class BuildRunner: ObservableObject {
     }
 
     /// A 502, 503 or 529 said as a status ("API Error: 529", "status code 503", "HTTP/1.1 502"), not a course code
-    /// (BE502) or a figure (1 529). On lower-cased text. assistant::busy_code on Windows: the same pattern.
+    /// (BE705) or a figure (1 529). On lower-cased text. assistant::busy_code on Windows: the same pattern.
     static func busyCode(_ t: String) -> Bool {
         t.range(of: #"(?:error|status|code|http)(?:/\d\.\d)?[^a-z0-9]{0,6}(?:502|503|529)\b"#, options: .regularExpression) != nil
     }

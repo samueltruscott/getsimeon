@@ -31,8 +31,8 @@ Prints what it found and a summary line for the report, writes `check.md` in the
 (a plan that won't build, a file that isn't JSON).
 
 papers.json:
-  {"papers": [{"file": "BE302 Retake January 2026.pdf", "label": "Retake Jan 2026",
-               "solution": "BE302 Retake January 2026 Solution.pdf",
+  {"papers": [{"file": "BE702 Retake January 2026.pdf", "label": "Retake Jan 2026",
+               "solution": "BE702 Retake January 2026 Solution.pdf",
                "questions": [{"num": "1a", "marks": 3, "verb": "calculate"}, …],
                "left_out": [{"num": "4b", "why": "…"}], "pictured": ["2c"]}],
    "not_papers": [{"file": "Exam rules.pdf", "why": "the exam's rules, no questions"}]}

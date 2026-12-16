@@ -103,7 +103,6 @@ node tests/test_subjects.js                   # every subject is valid
 node tests/test_ask.js                        # Ask Simeon, the page's half
 node tests/test_canvas.js                     # the Desk, the page's half
 node tests/test_language.js                   # every page in English and Swedish
-node tests/test_backup.js                     # backups to the Mac app, the page's half
 node tests/test_theme.js                      # Auto, Light or Dark, and older saves
 python3 tests/test_import.py                  # plans back from a recovery code, and no sharing
 node tests/test_empty.js                      # the app with no subjects

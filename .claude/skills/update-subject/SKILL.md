@@ -65,8 +65,8 @@ extract the export or run `diff` again if their files are there, and finish only
 **Language.** Write what you add in the plan's own language: Swedish when its `SUBJECT` has `lang: "sv"`, Dutch when it has `lang: "nl"`, otherwise English, whatever language the app is in. Never change `lang`.
 
 **Where the plan is.** Find its folder first: `local/.venv/bin/python src/versions.py folder <id>` prints it. It's
-usually `src/subjects/<id>`, but a plan added from a friend's shared file has `_` where its id has `-` (`be302b-2` in
-`src/subjects/be302b_2`). Wherever this procedure says `src/subjects/<id>/`, use that folder; commands that take the
+usually `src/subjects/<id>`, but a plan added from a friend's shared file has `_` where its id has `-` (`be702b-2` in
+`src/subjects/be702b_2`). Wherever this procedure says `src/subjects/<id>/`, use that folder; commands that take the
 plan's `<id>` (versions.py, check-plan, build_app.py --subjects) still take the id.
 
 **Names.** Name no one: in everything you write (the plan, answers, notes, cards, the report), a member of staff is

@@ -339,8 +339,8 @@ provenance honestly: any question you wrote yourself gets `year="Practice"`.
 midterms) through, and write `papers.json` in the work folder:
 
 ```json
-{"papers": [{"file": "BE302 Retake January 2026.pdf", "label": "Retake Jan 2026",
-             "solution": "BE302 Retake January 2026 Solution.pdf",
+{"papers": [{"file": "BE702 Retake January 2026.pdf", "label": "Retake Jan 2026",
+             "solution": "BE702 Retake January 2026 Solution.pdf",
              "questions": [{"num": "1a", "marks": 3, "verb": "calculate"}, {"num": "1b", "marks": 4, "verb": "explain"}],
              "left_out": []}]}
 ```
@@ -520,7 +520,7 @@ say). That's allowed, and it's a new plan beside the old one, never a change to 
   sharing one would mix the two plans' progress, and Simeon won't build with two the same.
 - Don't read, change, move or delete the existing plan's folder, and don't stop to suggest
   Update a plan instead: the student chose to build a new one.
-- Give its `subject` something to tell them apart on the home screen, e.g. "BE302 (2)" or what
+- Give its `subject` something to tell them apart on the home screen, e.g. "BE702 (2)" or what
   the student called it.
 
 The folder holds:

@@ -37,7 +37,7 @@ struct CourseLibrary {
     var name: String { code.isEmpty || course.hasPrefix(code) ? course : "\(course) (\(code))" }
 
     /// A plan's course library, in its folder in Simeon's src/subjects. `plan` is the folder's name (the MCP's) or the
-    /// plan's id (the page's), which can differ: be302b-2 lives in be302b_2. As Reports.folder, by its usual name or by
+    /// plan's id (the page's), which can differ: be702b-2 lives in be702b_2. As Reports.folder, by its usual name or by
     /// reading the plan.
     static func folder(root: URL, plan: String) -> URL {
         let fm = FileManager.default, subjects = root.appendingPathComponent("src/subjects")

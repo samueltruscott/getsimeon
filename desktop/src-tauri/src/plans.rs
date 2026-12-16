@@ -267,8 +267,8 @@ mod tests {
 
     #[test]
     fn names_the_student_gave() {
-        let mut list = serde_json::json!([{"id": "be302", "name": "Corporate Finance"}, {"id": "be601", "name": "Accounting"}]);
-        renamed(&mut list, &serde_json::json!({"names": {"be302": "  Finance (retake)  "}}));
+        let mut list = serde_json::json!([{"id": "be702", "name": "Corporate Finance"}, {"id": "be706", "name": "Accounting"}]);
+        renamed(&mut list, &serde_json::json!({"names": {"be702": "  Finance (retake)  "}}));
         assert_eq!(list[0]["name"], "Finance (retake)");
         assert_eq!(list[1]["name"], "Accounting");
         renamed(&mut list, &Value::Null);

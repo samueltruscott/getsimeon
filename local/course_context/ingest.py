@@ -86,7 +86,7 @@ class Item:
 
 @dataclass
 class Course:
-    name: str                     # display name, e.g. "BE401 - Finance I"
+    name: str                     # display name, e.g. "BE704 - Finance I"
     code: str
     source_root: Path
     items: list = field(default_factory=list)

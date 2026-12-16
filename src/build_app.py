@@ -3390,9 +3390,9 @@ const LINK = { busy:false, timer:0, err:"", lastPush:"", applying:false, showQR:
 const SYNC_GAP = 3 * 60 * 1000, SYNC_WAIT = 60 * 1000, REC_GAP = 30 * 60 * 1000, REC_WAIT = 5 * 60 * 1000;
 const PAUSED = { until: 0 };
 const syncPaused = () => Date.now() < PAUSED.until;
-const syncPausedSays = () => tr("iPad and phone sync and recovery codes are taking a short break: Simeon's free server allowance ran out while we were testing. They'll be back soon. Everything you do is safe here in the meantime, and it catches up by itself.",
-                                "Synkning med iPad och mobil och återställningskoder tar en kort paus: Simeons gratis serverkvot tog slut medan vi testade. De är snart tillbaka. Allt du gör är säkert här under tiden, och det kommer ikapp av sig självt.",
-                                "Synchroniseren met je iPad en telefoon en herstelcodes nemen even pauze: het gratis servertegoed van Simeon was op tijdens het testen. Ze zijn snel terug. Alles wat je doet is hier intussen veilig, en het haalt zelf de achterstand in.");
+const syncPausedSays = () => tr("iPad and phone sync and recovery codes are taking a short break: Simeon's server has reached its limit for now. They'll be back soon. Everything you do is safe here in the meantime, and it catches up by itself.",
+                                "Synkning med iPad och mobil och återställningskoder tar en kort paus: Simeons server har nått sin gräns för tillfället. De är snart tillbaka. Allt du gör är säkert här under tiden, och det kommer ikapp av sig självt.",
+                                "Synchroniseren met je iPad en telefoon en herstelcodes nemen even pauze: de server van Simeon zit voorlopig aan zijn limiet. Ze zijn snel terug. Alles wat je doet is hier intussen veilig, en het haalt zelf de achterstand in.");
 const b64u = {
   enc(bytes){ let s=""; bytes.forEach(b => s += String.fromCharCode(b));
     return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); },

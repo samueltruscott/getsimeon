@@ -48,7 +48,7 @@ impl Library {
         if !valid(plan) {
             return None;
         }
-        // the page's id, which can differ from the folder's name (be302b-2 lives in be302b_2): found as plans::folder finds it
+        // the page's id, which can differ from the folder's name (be702b-2 lives in be702b_2): found as plans::folder finds it
         let named = root.join("src").join("subjects").join(plan);
         let dir = if named.join("library").join("library.json").is_file() { named } else { crate::plans::folder(root, plan)? };
         let f = dir.join("library").join("library.json");

@@ -3,6 +3,10 @@
 What changed in each release of Simeon, newest first: the notes as published on GitHub (samueltruscott/getsimeon).
 From v2026.10.13.5 on, each release's notes; before that, Simeon wasn't released on GitHub yet, so the weeks before are summed up at the end.
 
+## v2026.12.16.2 (16 December 2026)
+
+**Clearer when sync pauses.** If iPad and phone sync and recovery codes ever have to take a break, Simeon now simply says the server has reached its limit for now. Everything you do stays safe on your computer and catches up by itself.
+
 ## v2026.12.16 (16 December 2026)
 
 **New: Solid.** Under Settings → How Simeon looks → Finish there's now a fourth choice, Solid. The cards are solid on a plain background, and only what floats over them is glass: the buttons in the corner, menus, Options and the box you type to Simeon in. In the app and on your study page, they change together. Glass is still where Simeon starts.

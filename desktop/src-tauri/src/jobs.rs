@@ -1974,18 +1974,18 @@ mod tests {
     #[test]
     fn prompts_carry_the_skill() {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let r = Request { kind: "build".into(), source: "/x/Simeon - BE302.zip".into(), exam_date: "2026-12-10".into(), ..Default::default() };
+        let r = Request { kind: "build".into(), source: "/x/Simeon - BE702.zip".into(), exam_date: "2026-12-10".into(), ..Default::default() };
         let p = build_prompt(&r, "/w", Assistant::Claude, &root);
-        assert!(p.starts_with("/build-subject \"/x/Simeon - BE302.zip\""));
+        assert!(p.starts_with("/build-subject \"/x/Simeon - BE702.zip\""));
         assert!(p.contains("The exam is on 2026-12-10."));
         assert!(p.contains(REPORT_LINE));
         let c = build_prompt(&r, "/w", Assistant::Codex, &root);
         assert!(c.starts_with("Follow this procedure exactly."));
         assert!(c.contains("--- end build-subject ---"));
         assert!(c.contains(CODEX_LIGHT_LINE));
-        let s = Request { kind: "summary".into(), plan: "be302".into(), notes: "the annuity questions".into(), ..Default::default() };
+        let s = Request { kind: "summary".into(), plan: "be702".into(), notes: "the annuity questions".into(), ..Default::default() };
         let p = summary_prompt(&s, Assistant::Claude, &root);
-        assert!(p.starts_with("/make-summary be302"));
+        assert!(p.starts_with("/make-summary be702"));
         assert!(p.contains("Work from: the plan"));
         assert!(p.contains("From the student: the annuity questions"));
     }
@@ -2517,9 +2517,9 @@ exec "{}" "{}" > "$OUT"
         assert_eq!(estimate_room(&t, day("2026-11-16"), &[(day("2026-11-04"), 10_000)], day("2026-11-02")), (10 * 120 + 2 * 60 - 240, 12));
         let b = json!({"time": {"hours": 2, "weekend": 1, "off": [0]},
             "plans": [{"id": "fin201", "exam": "2026-12-01", "aim": "top", "say": "I want the top grade", "set": true, "need": 900, "total": 2400, "days": 26},
-                      {"id": "be302", "exam": "2026-11-20", "aim": "good", "say": "", "set": false}]});
+                      {"id": "be702", "exam": "2026-11-20", "aim": "good", "say": "", "set": false}]});
         assert_eq!(saved_aim(&b, "fin201"), Some(("top".into(), "I want the top grade".into())));
-        assert_eq!(saved_aim(&b, "be302"), None);
+        assert_eq!(saved_aim(&b, "be702"), None);
         let up = goal_for("top", "I want the top grade", "fin201", "", &b);
         assert_eq!((up.total, up.days, up.estimate), (Some(2400), Some(26), false));
         let line = goal_line(&up);

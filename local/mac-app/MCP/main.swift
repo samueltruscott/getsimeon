@@ -264,7 +264,7 @@ struct Simeon {
         ps.isEmpty ? "There are no plans in Simeon yet." : "Plans: " + ps.map { "\(name($0)) (plan: \"\($0.id)\")" }.joined(separator: ", ") + "."
     }
 
-    /// "be302b:M25-2.1", as quiz_me hands it out.
+    /// "be702b:M25-2.1", as quiz_me hands it out.
     func question(_ arg: Any?) throws -> (Plan, Question) {
         let s = (arg as? String ?? "").trimmingCharacters(in: .whitespaces)
         let bits = s.split(separator: ":", maxSplits: 1).map(String.init)

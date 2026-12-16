@@ -161,7 +161,7 @@ ok('…and only counts it done once it has worked (a failed load tries again nex
 { const tracked = execFileSync('git', ['ls-files', 'site/demo'], { cwd: path.join(__dirname, '..') }).toString();
   ok('the sample PDFs are in git, so the site has them (*.pdf is ignored everywhere else)',
      spec.pdfs.every(f => tracked.includes('site/demo/' + f.url)), tracked.trim().split('\n').join(', ')); }
-ok('the samples are our own writing, not any course\'s', !/be302|be502|Accounting|Macro/i.test(fs.readFileSync(path.join(SITE, 'canvas.json'), 'utf8')));
+ok('the samples are our own writing, not any course\'s', !/\bbe\d{3}\b|Accounting|Macro/i.test(fs.readFileSync(path.join(SITE, 'canvas.json'), 'utf8')));
 
 }
 

@@ -86,8 +86,8 @@ final class InstallRun: ObservableObject {
     }
 
     /// Ollama, all of it: Codex (which builds the plans on it) if it isn't here, Ollama itself from ollama.com if it isn't
-    /// here (into Applications, or ~/Applications when that can't be written to; curl leaves no quarantine, so no
-    /// Gatekeeper prompt), opened in the background, and the model that fits this Mac's memory. Each step says
+    /// here (into Applications, or ~/Applications when that can't be written to; Ollama's own signed app, fetched
+    /// over HTTPS from ollama.com, as its installer does), opened in the background, and the model that fits this Mac's memory. Each step says
     /// what it's doing, for the line InstallProgress shows.
     static func ollamaScript() -> String {
         let say = { (s: String) in "echo '" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }

@@ -119,9 +119,9 @@ mod tests {
     fn keeps_what_a_page_sent() {
         let tmp = std::env::temp_dir().join(format!("simeon-imp-{}", std::process::id()));
         std::env::set_var("SIMEON_IMPORT_DIR", &tmp);
-        let (r, names) = receive_restore(&json!({"plans": [{"id": "a", "subject": "Finance", "code": "BE302"}]})).unwrap();
+        let (r, names) = receive_restore(&json!({"plans": [{"id": "a", "subject": "Finance", "code": "BE702"}]})).unwrap();
         assert!(r.is_file());
-        assert_eq!(names, vec!["Finance · BE302"]);
+        assert_eq!(names, vec!["Finance · BE702"]);
         let _ = std::fs::remove_dir_all(tmp);
     }
 }

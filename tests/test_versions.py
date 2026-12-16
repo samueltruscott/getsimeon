@@ -240,17 +240,17 @@ try:
     ok("…and a version with no saved copy is refused", code != 0)
 
     print("\nA plan added from a friend's file, whose folder isn't its id:")
-    shared = os.path.join(subjects, "be302b_2")
+    shared = os.path.join(subjects, "be702b_2")
     os.makedirs(shared)
     with open(os.path.join(shared, "subject.json"), "w", encoding="utf-8") as fh:
-        json.dump({"id": "be302b-2", "subject": "Weekend blast"}, fh)
+        json.dump({"id": "be702b-2", "subject": "Weekend blast"}, fh)
     # the __init__.py import_plan.py writes for a shared plan: it reads subject.json
     with open(os.path.join(shared, "__init__.py"), "w", encoding="utf-8") as fh:
         fh.write('import json\nfrom pathlib import Path\nORDER = 90\n'
                  'SUBJECT = json.loads((Path(__file__).parent / "subject.json").read_text(encoding="utf-8"))\n')
-    code, out = v("folder", "be302b-2")
-    ok("found by its id", code == 0 and out.strip().endswith("be302b_2"), out.strip())
-    code, out = v("snapshot", "be302b-2")
+    code, out = v("folder", "be702b-2")
+    ok("found by its id", code == 0 and out.strip().endswith("be702b_2"), out.strip())
+    code, out = v("snapshot", "be702b-2")
     ok("…and saved before an update, as any plan is", code == 0, out.strip())
     code, out = v("folder", "../escape")
     ok("…but never a path outside the plans", code != 0)

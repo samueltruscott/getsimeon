@@ -35,8 +35,9 @@ with them. Everything here can be checked:
   backing off when Canvas asks (`local/mac-app/Resources/canvas/mapper.js`).
 - **The phone link is end-to-end encrypted.** The page seals your progress before it leaves; the
   server holds ciphertext it can't read (`docs/features.md`, *On your iPad & phone*).
-- **Counts are anonymous.** The apps count installs and builds, with no ID, name, course, plan or
-  progress, and only if you said yes (`docs/features.md`, *Anonymous counts*).
+- **Counts are anonymous.** A new install is counted once, as a bare total. Everything else (builds,
+  days opened) is counted only if you said yes. None of it carries an ID, a name, a course, a plan or
+  progress (`docs/features.md`, *Anonymous counts*).
 
 ## What's in here
 

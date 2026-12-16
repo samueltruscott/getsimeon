@@ -459,13 +459,13 @@ class UnlistedAndMarks(unittest.TestCase):
     def test_an_exam_not_in_papers_json_is_a_problem_first(self):
         d = work(self.PAPERS, PAPER_TEXT, ALL_CHECKED)
         self.course_json(d, [{"path": "Files/2025 exam.pdf", "kind": "exam"},
-                             {"path": "Files/BE302 Main exam 2024.pdf", "kind": "exam"},
-                             {"path": "Files/Copy of 2024.pdf", "kind": "exam", "duplicate_of": "Files/BE302 Main exam 2024.pdf"},
+                             {"path": "Files/BE702 Main exam 2024.pdf", "kind": "exam"},
+                             {"path": "Files/Copy of 2024.pdf", "kind": "exam", "duplicate_of": "Files/BE702 Main exam 2024.pdf"},
                              {"path": "Files/Old 2024.pdf", "kind": "exam", "older_version_of": "x"},
                              {"path": "Files/Lecture 1.pdf", "kind": "lecture"}])
         r = plancheck.check("_template", d)
         self.assertEqual(len(r["problems"]), 1, r["problems"])
-        self.assertTrue(r["problems"][0].startswith("BE302 Main exam 2024.pdf looks like a past paper"), r["problems"])
+        self.assertTrue(r["problems"][0].startswith("BE702 Main exam 2024.pdf looks like a past paper"), r["problems"])
         self.assertEqual(r["unlisted"], 1)
         self.assertIn("1 not in the inventory", r["summary"])
 

@@ -50,7 +50,7 @@ class Plans:
 
     def folder(self, pid):
         """The plan's folder: src/subjects/<id>, or the one whose plan has that id (a plan added from a friend's
-        shared file lives in a folder named for its id with - as _, be302b-2 in be302b_2)."""
+        shared file lives in a folder named for its id with - as _, be702b-2 in be702b_2)."""
         if pid.startswith(".") or "/" in pid or "\\" in pid:
             sys.exit(f"versions: no plan folder {pid!r} in {self.dir}")
         f = os.path.join(self.dir, pid)
@@ -348,7 +348,7 @@ def main(argv=None):
                 if items:
                     print(f"  {k} {what}: {', '.join(map(str, items))}")
     elif a.cmd == "list":
-        # by each plan's id, not its folder's name (a shared plan's differ: be302b-2 lives in be302b_2)
+        # by each plan's id, not its folder's name (a shared plan's differ: be702b-2 lives in be702b_2)
         ids = [a.id] if a.id else sorted(plans._id_of(os.path.join(plans.dir, n)) or n for n in os.listdir(plans.dir)
                                          if not n.startswith(("_", ".")) and
                                          os.path.isfile(os.path.join(plans.dir, n, "__init__.py")))

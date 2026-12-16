@@ -73,7 +73,7 @@ pub fn restore(root: &Path, plan: &str, version: u32) -> Result<String, String> 
 mod tests {
     #[test]
     fn reads_the_version_saved() {
-        assert_eq!(super::saved_version("Saved version 3 of be302 (before update)."), Some(3));
+        assert_eq!(super::saved_version("Saved version 3 of be702 (before update)."), Some(3));
         assert_eq!(super::saved_version("saved version 12 of x"), Some(12));
         assert_eq!(super::saved_version("nothing to save"), None);
         assert_eq!(super::saved_version("version x of"), None);

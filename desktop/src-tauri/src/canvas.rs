@@ -550,7 +550,7 @@ mod tests {
 
     #[test]
     fn names() {
-        assert_eq!(safe_name("Simeon - BE302.zip"), "Simeon - BE302.zip");
+        assert_eq!(safe_name("Simeon - BE702.zip"), "Simeon - BE702.zip");
         assert_eq!(safe_name("../../evil"), "evil.zip");
         assert_eq!(safe_name(""), "Simeon export.zip");
         assert_eq!(safe_name("a:b?.zip"), "ab.zip");

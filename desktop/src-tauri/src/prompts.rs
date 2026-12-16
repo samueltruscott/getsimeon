@@ -882,8 +882,8 @@ mod same_as_the_mac {
         let esc = |t: &str| t.replace('"', "\\\"");
         assert!(ask.contains(&esc(super::SEASON_RULES)) && ask.contains(&esc(super::SEASON_FORMAT)), "the season prompt's words differ from the Mac's");
         let p = super::season_prompt(&serde_json::json!({"question": "stats moved", "today": "Tuesday", "time": "3 hours a day", "ui": "sv",
-            "exams": [{"id": "be302", "name": "Accounting II", "date": "2027-01-13", "state": "in this season", "aim": "good"}]}));
-        assert!(p.contains("stats moved") && p.contains("- id be302: Accounting II, 2027-01-13, in this season, aiming for good") && p.contains(super::SEASON_RULES) && p.contains("in Swedish"));
+            "exams": [{"id": "be702", "name": "Accounting II", "date": "2027-01-13", "state": "in this season", "aim": "good"}]}));
+        assert!(p.contains("stats moved") && p.contains("- id be702: Accounting II, 2027-01-13, in this season, aiming for good") && p.contains(super::SEASON_RULES) && p.contains("in Swedish"));
         same("GOAL_NO_TIME_LINE", crate::jobs::GOAL_NO_TIME_LINE, &mac);
         same("GOAL_NO_SHARE_LINE", crate::jobs::GOAL_NO_SHARE_LINE, &mac);
         same("GOAL_PAGE_LINE", crate::jobs::GOAL_PAGE_LINE, &mac);

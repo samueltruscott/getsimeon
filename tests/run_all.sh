@@ -61,7 +61,7 @@ run() {
     local parts; parts="$(grep -c -E '^ *SKIP  ' "$log")"
     line "$name" "${G}pass${N}     ${D}$took${N}$( [ "$parts" -gt 0 ] && echo "  ${Y}($parts part(s) skipped: see the log)${N}")"
   elif [ $st -eq 77 ] && [ -n "${FIXTURE:-}" ] && [ "${SIMEON_PAGE:-}" != "$FIXTURE" ] && grep -q "require('./page')" "tests/$name.js" 2>/dev/null; then
-    # this computer's plans haven't the shape it needs: again on the fixture page (BE401, BE502, BE601, BE601 W from git)
+    # this computer's plans haven't the shape it needs: again on the fixture page (the owner's older plans, from git)
     SIMEON_PAGE="$FIXTURE" run_one_more "$name" "$@"; return
   elif [ $st -eq 77 ]; then
     SKIP=$((SKIP+1))
@@ -96,7 +96,7 @@ else
   echo; echo "Logs: $LOGS"; exit 1
 fi
 
-# the page the whole-app suites check (today's src/ with BE401, BE502, BE601, BE601 W from git): also where a page
+# the page the whole-app suites check (today's src/ with the owner's older plans from git): also where a page
 # suite goes when none of this computer's plans has the shape it needs. Not in a copy without the git history.
 FIXTURE=""
 if git rev-parse --git-dir >/dev/null 2>&1 && python3 tests/app_fixture.py --out "$TMP/fixture" >"$LOGS/fixture.log" 2>&1; then

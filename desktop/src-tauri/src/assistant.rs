@@ -859,7 +859,7 @@ pub fn codex_read_denied() -> Vec<String> {
 }
 
 /// A whole path as a Claude Code permission rule has it: `//` then the path, a Windows one in POSIX form
-/// (C:\Users\Sam becomes //c/Users/Sam).
+/// (C:\Users\Student becomes //c/Users/Student).
 pub fn rule_path(p: &str) -> String {
     let b = p.as_bytes();
     if b.len() >= 2 && b[1] == b':' && b[0].is_ascii_alphabetic() {
@@ -1028,7 +1028,7 @@ pub fn chat_app(who: Assistant) -> bool {
 }
 
 /// A 502, 503 or 529 said as a status ("API Error: 529", "status code 503", "HTTP/1.1 502"), not a course code
-/// (BE502) or a figure (1 529). On lower-cased text. BuildRunner.busyCode on a Mac: the same pattern.
+/// (BE705) or a figure (1 529). On lower-cased text. BuildRunner.busyCode on a Mac: the same pattern.
 pub fn busy_code(t: &str) -> bool {
     Regex::new(r"(?:error|status|code|http)(?:/\d\.\d)?[^a-z0-9]{0,6}(?:502|503|529)\b").unwrap().is_match(t)
 }
@@ -1378,7 +1378,7 @@ mod tests {
         for busy in ["API Error: 529 Overloaded", "status code 503", "HTTP 502", "HTTP/1.1 503"] {
             assert!(has(busy, Assistant::Claude, "Anthropic"), "{busy}");
         }
-        for not_busy in ["build_app.py --subjects be502", "error in be502", "sales were 1 529 kr"] {
+        for not_busy in ["build_app.py --subjects be705", "error in be705", "sales were 1 529 kr"] {
             assert!(fix_for(not_busy, Assistant::Claude).is_none(), "{not_busy}");
         }
         // a refused connection is only Ollama's problem when Ollama is the one chosen
@@ -1387,16 +1387,16 @@ mod tests {
 
     #[test]
     fn python_on_windows() {
-        let rules = windows_python_rules(Path::new(r"C:\Users\Sam\Simeon"));
+        let rules = windows_python_rules(Path::new(r"C:\Users\Student\Simeon"));
         for r in [
             "Bash(local/.venv/bin/python:*)",
             "Bash(local/.venv/Scripts/python.exe:*)",
             r"PowerShell(local\.venv\Scripts\python.exe:*)",
             r"PowerShell(& .\local\.venv\Scripts\python.exe:*)",
-            "Bash(C:/Users/Sam/Simeon/local/.venv/bin/python:*)",
+            "Bash(C:/Users/Student/Simeon/local/.venv/bin/python:*)",
             "Bash(.venv/bin/python:*)",
             r"PowerShell(.venv\Scripts\python.exe:*)",
-            r"PowerShell(C:\Users\Sam\Simeon\local\.venv\Scripts\python.exe:*)",
+            r"PowerShell(C:\Users\Student\Simeon\local\.venv\Scripts\python.exe:*)",
         ] {
             assert!(rules.iter().any(|x| x == r), "{r}");
         }
@@ -1405,7 +1405,7 @@ mod tests {
     #[test]
     fn a_job_runs_only_what_it_needs() {
         // review X1-2, G-2, S4-2, X3-3: no python3, python or node with any arguments; Simeon's own files fenced off
-        let root = Path::new("/Users/sam/Simeon");
+        let root = Path::new("/Users/student/Simeon");
         let a = Assistant::Claude.build_arguments(root, "/x", &[], "", "");
         for bad in ["Bash(python3:*)", "Bash(python:*)", "Bash(node:*)", "Bash(py:*)", "PowerShell(python:*)", "Bash(node.exe:*)"] {
             assert!(!a.iter().any(|x| x == bad), "{bad}");
@@ -1424,8 +1424,8 @@ mod tests {
             assert_eq!(v["sandbox"]["enabled"], true);
             assert_eq!(v["sandbox"]["allowUnsandboxedCommands"], false);
             let dw: Vec<&str> = v["sandbox"]["filesystem"]["denyWrite"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
-            assert!(dw.contains(&"/Users/sam/Simeon/local/course_context"));
-            assert!(dw.contains(&"/Users/sam/Simeon/.claude"));
+            assert!(dw.contains(&"/Users/student/Simeon/local/course_context"));
+            assert!(dw.contains(&"/Users/student/Simeon/.claude"));
         }
         // the Mac app's list, word for word
         let swift = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../local/mac-app/Sources/Assistant.swift")).unwrap();
@@ -1435,7 +1435,7 @@ mod tests {
         // with no Simeon folder known, no settings to give
         assert!(!Assistant::Claude.build_arguments(Path::new(""), "", &[], "", "").contains(&"--settings".to_string()));
         // Windows' Python rules: Simeon's own only
-        let w = windows_python_rules(Path::new(r"C:\Users\Sam\Simeon"));
+        let w = windows_python_rules(Path::new(r"C:\Users\Student\Simeon"));
         for bad in ["Bash(py:*)", "Bash(python:*)", "PowerShell(python.exe:*)", "Bash(node.exe:*)"] {
             assert!(!w.iter().any(|x| x == bad), "{bad}");
         }
@@ -1445,20 +1445,20 @@ mod tests {
     fn what_a_job_may_not_read() {
         // the Mac's list is the Mac app's, word for word
         let swift = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../local/mac-app/Sources/Assistant.swift")).unwrap();
-        for p in mac_read_denied(Path::new("/Users/sam")) {
-            let rel = p.trim_start_matches("/Users/sam/");
+        for p in mac_read_denied(Path::new("/Users/student")) {
+            let rel = p.trim_start_matches("/Users/student/");
             assert!(swift.contains(&format!("\"{rel}\"")), "Assistant.swift's readDenied lacks {rel}");
         }
         // Windows': the keys, Windows' own credentials and every browser's profile, in POSIX form for a rule
-        let w = windows_read_denied(Path::new(r"C:\Users\Sam"), Path::new(r"C:\Users\Sam\AppData\Roaming"), Path::new(r"C:\Users\Sam\AppData\Local"));
+        let w = windows_read_denied(Path::new(r"C:\Users\Student"), Path::new(r"C:\Users\Student\AppData\Roaming"), Path::new(r"C:\Users\Student\AppData\Local"));
         let rules: Vec<String> = w.iter().map(|p| rule_path(p)).collect();
-        for want in ["//c/Users/Sam/.ssh", "//c/Users/Sam/AppData/Roaming/Microsoft/Credentials", "//c/Users/Sam/AppData/Roaming/Microsoft/Protect",
-                     "//c/Users/Sam/AppData/Local/Google/Chrome/User Data", "//c/Users/Sam/AppData/Local/Microsoft/Edge/User Data", "//c/Users/Sam/AppData/Roaming/Mozilla/Firefox"] {
+        for want in ["//c/Users/Student/.ssh", "//c/Users/Student/AppData/Roaming/Microsoft/Credentials", "//c/Users/Student/AppData/Roaming/Microsoft/Protect",
+                     "//c/Users/Student/AppData/Local/Google/Chrome/User Data", "//c/Users/Student/AppData/Local/Microsoft/Edge/User Data", "//c/Users/Student/AppData/Roaming/Mozilla/Firefox"] {
             assert!(rules.iter().any(|r| r == want), "{want} in {rules:?}");
         }
-        assert_eq!(rule_path("/Users/sam/.ssh"), "//Users/sam/.ssh");
+        assert_eq!(rule_path("/Users/student/.ssh"), "//Users/student/.ssh");
         // in Claude Code's settings: Read rules always; in the sandbox off Windows
-        let a = Assistant::Claude.build_arguments(Path::new("/Users/sam/Simeon"), "/x", &[], "", "");
+        let a = Assistant::Claude.build_arguments(Path::new("/Users/student/Simeon"), "/x", &[], "", "");
         let at = a.iter().position(|x| x == "--settings").unwrap();
         let v: serde_json::Value = serde_json::from_str(&a[at + 1]).unwrap();
         let deny: Vec<&str> = v["permissions"]["deny"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
@@ -1498,8 +1498,8 @@ mod tests {
     fn python_on_a_mac() {
         // what a build on a Mac was refused (23 Nov 2026): `.venv/bin/python` after `cd local`,
         // and the whole path
-        let rules = python_rules(Path::new("/Users/sam/Simeon"));
-        for r in ["Bash(local/.venv/bin/python:*)", "Bash(.venv/bin/python:*)", "Bash(/Users/sam/Simeon/local/.venv/bin/python:*)"] {
+        let rules = python_rules(Path::new("/Users/student/Simeon"));
+        for r in ["Bash(local/.venv/bin/python:*)", "Bash(.venv/bin/python:*)", "Bash(/Users/student/Simeon/local/.venv/bin/python:*)"] {
             assert!(rules.iter().any(|x| x == r), "{r}");
         }
     }

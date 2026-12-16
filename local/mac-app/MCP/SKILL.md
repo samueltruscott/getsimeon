@@ -82,4 +82,4 @@ If they give up, `reveal` and walk them through the model answer instead of mark
 - Keep the course's own language: a plan written in Swedish or Dutch is quoted as it is; talk to them in the language
   they write in.
 - Hide the plumbing (question ids, plan ids, file paths) unless they ask; say "question 2.1 from the 2025 exam", not
-  `be302b:M25-2.1`.
+  `be702b:M25-2.1`.

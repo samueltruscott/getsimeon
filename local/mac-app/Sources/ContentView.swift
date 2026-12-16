@@ -234,7 +234,7 @@ struct ContentView: View {
     private var activeStage: String { onUpdate ? updater.stageLabel : onSummary ? digest.stageLabel : onCards ? deck.stageLabel : usesAssistant ? claude.stageLabel : runner.stageLabel }
     private var activeError: String? { onUpdate ? updater.errorMessage : onSummary ? digest.errorMessage : onCards ? deck.errorMessage : usesAssistant ? claude.errorMessage : runner.errorMessage }
     private var activeLog: [LogLine] { onUpdate ? updater.logLines : onSummary ? digest.logLines : onCards ? deck.logLines : usesAssistant ? claude.logLines : runner.logLines }
-    /// "Simeon - BE601 Data Analytics I.zip" → "BE601 Data Analytics I"
+    /// "Simeon - BE706 Statistics I.zip" → "BE706 Statistics I"
     private var courseName: String? {
         guard !sourceDir.isEmpty else { return nil }
         var name = URL(fileURLWithPath: sourceDir).lastPathComponent

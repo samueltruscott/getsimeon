@@ -173,7 +173,7 @@ mod tests {
 
     fn plan() -> (PathBuf, PathBuf) {
         let root = std::env::temp_dir().join(format!("simeon-desk-test-{}", store::uid()));
-        let dir = root.join("src").join("subjects").join("be601");
+        let dir = root.join("src").join("subjects").join("be706");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("subject.json"), "{}").unwrap();
         (root, dir)
@@ -202,14 +202,14 @@ mod tests {
     #[test]
     fn keeps_gives_back_and_drops() {
         let (root, dir) = plan();
-        keep(&root, "be601", "one", "Lecture 3", b"%PDF-one", Some((b"word", "Lecture 3.docx"))).unwrap();
-        keep(&root, "be601", "two", "Lecture 3 again", b"%PDF-two", Some((b"word2", "Lecture 3.docx"))).unwrap();
-        assert_eq!(file(&root, "be601", "one").unwrap(), b"%PDF-one");
+        keep(&root, "be706", "one", "Lecture 3", b"%PDF-one", Some((b"word", "Lecture 3.docx"))).unwrap();
+        keep(&root, "be706", "two", "Lecture 3 again", b"%PDF-two", Some((b"word2", "Lecture 3.docx"))).unwrap();
+        assert_eq!(file(&root, "be706", "one").unwrap(), b"%PDF-one");
         let originals = dir.join("desk").join("originals");
         assert_eq!(std::fs::read(originals.join("Lecture 3.docx")).unwrap(), b"word");
         assert_eq!(std::fs::read(originals.join("Lecture 3 (2).docx")).unwrap(), b"word2", "never over another's");
-        drop_file(&root, "be601", "one");
-        assert!(file(&root, "be601", "one").is_none());
+        drop_file(&root, "be706", "one");
+        assert!(file(&root, "be706", "one").is_none());
         assert!(!originals.join("Lecture 3.docx").exists());
         assert!(originals.join("Lecture 3 (2).docx").exists(), "the other stays");
         assert!(index(&dir.join("desk")).get("one").is_none());
@@ -220,8 +220,8 @@ mod tests {
     fn nothing_outside_the_plan() {
         let (root, _) = plan();
         assert!(keep(&root, "../..", "one", "x", b"p", None).is_err());
-        assert!(keep(&root, "be601", "../one", "x", b"p", None).is_err());
-        assert!(file(&root, "be601", "../../secret").is_none());
+        assert!(keep(&root, "be706", "../one", "x", b"p", None).is_err());
+        assert!(file(&root, "be706", "../../secret").is_none());
         assert!(keep(&root, "nosuchplan", "one", "x", b"p", None).is_err());
         let _ = std::fs::remove_dir_all(root);
     }

@@ -105,27 +105,27 @@ ok("no Extra checks unless chosen", !prompt.contains(BuildRunner.extraChecksLine
 ok("…and with them, the build is told to do the skill's Extra checks",
    BuildRunner.prompt(source: source, examDate: nil, notes: "", extraChecks: true,
                       assistant: .claude, simeonRoot: repo).contains(BuildRunner.extraChecksLine)
-   && Versions.updatePrompt(plan: "be302", export: source, notes: "", extraChecks: true,
+   && Versions.updatePrompt(plan: "be702", export: source, notes: "", extraChecks: true,
                             assistant: .claude, simeonRoot: repo).contains(BuildRunner.extraChecksLine))
 ok("no course library unless chosen", !prompt.contains(BuildRunner.courseLibraryLine)
-   && !Versions.updatePrompt(plan: "be302", export: source, notes: "", assistant: .claude, simeonRoot: repo).contains(BuildRunner.courseLibraryLine))
+   && !Versions.updatePrompt(plan: "be702", export: source, notes: "", assistant: .claude, simeonRoot: repo).contains(BuildRunner.courseLibraryLine))
 ok("Make a course library, when chosen, tells the build and an update to do the skill's Course library step",
    BuildRunner.prompt(source: source, examDate: nil, notes: "", keepLibrary: true,
                       assistant: .claude, simeonRoot: repo).contains(BuildRunner.courseLibraryLine)
-   && Versions.updatePrompt(plan: "be302", export: source, notes: "", keepLibrary: true,
+   && Versions.updatePrompt(plan: "be702", export: source, notes: "", keepLibrary: true,
                             assistant: .claude, simeonRoot: repo).contains(BuildRunner.courseLibraryLine))
 do {
-    let only = Versions.updatePrompt(plan: "be302", export: source, notes: "remember the exam", extraChecks: true, libraryOnly: true,
+    let only = Versions.updatePrompt(plan: "be702", export: source, notes: "remember the exam", extraChecks: true, libraryOnly: true,
                                      assistant: .claude, simeonRoot: repo)
     ok("Only map the course: an update that maps and leaves the plan, with nothing else asked of it",
-       only.hasPrefix("/update-subject be302") && only.contains(BuildRunner.libraryOnlyLine)
+       only.hasPrefix("/update-subject be702") && only.contains(BuildRunner.libraryOnlyLine)
        && !only.contains(BuildRunner.extraChecksLine) && !only.contains("remember the exam"))
 }
 ok("not lecture by lecture unless chosen", !prompt.contains(BuildRunner.lecturesLine))
 ok("lecture by lecture, when chosen, tells the build and an update to read the course that way",
    BuildRunner.prompt(source: source, examDate: nil, notes: "", lectures: true,
                       assistant: .claude, simeonRoot: repo).contains(BuildRunner.lecturesLine)
-   && Versions.updatePrompt(plan: "be302", export: source, notes: "", lectures: true,
+   && Versions.updatePrompt(plan: "be702", export: source, notes: "", lectures: true,
                             assistant: .claude, simeonRoot: repo).contains(BuildRunner.lecturesLine))
 ok("the skill has the section the line names", ((try? String(contentsOfFile: repo + "/.claude/skills/build-subject/SKILL.md", encoding: .utf8)) ?? "")
    .contains("## Lecture by lecture (only when the prompt says \"Reading the course: lecture by lecture\")"))
@@ -306,7 +306,7 @@ ok("…and knows how far it got", pz.lastStep == 2, "\(pz.lastStep)")
 ok("continuing says it may have been paused, and what to do with no checkpoint yet",
    resume.contains("the student paused it") && resume.contains("If there's no PROGRESS.md yet"))
 do {
-    var c = UpdateCheckpoint.new(plan: "be302", export: "", notes: "", extraChecks: false, lectures: false, keepLibrary: false,
+    var c = UpdateCheckpoint.new(plan: "be702", export: "", notes: "", extraChecks: false, lectures: false, keepLibrary: false,
                                  libraryOnly: false, ownFiles: [], lastReport: "", goal: BuildGoal())
     c.paused = true
     ok("an update paused before its first step can still be continued", c.canContinue(simeonRoot: NSTemporaryDirectory() + "nowhere-\(UUID())"))
@@ -318,10 +318,10 @@ do {
 do {
     let d = testDefaults("update")
     let fakeRoot = NSTemporaryDirectory() + "simeon-upd-\(UUID().uuidString)"
-    var c = UpdateCheckpoint.new(plan: "be302", export: "/x/Simeon - BE302.zip", notes: "the 2025 retake is new", extraChecks: false,
+    var c = UpdateCheckpoint.new(plan: "be702", export: "/x/Simeon - BE702.zip", notes: "the 2025 retake is new", extraChecks: false,
                                  lectures: false, keepLibrary: true, libraryOnly: false, ownFiles: ["/x/mine"], lastReport: "",
                                  goal: BuildGoal(), now: Date(timeIntervalSince1970: 1_800_000_000))
-    ok("an update's work folder is its own, by plan and time", c.folder(simeonRoot: fakeRoot).hasPrefix(fakeRoot + "/.simeon-tmp/updates/be302-"))
+    ok("an update's work folder is its own, by plan and time", c.folder(simeonRoot: fakeRoot).hasPrefix(fakeRoot + "/.simeon-tmp/updates/be702-"))
     ok("…and before it has done anything, there's nothing to continue", !c.canContinue(simeonRoot: fakeRoot))
     try? FileManager.default.createDirectory(atPath: c.folder(simeonRoot: fakeRoot), withIntermediateDirectories: true)
     c.step = 3; c.of = 7; c.usage = true
@@ -335,15 +335,15 @@ do {
                                       assistant: .claude, simeonRoot: repo)
     ok("continuing, it's told to read the checkpoint, carry on, and not save the version again",
        again.contains("being continued") && again.contains("Read PROGRESS.md") && again.contains("skip step 1")
-       && again.hasPrefix("/update-subject be302 \"/x/Simeon - BE302.zip\"") && again.contains("the 2025 retake is new"))
-    ok("…and with no work folder, the prompt is as before", !Versions.updatePrompt(plan: "be302", export: "", notes: "x", assistant: .claude, simeonRoot: repo).contains("PROGRESS.md"))
+       && again.hasPrefix("/update-subject be702 \"/x/Simeon - BE702.zip\"") && again.contains("the 2025 retake is new"))
+    ok("…and with no work folder, the prompt is as before", !Versions.updatePrompt(plan: "be702", export: "", notes: "x", assistant: .claude, simeonRoot: repo).contains("PROGRESS.md"))
     UpdateCheckpoint.clear(simeonRoot: fakeRoot, d)
     ok("done with: forgotten, and its folder gone", UpdateCheckpoint.load(d) == nil && !FileManager.default.fileExists(atPath: c.folder(simeonRoot: fakeRoot)))
 }
 ok("the service busy, said as a status code",
    ["API Error: 529 Overloaded", "status code 503", "HTTP 502", "HTTP/1.1 503"].allSatisfy { BuildRunner.fixFor($0, .claude) != nil })
-ok("…but not a course code or a figure (BE502, 1 529 kr)",
-   ["build_app.py --subjects be502", "error in be502", "sales were 1 529 kr"].allSatisfy { BuildRunner.fixFor($0, .claude) == nil })
+ok("…but not a course code or a figure (BE705, 1 529 kr)",
+   ["build_app.py --subjects be705", "error in be705", "sales were 1 529 kr"].allSatisfy { BuildRunner.fixFor($0, .claude) == nil })
 ok("when it resets, as said", BuildCheckpoint.resetsWhen("You've hit your usage limit. Try again in 2 hours.").hasPrefix("Try again in 2 hours")
    && !BuildCheckpoint.resetsWhen("Claude AI usage limit reached|1760000000").isEmpty && BuildCheckpoint.resetsWhen("oops") == "")
 let d = testDefaults("checkpoint")
@@ -406,9 +406,9 @@ do {
 let allowed = Assistant.claude.buildArguments(prompt: "x", sourceDir: "", model: "", effort: "")
 ok("a build may cut a long output short (| tail), and nothing more", allowed.contains("Bash(tail:*)") && allowed.contains("Bash(head:*)") && !allowed.contains("Bash(rm:*)"))
 // what a build was refused on 23 Nov 2026: `.venv/bin/python` after `cd local`, and the whole path
-let withRoot = Assistant.claude.buildArguments(prompt: "x", sourceDir: "", model: "", effort: "", simeonRoot: "/Users/sam/Simeon")
+let withRoot = Assistant.claude.buildArguments(prompt: "x", sourceDir: "", model: "", effort: "", simeonRoot: "/Users/student/Simeon")
 ok("Simeon's Python is allowed from the Simeon folder, from inside local/, and by its whole path",
-   ["Bash(local/.venv/bin/python:*)", "Bash(.venv/bin/python:*)", "Bash(/Users/sam/Simeon/local/.venv/bin/python:*)"].allSatisfy(withRoot.contains))
+   ["Bash(local/.venv/bin/python:*)", "Bash(.venv/bin/python:*)", "Bash(/Users/student/Simeon/local/.venv/bin/python:*)"].allSatisfy(withRoot.contains))
 ok("a build is told to run Python as written, from the Simeon folder, no cd",
    BuildRunner.prompt(skill: "build-subject", args: "x", body: [], assistant: .claude, simeonRoot: "/x").contains(Assistant.pythonLine))
 
@@ -667,7 +667,7 @@ ok("this Mac's updates come from its own zip", Updates.zipName == "Simeon.zip" |
 ok("…and only once its Simeon.zip and its signature are attached", Updates.parse(Data(withZip.utf8))?.tag == "v2026.10.05"
    && Updates.parse(Data(noZip.utf8)) == nil && Updates.parse(Data(unsigned.utf8)) == nil)
 ok("the update is the install command, run for this copy's folder", Updates.installCommand == "curl -fsSL https://getsimeon.com/install | bash")
-let odd = sp + "/Sam's Simeon"
+let odd = sp + "/Kim's Simeon"
 let ready = Updates.Prepared(tag: "v2026.10.05", zip: URL(fileURLWithPath: sp + "/Simeon.zip"), script: URL(fileURLWithPath: sp + "/install.sh"))
 let upd = Updates.script(simeonRoot: odd, prepared: ready)
 ok("…run from inside the checked zip, in this copy's own folder, whatever its name",
@@ -776,7 +776,7 @@ ok("…and not mistaken for any other failure", !Assistant.tooOld("API Error: 52
 ok("Codex's sandbox refusal is recognised",
    Assistant.sandboxBlocked("The plan could not be built. This session is read-only, and policy rejected both file-reading commands.")
    && Assistant.sandboxBlocked("Rerun the build with command execution and write access enabled for the Simeon workspace. The sandbox blocked it."))
-ok("…and a finished build isn't one", !Assistant.sandboxBlocked("Built BE302: 14 days, 31 questions."))
+ok("…and a finished build isn't one", !Assistant.sandboxBlocked("Built BE702: 14 days, 31 questions."))
 do {
     let root = NSTemporaryDirectory() + "simeon-wrote-\(UUID().uuidString)"
     try? FileManager.default.createDirectory(atPath: root + "/src/subjects/old", withIntermediateDirectories: true)
@@ -1151,9 +1151,9 @@ do {
     ok("…which can only take what there is before its own exam", squeezed.total == 10 * 120 + 2 * 60 - 240, "\(squeezed)")
     let budget: [String: Any] = ["time": ["hours": 2, "weekend": 1, "off": [0]],
                                  "plans": [["id": "fin201", "exam": "2026-12-01", "aim": "top", "say": "I want the top grade", "set": true, "need": 900, "total": 2400, "days": 26],
-                                           ["id": "be302", "exam": "2026-11-20", "aim": "good", "say": "", "set": false]]]
+                                           ["id": "be702", "exam": "2026-11-20", "aim": "good", "say": "", "set": false]]]
     ok("an update's card is filled from the plan's saved aim, and only one the student set", Goals.saved(budget, plan: "fin201")?.aim == "top"
-       && Goals.saved(budget, plan: "fin201")?.say == "I want the top grade" && Goals.saved(budget, plan: "be302") == nil)
+       && Goals.saved(budget, plan: "fin201")?.say == "I want the top grade" && Goals.saved(budget, plan: "be702") == nil)
     let up = Goals.make(aim: "top", say: "I want the top grade", plan: "fin201", exam: nil, budget: budget)
     ok("an existing plan's time is the page's, not an estimate", up.total == 2400 && up.days == 26 && !up.estimate && up.time == t)
     let fresh = Goals.make(aim: "pass", say: "", plan: nil, exam: day(2026, 12, 20), budget: budget)
@@ -1645,8 +1645,8 @@ do {
     var plain = c; plain.unchecked = nil
     let o = try? JSONDecoder().decode(BuildCheckpoint.self, from: without("before", try? JSONEncoder().encode(plain)))
     ok("…and an older checkpoint, which knows no plans from before, throws away no plan", o?.before == nil && o?.made(simeonRoot: root).isEmpty == true)
-    ok("an update keeps the version saved when it began", Versions.savedVersion("saved version 3 of be302 → subjects/.versions/be302/v3") == 3
-       && Versions.savedVersion("version 12 of be302 is already saved") == 12 && Versions.savedVersion("nothing") == nil)
+    ok("an update keeps the version saved when it began", Versions.savedVersion("saved version 3 of be702 → subjects/.versions/be702/v3") == 3
+       && Versions.savedVersion("version 12 of be702 is already saved") == 12 && Versions.savedVersion("nothing") == nil)
     var u = UpdateCheckpoint.new(plan: "p", export: "", notes: "", extraChecks: false, lectures: false, keepLibrary: false,
                                  libraryOnly: false, ownFiles: [], lastReport: "", goal: BuildGoal())
     u.savedVersion = 4

@@ -1,5 +1,5 @@
-//! Anonymous counts, only if the student says yes (Counts.swift): the name of something that
-//! happened ("a computer opened Simeon today", "a plan was built") and, with some, a plain
+//! Anonymous counts (Counts.swift): one bare install total (installed, below), and the rest only if
+//! the student says yes: the name of something that happened ("a computer opened Simeon today", "a plan was built") and, with some, a plain
 //! category (Claude or Codex, the language, Windows or Mac, roughly how long a build took, why
 //! one stopped). Never an ID, a name, a course, a plan or progress. getsimeon.com/api/count keeps
 //! only running totals, by day. A copy without RELEASE (the repo's) never sends, nor SIMEON_NO_COUNT.
