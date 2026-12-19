@@ -1315,6 +1315,11 @@ do {
     ok("your hours are here now, under Your time", SettingsSearch.find("hours", in: all).first?.tab == .time && SettingsSearch.find("holiday", in: all).first?.id == "time.away")
     ok("what's on the study page can be found, and says so", SettingsSearch.find("rename", in: all).first?.study == "plan" && SettingsSearch.find("rename", in: all).first?.tab == nil)
     ok("Advanced's rows only when Advanced is showing", !all.contains { $0.id == "python" } && SettingsSearch.all(advanced: true).contains { $0.id == "python" })
+    // snow at Christmas (Snow.swift): 1 December to 6 January, and its row only then
+    let day = { (y: Int, m: Int, d: Int) in Calendar.current.date(from: DateComponents(year: y, month: m, day: d, hour: 12))! }
+    ok("snow from 1 December to 6 January, not either side", Season.christmas(day(2026, 12, 1)) && Season.christmas(day(2026, 12, 25))
+       && Season.christmas(day(2027, 1, 6)) && !Season.christmas(day(2026, 11, 30)) && !Season.christmas(day(2027, 1, 7)) && !Season.christmas(day(2027, 6, 15)))
+    ok("Snow is found in Settings only at Christmas", Season.christmas() == SettingsSearch.find("snow", in: all).contains { $0.id == "snow" })
     ok("every suggestion is there to find", SettingsSearch.suggested.allSatisfy { id in all.contains { $0.id == id } })
     // Finish (Glass or Matte) only on a Mac that has glass, macOS 26 and later
     if #available(macOS 26.0, *) {

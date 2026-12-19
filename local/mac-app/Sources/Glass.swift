@@ -110,10 +110,23 @@ extension View {
 /// What the glass floats over: Simeon's background, with his accent glowing softly from one corner and gold from
 /// the other, so there's something for the glass to bend. Still, never moving. On Grey glass the glows are light and
 /// shade, no colour: still uneven, so the glass still has something to bend. Flat, it's the plain background.
+/// At Christmas, snow falls over it, whatever the finish (Snow.swift).
 struct Backdrop: View {
     @Environment(\.colorScheme) private var scheme
+    @AppStorage(Season.snowKey) private var snowOn = true
 
     var body: some View {
+        ZStack {
+            base
+            // Christmas (Snow.swift): a warm glow, except on Grey glass, which has no colour; and snow, behind the cards
+            if snowOn && Season.christmas() {
+                if !Look.grey { WinterGlow() }
+                Snowfall()
+            }
+        }
+    }
+
+    @ViewBuilder private var base: some View {
         if Look.solid {
             Theme.bg.ignoresSafeArea()      // Solid: nothing behind the glass but the plain background
         } else if Look.grey {

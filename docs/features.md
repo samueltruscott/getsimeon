@@ -651,6 +651,8 @@ Windows app leaves it alone, and a phone has its own. Matte removes `body.glass`
 set to reduce transparency gets the frosting as a plain panel, and a printed page has no glass. miniSimeon keeps the colour the student chose. The screenshot hook (`ShotHook`) redraws the window's layers, which have no glass in them: for a
 picture of the glass, capture the window itself (`screencapture -l <window id>`).
 
+**Snow at Christmas** (`Snow.swift`, the Mac app only). From 1 December to 6 January (`Season.christmas`, by the Mac's calendar), `Backdrop` draws a warm red glow at the top (`WinterGlow`; not on Grey glass, which has no colour) and snow over it (`Snowfall`): 160 flakes from a fixed seed, most soft dots, about one in eight a six-armed crystal that turns, each falling at its own speed and swaying, as many as the window has room for (one per 7,000 pt²). It's part of the backdrop, so it falls behind the cards, in every window and sheet that has one, on every finish. A `Canvas` in a `TimelineView` at 30 frames a second while Simeon is the app in front; otherwise, and with Reduce Motion, one still frame (not the timeline's `paused`, which drew nothing when the window opened behind another). Settings → How Simeon looks → **Snow** (`snow`, on unless switched off; the row and its search entry only in the season) turns it off. Not on the study page or the phone.
+
 **Simeon along the bottom** (`src/squirrel.py`): hidden while a focus block, a timed question or the mock runs (`sqBusy`), and
 not on the home screen, which has its own; he comes out after `S.sqWait` seconds of stillness (Settings → Focus & Simeon, 2 minutes
 by default, `SQ_IDLE`). **S** calls him (`sqSummon`, not while typing in a box), and once called he stays out for `SQ_CALLED`
@@ -1204,7 +1206,14 @@ release, its files replaced and its notes added to the release's), which checks 
 | Windows (beta) | GitHub Actions (`desktop.yml`), signed on the Mac (`sign_windows.sh`) | `Simeon_<tag without v>_x64-setup.exe` + `.sig`, `latest.json`, `Simeon-Windows-Setup.exe` | `latest.json` (Tauri's updater) |
 
 The install line (`site/install.sh`) picks the Mac zip from the hardware; the homepage links both disk images and the Windows
-installer. The counts say which app (`p`: `mac`, `mac-intel`, `win`). The study page, skills and engine are the same in all three.
+installer. It installs one release, not `releases/latest`: `PIN_TAG`, with each zip's SHA-256 (`PIN_SHA256_ARM`,
+`PIN_SHA256_INTEL`), which `release.sh` writes and commits once GitHub's digest of each zip agrees with the one made here. The
+download is checked before anything is unzipped (`shasum -a 256`; a mismatch stops with nothing installed, and Terminal says
+"✓ Checked: this is the Simeon getsimeon.com released." when it matches). Until that commit is pushed, the line still installs the
+release before, checked. With `SIMEON_ZIP_URL` set (the Mac app's update, which has checked the zip's signature already; the
+disk image's own zip; the tests) it checks only a `SIMEON_ZIP_SHA256` it's given. The homepage's install box says so in plain
+words ("Checks he's the real Simeon before installing anything. No password."), and its *Read it first* opens help's
+`install-line` article (what the line does, step by step), which links the script itself. The counts say which app (`p`: `mac`, `mac-intel`, `win`). The study page, skills and engine are the same in all three.
 Windows's version is the updater's (`release_json.py`: v2026.10.28 is 2026.1028.0, so releases stay in order), but the student
 sees the tag: the installer is named with it and Settings shows it (`updates::shown`).
 
@@ -1257,8 +1266,10 @@ release's zip and `.sig`, checks them (`ReleaseSignature.swift`, `Updates.prepar
 inside the checked zip, never the website's; the Windows app checks the zip before setting up or refreshing the Simeon
 folder (`setup::signed`). What that does and doesn't protect: an *installed* copy only accepts a release signed with this
 key, so someone who got into the GitHub or Vercel account couldn't push their code to it through an update. A *first*
-install (the curl line, re-running it in Terminal, the disk image downloaded from the homepage) trusts GitHub and
-getsimeon.com (Vercel) alone: `install.sh` comes from Vercel and doesn't check the zip's signature. The Windows installer is
+install trusts GitHub and getsimeon.com (Vercel). The curl line (and re-running it in Terminal) checks the zip against the
+SHA-256 pinned in `install.sh`, so a zip changed on GitHub alone isn't installed; but `install.sh` itself comes from Vercel,
+so someone in that account could change the check with it (the Mac's own LibreSSL can't verify Ed25519, so the line can't
+check the signature). The disk image downloaded from the homepage is checked by neither. The Windows installer is
 built on GitHub's runners from the private repository and signed on the Mac without being inspected, so push access to that
 repository or a compromised GitHub action could get a validly signed Windows update. `ReleaseSignature.valid` is tested
 (`local/mac-app/tests/test_build_runner.swift`, with keys made in the test and a signature from `release_key.mjs`). A release without `Simeon.zip.sig` isn't offered. The Windows installer is built unsigned on

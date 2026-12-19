@@ -125,6 +125,23 @@ ok('…and every lsregister and mdimport in the script goes through register(), 
    sh.split('\n').filter(l => /lsregister|mdimport/.test(l) && !/^\s*#/.test(l)).every(l => /^\s*(local LSREG=|\[ -x "\$LSREG" \]|mdimport "\$1")/.test(l))
    && /register\(\) \{ \[ -n "\$\{SIMEON_NO_REGISTER:-\}" \] && return 0/.test(sh));
 
+console.log('\nThe download is checked against the release’s SHA-256:');
+const sha = f => require('crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+const fresh = path.join(TMP, 'fresh-home');
+const into = extra => install(v1, { HOME: fresh, SIMEON_DIR: path.join(fresh, 'Simeon'), SIMEON_NO_OPEN: '1',
+  SIMEON_APPS_DIR: path.join(fresh, 'Applications'), SIMEON_DESKTOP_DIR: path.join(fresh, 'Desktop'), ...extra });
+fs.mkdirSync(path.join(fresh, 'Desktop'), { recursive: true });
+r = into({ SIMEON_ZIP_SHA256: '0'.repeat(64) });
+ok('a zip that isn’t the release’s: it stops, and says so', r.status !== 0 && /isn't the Simeon we released, so nothing was installed/.test(r.stderr), why(r));
+ok('…and nothing is installed', !fs.existsSync(path.join(fresh, 'Simeon')) && !fs.existsSync(path.join(fresh, 'Applications')));
+r = into({ SIMEON_ZIP_SHA256: sha(v1) });
+ok('the release’s own zip: it installs, and says it was checked', r.status === 0 && /Checked: this is the Simeon getsimeon\.com released\./.test(r.stdout)
+   && fs.existsSync(path.join(fresh, 'Simeon', 'VERSION')), why(r));
+ok('the line is pinned to a release, with a SHA-256 for each Mac',
+   /^PIN_TAG="v\d{4}\.\d{2}\.\d{2}(\.\d+)?"$/m.test(sh) && /^PIN_SHA256_ARM="[0-9a-f]{64}"$/m.test(sh) && /^PIN_SHA256_INTEL="[0-9a-f]{64}"$/m.test(sh));
+ok('…and downloads that release, never releases/latest', /releases\/download\/\$PIN_TAG\/\$ZIP_NAME/.test(sh) && !/releases\/latest/.test(sh));
+ok('…and checks before it unzips', sh.indexOf('shasum -a 256 "$TMP/Simeon.zip"') > 0 && sh.indexOf('shasum -a 256 "$TMP/Simeon.zip"') < sh.indexOf('ditto -x -k "$TMP/Simeon.zip"'));
+
 fs.rmSync(TMP, { recursive: true, force: true });
 console.log(`\n${passes} checks passed, ${fails} failed.`);
 process.exit(fails ? 1 : 0);

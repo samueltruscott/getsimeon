@@ -3,6 +3,12 @@
 What changed in each release of Simeon, newest first: the notes as published on GitHub (samueltruscott/getsimeon).
 From v2026.10.13.5 on, each release's notes; before that, Simeon wasn't released on GitHub yet, so the weeks before are summed up at the end.
 
+## v2026.12.19 (19 December 2026)
+
+**It's snowing.** From now until 6 January, snow falls softly behind your cards in the Mac app, under a warm glow at the top of the window. Most flakes are tiny, and now and then a proper snowflake turns as it drifts past. It stops while Simeon isn't in front, so it costs your Mac nothing, and with Reduce Motion on it stays still. If you'd rather study without it, Settings → How Simeon looks → Snow turns it off.
+
+**Merry Christmas, from Simeon and Sam.** Thank you for studying with us this term. Simeon has hidden a few acorns for the holidays and says you've earned a day off, maybe two, before the exams. Rest, eat too much, and we'll be right here when you're back. 🎄🐿️
+
 ## v2026.12.16.2 (16 December 2026)
 
 **Clearer when sync pauses.** If iPad and phone sync and recovery codes ever have to take a break, Simeon now simply says the server has reached its limit for now. Everything you do stays safe on your computer and catches up by itself.

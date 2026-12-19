@@ -17,6 +17,7 @@ struct ContentView: View {
     @AppStorage("textSize") private var textSize = "m"
     @AppStorage("voice") private var voice = "kind"
     @AppStorage("descriptions") private var descriptions = "short"
+    @AppStorage(Season.snowKey) private var snowOn = true            // snow at Christmas (Snow.swift)
     @AppStorage("visionMode") private var visionMode = false   // false = text-only, true = vision
     @AppStorage("visionModel") private var visionModel = "moondream"
     @AppStorage("engine") private var engine = "claude"            // claude | local
@@ -4597,6 +4598,15 @@ struct ContentView: View {
                                      ("solid", tr("Solid", "Fast", "Effen")), ("matte", tr("Matte", "Matt", "Mat"))], touch: true)
                 }
                 .settingSpot("finish")
+            }
+            // snow behind the cards: a switch only while it's falling, 1 December to 6 January (Snow.swift)
+            if Season.christmas() {
+                SettingLine(tr("Snow", "Snö", "Sneeuw"), info: tr("From 1 December to 6 January, snow falls behind your cards. With Reduce Motion on, it stays still.",
+                                                                  "Från 1 december till 6 januari faller snö bakom dina kort. Med Minska rörelse på står den still.",
+                                                                  "Van 1 december tot 6 januari valt er sneeuw achter je kaarten. Met Minder beweging aan blijft hij stil.")) {
+                    SettingSwitch(on: $snowOn)
+                }
+                .settingSpot("snow")
             }
             SettingLine(tr("Accent", "Accentfärg", "Accentkleur")) {
                 HStack(spacing: 8) {

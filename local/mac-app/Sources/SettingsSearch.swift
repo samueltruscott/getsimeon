@@ -102,6 +102,12 @@ enum SettingsSearch {
                              words: tr("glass grey gray solid matte liquid flat look old classic", "glas grått grå fast matt flytande platt utseende gamla klassisk",
                                        "glas grijs effen mat vloeibaar vlak uiterlijk oude klassiek")), at: i + 1)
         }
+        // Snow is there only at Christmas (Snow.swift): after Finish, or Appearance
+        if Season.christmas(), let i = out.lastIndex(where: { $0.id == "finish" || $0.id == "appearance.theme" }) {
+            out.insert(.init(id: "snow", tab: .appearance, label: tr("Snow", "Snö", "Sneeuw"),
+                             words: tr("christmas winter snowflakes falling december festive animation", "jul vinter snöflingor faller december festlig animation",
+                                       "kerst winter sneeuwvlokken vallen december feestelijk animatie")), at: i + 1)
+        }
         return out
     }
 
