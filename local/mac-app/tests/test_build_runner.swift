@@ -664,6 +664,13 @@ let withZip = gh.replacingOccurrences(of: "\"draft\":false", with: "\"draft\":fa
 let unsigned = gh.replacingOccurrences(of: "\"draft\":false", with: "\"draft\":false,\"assets\":[{\"name\":\"Simeon.zip\",\"state\":\"uploaded\"}]")
 let noZip = gh.replacingOccurrences(of: "\"draft\":false", with: "\"draft\":false,\"assets\":[]")
 ok("this Mac's updates come from its own zip", Updates.zipName == "Simeon.zip" || Updates.zipName == "Simeon-Intel.zip")
+ok("…chosen by the hardware: Apple silicon gets Simeon.zip, an Intel Mac Simeon-Intel.zip",
+   Updates.zipName(appleSilicon: true) == "Simeon.zip" && Updates.zipName(appleSilicon: false) == "Simeon-Intel.zip")
+ok("…so the Intel copy on an Apple silicon Mac updates to the Apple silicon one",
+   Updates.zipName == Updates.zipName(appleSilicon: Updates.isAppleSilicon))
+#if arch(arm64)
+ok("…and an Apple silicon build knows its Mac is Apple silicon", Updates.isAppleSilicon)
+#endif
 ok("…and only once its Simeon.zip and its signature are attached", Updates.parse(Data(withZip.utf8))?.tag == "v2026.10.05"
    && Updates.parse(Data(noZip.utf8)) == nil && Updates.parse(Data(unsigned.utf8)) == nil)
 ok("the update is the install command, run for this copy's folder", Updates.installCommand == "curl -fsSL https://getsimeon.com/install | bash")

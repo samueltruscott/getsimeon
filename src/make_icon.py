@@ -10,6 +10,9 @@ FRAMES = json.load(open(os.path.join(HERE, "simeon_frames.json")))
 PAL = {"B": (175, 94, 45), "D": (140, 67, 23), "L": (214, 175, 151),
        "M": (209, 164, 136), "E": (54, 54, 54), "K": (0, 0, 0)}
 GRID = FRAMES["idleA"]
+sys.path.insert(0, HERE)
+import squirrel  # noqa: E402  (his Christmas hat)
+HAT_PAL = {k: tuple(int(v[i:i + 2], 16) for i in (1, 3, 5)) for k, v in squirrel.HAT["palette"].items()}
 GW, GH = len(GRID[0]), len(GRID)          # 26 x 16
 
 # His acorn (7x8, the one he chases in the app), set down in front of his nose,
@@ -291,7 +294,14 @@ def write_sprite_swift(local):
         "        .run%d: [\n%s\n        ]," % (k + 1, "\n".join(f'            "{r}",' for r in g))
         for k, g in enumerate(run["frames"]))
     cases = ", ".join(names + [f"run{k + 1}" for k in range(len(run["frames"]))])
-    pal = ", ".join(f'"{k}": 0x{r:02X}{g:02X}{b:02X}' for k, (r, g, b) in PAL.items())
+    hat = squirrel.hatted()
+    hat_grids = "\n".join(
+        "        .%s: [\n%s\n        ]," % (name, "\n".join(f'            "{r}",' for r in hat["frames"][name]))
+        for name in names)
+    hat_grids += "\n" + "\n".join(
+        "        .run%d: [\n%s\n        ]," % (k + 1, "\n".join(f'            "{r}",' for r in g))
+        for k, g in enumerate(hat["run"]))
+    pal = ", ".join(f'"{k}": 0x{r:02X}{g:02X}{b:02X}' for k, (r, g, b) in {**PAL, **HAT_PAL}.items())
     open(os.path.join(local, "Sources", "SimeonSprite.swift"), "w").write(f'''import SwiftUI
 
 /// Simeon himself, pixel for pixel: his still frames, and his run cycle (five frames in a bigger
@@ -322,10 +332,23 @@ struct SimeonSprite: View {{
     static let grids: [SimeonFrame: [String]] = [
 {{GRIDS}}
     ]
+    /// The same frames in his Christmas hat (src/simeon_hat.json), worn from hatFrom to hatTo (month × 100 + day).
+    static let hatGrids: [SimeonFrame: [String]] = [
+{{HATGRIDS}}
+    ]
+    static let hatFrom = {hat["from"]}, hatTo = {hat["to"]}
+    /// Whether he wears the hat on this day, by the Mac's own calendar.
+    static func hatOn(_ date: Date = Date()) -> Bool {{
+        let c = Calendar.current.dateComponents([.month, .day], from: date)
+        let md = (c.month ?? 0) * 100 + (c.day ?? 0)
+        return md >= hatFrom && md <= hatTo
+    }}
+    /// His frames for today: in the hat in December.
+    static var today: [SimeonFrame: [String]] {{ hatOn() ? hatGrids : grids }}
     static let palette: [Character: UInt32] = [{pal}]
 
     var body: some View {{
-        let rows = Self.grids[frame] ?? Self.grids[.idleA]!
+        let rows = Self.today[frame] ?? Self.grids[.idleA]!
         let isRun = frame.rawValue.hasPrefix("run") && rows[0].count == Self.boxWide
         let w = boxed ? Self.boxWide : rows[0].count
         let h = boxed ? Self.boxTall : rows.count
@@ -348,8 +371,20 @@ struct SimeonSprite: View {{
         .accessibilityHidden(true)
     }}
 }}
-'''.replace("{GRIDS}", grids))
+'''.replace("{GRIDS}", grids).replace("{HATGRIDS}", hat_grids))
 
+
+def write_hat_icons(res):
+    """His Dock icon in the Christmas hat, which the Mac app shows while it runs in December
+    (ChristmasHat.swift): the two tiles of AppIcon.icon, light and dark."""
+    grid, pal = squirrel.hatted()["frames"]["idleA"], {**PAL, **HAT_PAL}
+    for name, top, bottom in (("light", (255, 255, 255), (245, 245, 245)), ("dark", (32, 32, 32), (15, 15, 15))):
+        grey_icon(512, grid, pal, top=top, bottom=bottom).save(os.path.join(res, f"AppIcon-hat-{name}.png"), optimize=True)
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["--hat"]:
+    write_hat_icons(os.path.join(HERE, "..", "local", "mac-app", "Resources"))
+    sys.exit(0)
 
 if __name__ == "__main__" and sys.argv[1:] == ["--sprite"]:
     write_sprite_swift(os.path.join(HERE, "..", "local", "mac-app"))
@@ -418,6 +453,7 @@ if __name__ == "__main__":
     mac.save(os.path.join(RES, "AppIcon.png"))
     build_icns(mac, os.path.join(RES, "AppIcon.icns"))
     write_mac_icon(os.path.join(RES, "AppIcon.icon"))
+    write_hat_icons(RES)
     acorn = grey_icon(1024, WITH_ACORN, {**PAL, **ACORN_PAL})
     acorn.save(os.path.join(RES, "AppIcon-acorn.png"))
     build_icns(acorn, os.path.join(RES, "AppIcon-acorn.icns"))

@@ -46,6 +46,8 @@ if [ -f "Resources/AppIcon.icns" ]; then
   cp "Resources/AppIcon.icns" "$RES_DIR/AppIcon.icns"
   ICON_LINE="    <key>CFBundleIconFile</key>      <string>AppIcon</string>"
 fi
+# his Dock icon in a Christmas hat, which the app shows itself while it runs in December (ChristmasHat.swift)
+for f in Resources/AppIcon-hat-light.png Resources/AppIcon-hat-dark.png; do [ -f "$f" ] && cp "$f" "$RES_DIR/"; done
 # …and on macOS 26 and later, the one that follows light and dark by itself. It takes Xcode's actool;
 # without it the app keeps the icon above, and make_distributable won't release a copy like that.
 if [ -d "Resources/AppIcon.icon" ]; then

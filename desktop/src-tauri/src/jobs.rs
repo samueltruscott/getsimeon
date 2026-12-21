@@ -377,13 +377,18 @@ fn emit(s: &State) {
 
 // ----- how long a job usually takes (JobClock.swift)
 
-pub fn estimate(kind: &str) -> f64 {
-    let usual = match kind {
+/// How long a kind of job takes before any has been timed here.
+fn usual(kind: &str) -> f64 {
+    match kind {
         "build" => 45.0 * 60.0,
         STEPS_CLOCK => 2.0 * 3600.0,
         "plan_update" => 20.0 * 60.0,
         _ => 10.0 * 60.0,
-    };
+    }
+}
+
+pub fn estimate(kind: &str) -> f64 {
+    let usual = usual(kind);
     let past: Vec<f64> = store::get(&format!("jobTimes.{kind}"))
         .and_then(|v| serde_json::from_value(v).ok())
         .unwrap_or_default();
@@ -2330,8 +2335,9 @@ exit 0
                  r#"["/b/codex","exec","-","--sandbox","read-only","-c","approval_policy=\"never\"","--skip-git-repo-check","--model","gpt-5.5","-o","{out}"]"#,
                  "--ctx", "128000"]);
         }
-        assert_eq!(estimate(STEPS_CLOCK), 2.0 * 3600.0, "hours, not the single job's minutes");
-        assert_eq!(limit(estimate(STEPS_CLOCK)), 6.0 * 3600.0);
+        // the default, not estimate(): the stepped end-to-end test, running beside this one, times a real build into the store
+        assert_eq!(usual(STEPS_CLOCK), 2.0 * 3600.0, "hours, not the single job's minutes");
+        assert_eq!(limit(usual(STEPS_CLOCK)), 6.0 * 3600.0);
     }
 
     /// A whole stepped build, start to check: the real engine (a copy, in a Simeon folder of the test's own) on the

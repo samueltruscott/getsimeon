@@ -3,6 +3,12 @@
 What changed in each release of Simeon, newest first: the notes as published on GitHub (samueltruscott/getsimeon).
 From v2026.10.13.5 on, each release's notes; before that, Simeon wasn't released on GitHub yet, so the weeks before are summed up at the end.
 
+## v2026.12.21 (21 December 2026)
+
+**Simeon's got his Christmas hat on.** Until 31 December, Simeon wears a Santa hat wherever you see him: on your study page, as he runs about, in the Mac app, in the menu bar, on Windows, and on his Dock icon while Simeon is open. On 1 January it comes off by itself, with no update needed.
+
+**Fixed: the Intel version on a newer Mac.** If you'd installed the Intel version of Simeon on a Mac with Apple silicon, its updates kept bringing the Intel version, which runs more slowly there and which macOS will soon stop opening. The next update now moves you to the version made for your Mac, and everything else stays as it was.
+
 ## v2026.12.19 (19 December 2026)
 
 **It's snowing.** From now until 6 January, snow falls softly behind your cards in the Mac app, under a warm glow at the top of the window. Most flakes are tiny, and now and then a proper snowflake turns as it drifts past. It stops while Simeon isn't in front, so it costs your Mac nothing, and with Reduce Motion on it stays still. If you'd rather study without it, Settings → How Simeon looks → Snow turns it off.

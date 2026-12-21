@@ -65,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// miniSimeon on the side of the screen, and Simeon in the menu bar, if the student has them on.
     func applicationDidFinishLaunching(_ notification: Notification) {
         EdgeTab.shared.start(); StatusMenu.shared.start()
+        ChristmasHat.start()          // his Santa hat on the Dock icon and in the menu bar, 1 to 31 December
         // a job the last Simeon left running when it went (a crash): stopped, before Continue can start it again beside itself
         DispatchQueue.global(qos: .utility).async { LeftOverJobs.stopAll() }
     }

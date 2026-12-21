@@ -209,13 +209,26 @@ final class Updates: ObservableObject {
     }
 
     /// This Mac's zip: Simeon.zip for Apple silicon, Simeon-Intel.zip (the same Simeon built for Intel) for an Intel
-    /// Mac. What this copy was built for decides, as site/install.sh decides from the hardware.
-    nonisolated static var zipName: String {
-        #if arch(x86_64)
-        return "Simeon-Intel.zip"
-        #else
-        return "Simeon.zip"
-        #endif
+    /// Mac. The hardware decides, as in site/install.sh, not what this copy was built for: the Intel copy on an Apple
+    /// silicon Mac (downloaded by hand) runs under Rosetta, which macOS 28 drops, so its next update is Simeon.zip.
+    nonisolated static var zipName: String { zipName(appleSilicon: isAppleSilicon) }
+
+    nonisolated static func zipName(appleSilicon: Bool) -> String {
+        appleSilicon ? "Simeon.zip" : "Simeon-Intel.zip"
+    }
+
+    /// Whether this Mac is Apple silicon. hw.optional.arm64 is asked of the hardware, so it's 1 under Rosetta too.
+    nonisolated static var isAppleSilicon: Bool {
+        var v: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        guard sysctlbyname("hw.optional.arm64", &v, &size, nil, 0) == 0 else {
+            #if arch(arm64)
+            return true
+            #else
+            return false
+            #endif
+        }
+        return v == 1
     }
 
     /// Where a release is downloaded to be checked: beside the backups, not the Simeon folder (which it replaces).

@@ -8,6 +8,8 @@ _ALL_PROPS = json.load(open(os.path.join(_HERE, "props.json")))
 PROPS = {"acorn": _ALL_PROPS["acorn"]}          # tree retired
 # his run cycle: five frames in a 31×19 box, from brand/sprites/simeon-run-sheet.png (src/make_run_frames.py)
 RUN = json.load(open(os.path.join(_HERE, "simeon_run.json")))
+# his Christmas hat, worn 1 to 31 December: src/simeon_hat.json, put on every frame by wear() below
+HAT = json.load(open(os.path.join(_HERE, "simeon_hat.json")))
 
 PALETTE = {
     "B": "#af5e2d", "D": "#8c4317", "L": "#d6af97",
@@ -37,6 +39,7 @@ CSS = """
 JS = r"""
 /* ---------------- Simeon and his acorn ---------------- */
 const SQ_FRAMES=__FRAMES__, SQ_PROPS=__PROPS__, SQ_PAL=__PALETTE__, SQ_RUN=__RUN__;
+__HAT__
 const PX=3, SW=26, SH=16;                       // squirrel native size (his still frames)
 /* The walker and the loading screen draw him in his run's box (31×19): the run reaches higher
    and wider than he stands, and his still frames sit in it at (ox, oy), on the same feet. */
@@ -420,8 +423,42 @@ function sqInit(){
 """
 
 
+def wear(grid):
+    """One of his frames with the Christmas hat on: placed by his ear, the topmost B in the head's columns."""
+    ex, ey = next((x, y) for y, row in enumerate(grid) for x, ch in enumerate(row[:12]) if ch == "B")
+    dx, dy = ex - HAT["ear"][0], ey - HAT["ear"][1]
+    rows = [list(r) for r in grid]
+    for y, line in enumerate(HAT["hat"]):
+        for x, ch in enumerate(line):
+            if ch != ".":
+                assert 0 <= y + dy < len(rows) and 0 <= x + dx < len(rows[0]), "the hat goes off the frame"
+                rows[y + dy][x + dx] = ch
+    return ["".join(r) for r in rows]
+
+
+def hatted():
+    """Everything a page or app needs to put the hat on: the days, its colours, and his frames wearing it."""
+    md = lambda s: int(s.replace("-", ""))
+    return {"from": md(HAT["from"]), "to": md(HAT["to"]), "pal": HAT["palette"],
+            "frames": {k: wear(g) for k, g in FRAMES.items()}, "run": [wear(g) for g in RUN["frames"]]}
+
+
+def hat_js(frames="SQ_FRAMES", pal="SQ_PAL", run="SQ_RUN", favicon=False):
+    """A line of JS that, from 1 to 31 December by the computer's own calendar, swaps his frames for the
+    hatted ones in place (so everything that draws him wears it), and with favicon, the tab icon too."""
+    fav = ("try{const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');"
+           f"{frames}.idleA.forEach((r,y)=>[...r].forEach((ch,x)=>{{const k={pal}[ch];if(k){{g.fillStyle=k;g.fillRect(3+x,8+y,1,1);}}}}));"
+           "const l=document.querySelector('link[rel=icon]');if(l)l.href=c.toDataURL('image/png');}catch(e){}") if favicon else ""
+    return ("/* his Christmas hat, 1 to 31 December (src/simeon_hat.json) */\n"
+            "(H=>{const d=new Date(),md=(d.getMonth()+1)*100+d.getDate();if(md<H.from||md>H.to)return;"
+            f"Object.assign({frames},H.frames);Object.assign({pal},H.pal);"
+            + (f"if({run})H.run.forEach((g,i)=>{{{run}.frames[i]=g;}});" if run else "")
+            + fav + "})(" + json.dumps(hatted(), separators=(",", ":")) + ");")
+
+
 def build():
     return (JS.replace("__FRAMES__", json.dumps(FRAMES))
               .replace("__PROPS__", json.dumps(PROPS))
               .replace("__PALETTE__", json.dumps(PALETTE))
-              .replace("__RUN__", json.dumps(RUN)))
+              .replace("__RUN__", json.dumps(RUN))
+              .replace("__HAT__", hat_js(favicon=True)))

@@ -1,0 +1,16 @@
+{
+ "about": "Simeon's Christmas hat (src/squirrel.py puts it on every frame of his). Drawn around his ear, which sits at `ear` here and is found in each frame as its topmost B in the first 12 columns. Worn from `from` to `to` (month-day, both days in, within one year), by the computer's own calendar.",
+ "from": "12-01",
+ "to": "12-31",
+ "ear": [6, 4],
+ "hat": [
+  "............",
+  "....HHH.....",
+  "...HHHHHH...",
+  "...HHHHhHHh.",
+  "..HHHHHh..FF",
+  "..HHHHHh..ff",
+  ".FFFFFFFf..."
+ ],
+ "palette": {"H": "#c62e2e", "h": "#921e22", "F": "#f6f2ea", "f": "#cec6bc"}
+}

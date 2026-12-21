@@ -34,12 +34,18 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
     }
 
+    /// The icon for today: in December, in his Christmas hat (ChristmasHat.swift calls this when the day changes).
+    func refreshIcon() { item?.button?.image = Self.icon }
+    static var icon: NSImage { SimeonSprite.hatOn() ? hatIcon : plainIcon }
+    private static let plainIcon = drawIcon(SimeonSprite.grids[.idleA] ?? [])
+    private static let hatIcon = drawIcon(SimeonSprite.hatGrids[.idleA] ?? [])
+
     /// Simeon's still frame, facing right as everywhere in the app, as a template: the menu bar colours it.
-    /// His fur is solid, his belly half there, his eye and nose cut out, so he still reads at 16 points.
-    static let icon: NSImage = {
-        let rows = SimeonSprite.grids[.idleA] ?? []
+    /// His fur is solid, his belly half there, his eye and nose cut out, so he still reads at 16 points;
+    /// the hat's red solid, its white trim half there, like his belly.
+    private static func drawIcon(_ rows: [String]) -> NSImage {
         let w = rows.first?.count ?? 0, h = rows.count, scale = 2
-        let alpha: [Character: CGFloat] = ["B": 1, "D": 1, "L": 0.45, "M": 0.45]
+        let alpha: [Character: CGFloat] = ["B": 1, "D": 1, "L": 0.45, "M": 0.45, "H": 1, "h": 1, "F": 0.45, "f": 0.45]
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w * scale, pixelsHigh: h * scale, bitsPerSample: 8,
                                    samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
                                    bytesPerRow: 0, bitsPerPixel: 0)!
@@ -57,7 +63,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         img.addRepresentation(rep)
         img.isTemplate = true
         return img
-    }()
+    }
 
     // MARK: - the menu, made each time it opens, so today is today
 
