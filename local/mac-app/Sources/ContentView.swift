@@ -1369,7 +1369,7 @@ struct ContentView: View {
                  prompt: Flashcards.topicsPrompt(export: sourceDir, out: topicsOut,
                                                  assistant: who, simeonRoot: simeonRoot),
                  readDir: URL(fileURLWithPath: sourceDir).deletingLastPathComponent().path,
-                 model: buildModel, effort: buildEffort)
+                 model: jobModel(bin), effort: buildEffort)
     }
 
     private func makeCards() {
@@ -1382,7 +1382,7 @@ struct ContentView: View {
                                                 allTopics: picked.count == cardTopics.count,
                                                 notes: cardNotes, assistant: who, simeonRoot: simeonRoot),
                  readDir: export.map { URL(fileURLWithPath: $0).deletingLastPathComponent().path } ?? "",
-                 model: buildModel, effort: buildEffort)
+                 model: jobModel(bin), effort: buildEffort)
     }
 
     private func deckFinished() {
@@ -1716,7 +1716,7 @@ struct ContentView: View {
                                                   assistant: who, simeonRoot: simeonRoot),
                     readDir: sourceDir,
                     alsoRead: BuildRunner.alsoRead(sourceDir: sourceDir, notesFile: "", ownFiles: c.ownFiles),
-                    model: buildModel, effort: buildEffort)
+                    model: jobModel(bin), effort: buildEffort)
     }
 
     /// Carry on an update that stopped partway, from its checkpoint, with what it was first asked. The plan's
@@ -2779,6 +2779,17 @@ struct ContentView: View {
         if who == .ollama { return claudeModel }
         return advanced && !claudeModel.isEmpty ? claudeModel : everydayModel
     }
+    /// The same for a job about to start, with Claude Code looked at again: it may have updated since Simeon opened, with a
+    /// newer Sonnet in it (Assistant.claudeJobModel). The list on screen catches up in the background.
+    private func jobModel(_ bin: String) -> String {
+        guard who == .claude, !advanced || claudeModel.isEmpty else { return buildModel }
+        let now = who.stillThere(bin)
+        DispatchQueue.global(qos: .utility).async {
+            let ver = Assistant.version(now), models = Assistant.claude.availableModels(now)
+            DispatchQueue.main.async { if who == .claude && claudeBin == bin { claudeBin = now; claudeVersion = ver; modelChoices = models } }
+        }
+        return Assistant.claudeJobModel(now)
+    }
     /// How long it thinks: only what Advanced picked, and only in Advanced; else the assistant's own default.
     private var buildEffort: String { advanced && who.offersEffort ? claudeEffort : "" }
     private var everydayModel: String {
@@ -3389,7 +3400,7 @@ struct ContentView: View {
                    prompt: Flashcards.summaryPrompt(plan: plan.id, export: export, focus: summaryFocus,
                                                     assistant: who, simeonRoot: simeonRoot),
                    readDir: export.map { URL(fileURLWithPath: $0).deletingLastPathComponent().path } ?? "",
-                   model: buildModel, effort: buildEffort)
+                   model: jobModel(bin), effort: buildEffort)
     }
 
     private var canMakeSummary: Bool {
@@ -5066,7 +5077,7 @@ struct ContentView: View {
                    imageHeavy: c.imageHeavy, extraChecks: c.extraChecks ?? false, lectures: c.lectures ?? false, keepLibrary: c.keepLibrary ?? false,
                    notesFile: notesFile, ownFiles: ownFiles,
                    workFolder: c.folder(simeonRoot: simeonRoot), goal: goal,
-                   model: buildModel, effort: buildEffort, python: pythonPath)
+                   model: jobModel(bin), effort: buildEffort, python: pythonPath)
     }
 
     /// Carry on a build that stopped partway, from its checkpoint, with what it was first asked.
@@ -5083,7 +5094,7 @@ struct ContentView: View {
                    imageHeavy: c.imageHeavy, extraChecks: c.extraChecks ?? false, lectures: c.lectures ?? false, keepLibrary: c.keepLibrary ?? false,
                    notesFile: c.notesFile, ownFiles: c.ownFiles,
                    workFolder: c.folder(simeonRoot: simeonRoot), resume: true, unchecked: c.unchecked ?? [], goal: c.goal ?? BuildGoal(),
-                   planFolder: c.planFolder(simeonRoot: simeonRoot), model: buildModel, effort: buildEffort, python: pythonPath)
+                   planFolder: c.planFolder(simeonRoot: simeonRoot), model: jobModel(bin), effort: buildEffort, python: pythonPath)
     }
 
     /// The step a build is at, saved into its checkpoint as it goes: a quit or a crash keeps how far it got (review X1-6).

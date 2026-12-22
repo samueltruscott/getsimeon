@@ -335,9 +335,10 @@ impl Assistant {
                 let ids = bin.map(model_ids_in).unwrap_or_default();
                 let found = claude_models(&ids);
                 if found.is_empty() {
+                    // a copy that can't be read. The Sonnet is the alias, its newest: an id here would hold its everyday jobs to an old one
                     vec![
                         ("claude-opus-5-5".into(), "Opus 5.5".into(), tr("the most careful reader", "den noggrannaste läsaren", "de zorgvuldigste lezer")),
-                        ("claude-sonnet-5-5".into(), "Sonnet 5.5".into(), tr("faster, usually enough", "snabbare, räcker oftast", "sneller, meestal genoeg")),
+                        ("sonnet".into(), model_name("sonnet"), tr("faster, usually enough", "snabbare, räcker oftast", "sneller, meestal genoeg")),
                     ]
                 } else {
                     found
@@ -1528,6 +1529,10 @@ mod tests {
         let m = claude_models(&["claude-opus-5-5", "claude-sonnet-5", "claude-sonnet-5-5"].iter().map(|s| s.to_string()).collect::<Vec<_>>());
         assert_eq!(claude_everyday(&m), "claude-sonnet-5-5");
         assert_eq!(claude_everyday(&[]), "sonnet");
+        // a copy that can't be read: its newest Sonnet, never one written into Simeon
+        assert_eq!(claude_everyday(&Assistant::Claude.available_models(None)), "sonnet");
+        let next = claude_models(&["claude-opus-5-6", "claude-sonnet-5-5", "claude-sonnet-5-6"].iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(claude_everyday(&next), "claude-sonnet-5-6");
         assert!(heavy_model("claude-opus-5-5") && heavy_model("claude-fable-5-1") && !heavy_model("claude-sonnet-5-5"));
     }
 

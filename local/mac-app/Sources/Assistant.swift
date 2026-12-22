@@ -677,12 +677,13 @@ enum Assistant: String, CaseIterable, Identifiable {
     /// the moment there is something true to put in this list.
     /// Exact model ids, not the "opus" / "sonnet" aliases (those mean "the newest one"),
     /// so the student can see and choose the very model a plan is built with. Each is one
-    /// Claude Code itself knows by that id. (id, name, what it's good for).
+    /// Claude Code itself knows by that id. (id, name, what it's good for). But the Sonnet is the alias: this list is
+    /// for a copy that can't be read, and an id written here would hold its everyday jobs to an old Sonnet.
     var models: [(String, String, String)] {
         switch self {
         case .claude: return [("claude-opus-5-5", "Opus 5.5", tr("the most careful reader", "den noggrannaste läsaren", "de zorgvuldigste lezer")),
                               ("claude-opus-5", "Opus 5", tr("careful, a little quicker", "noggrann, lite snabbare", "zorgvuldig, iets sneller")),
-                              ("claude-sonnet-5-5", "Sonnet 5.5", tr("faster, usually enough", "snabbare, räcker oftast", "sneller, meestal genoeg"))]
+                              ("sonnet", Self.modelName("sonnet"), tr("faster, usually enough", "snabbare, räcker oftast", "sneller, meestal genoeg"))]
         case .codex, .ollama: return []
         }
     }
@@ -697,10 +698,8 @@ enum Assistant: String, CaseIterable, Identifiable {
         switch self {
         case .claude:
             guard let bin else { return models }
-            let key = "models.claude." + bin + "." + (Self.version(bin) ?? "")
-            if let kept = UserDefaults.standard.stringArray(forKey: key), !kept.isEmpty {
-                return Self.claudeModels(fromIds: kept)
-            }
+            let key = Self.claudeListKey(bin)
+            if let kept = Self.claudeKept(key) { return kept }
             let ids = Self.modelIds(in: bin)
             if !ids.isEmpty { UserDefaults.standard.set(ids, forKey: key) }
             let found = Self.claudeModels(fromIds: ids)
@@ -720,6 +719,18 @@ enum Assistant: String, CaseIterable, Identifiable {
             return models
         }
     }
+
+    /// Where the ids read from a copy of Claude Code are kept: by its path and its version now, so an updated one is read again.
+    private static func claudeListKey(_ bin: String) -> String { "models.claude." + bin + "." + (version(bin) ?? "") }
+    private static func claudeKept(_ key: String) -> [(String, String, String)]? {
+        guard let kept = UserDefaults.standard.stringArray(forKey: key), !kept.isEmpty else { return nil }
+        return claudeModels(fromIds: kept)
+    }
+
+    /// The everyday model for a job about to start, from the Claude Code there now, not the list read when Simeon
+    /// opened: Claude Code may have updated since. A version not read yet takes seconds to read, so the job doesn't
+    /// wait for it: it goes on the "sonnet" alias, which is that copy's newest Sonnet.
+    static func claudeJobModel(_ bin: String) -> String { claudeEveryday(claudeKept(claudeListKey(bin)) ?? []) }
 
     /// Every "claude-<family>-<n>" written into the program (a Mach-O binary, or the npm
     /// package's JavaScript), without the dated ones.

@@ -589,7 +589,7 @@ ok("an exact id reads as a person would say it", Assistant.modelName("claude-opu
 ok("an old alias reads as the newest of its family", Assistant.modelName("opus") == "Opus (newest)")
 ok("the picker offers exact ids, Opus 5.5 and Opus 5 among them",
    Assistant.claude.models.map { $0.0 }.starts(with: ["claude-opus-5-5", "claude-opus-5"])
-   && Assistant.claude.models.allSatisfy { $0.0.hasPrefix("claude-") })
+   && Assistant.claude.models.allSatisfy { $0.0.hasPrefix("claude-") || $0.0 == "sonnet" })
 ok("…and passes the one chosen to Claude Code as it is",
    Assistant.claude.buildArguments(prompt: "x", sourceDir: "", model: "claude-opus-5", effort: "").suffix(2)
        == ["--model", "claude-opus-5"])
@@ -970,6 +970,21 @@ do {
     let five = Assistant.claudeModels(fromIds: ["claude-opus-5-5", "claude-sonnet-5", "claude-sonnet-5-5", "claude-haiku-5-5"])
     ok("Claude's everyday model is the newest Sonnet the copy knows, never an older one", Assistant.claudeEveryday(five) == "claude-sonnet-5-5")
     ok("…and with no list, the sonnet alias, never Claude Code's own default (Opus on a Max plan)", Assistant.claudeEveryday([]) == "sonnet")
+    ok("…nor, for a copy that can't be read, a Sonnet written into Simeon", Assistant.claudeEveryday(Assistant.claude.availableModels(nil)) == "sonnet")
+    // Claude Code updated while Simeon stayed open: the next job runs on the new one's Sonnet
+    let cc = NSTemporaryDirectory() + "simeon-fake-claude-\(UUID().uuidString.prefix(6))"
+    func install(_ v: String, _ sonnet: String) {
+        try? "#!/bin/sh\necho '\(v) (Claude Code)'\n# claude-opus-5-5 \(sonnet)\n".write(toFile: cc, atomically: true, encoding: .utf8)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cc)
+    }
+    install("2.1.353", "claude-sonnet-5-5")
+    _ = Assistant.claude.availableModels(cc)
+    ok("a job runs on the Sonnet read from Claude Code", Assistant.claudeJobModel(cc) == "claude-sonnet-5-5", Assistant.claudeJobModel(cc))
+    install("2.1.354", "claude-sonnet-5-6")
+    ok("…once Claude Code has updated, not on the old list but its newest Sonnet, without waiting", Assistant.claudeJobModel(cc) == "sonnet", Assistant.claudeJobModel(cc))
+    _ = Assistant.claude.availableModels(cc)
+    ok("…and by name once the new list is read", Assistant.claudeJobModel(cc) == "claude-sonnet-5-6", Assistant.claudeJobModel(cc))
+    try? FileManager.default.removeItem(atPath: cc)
     ok("Opus and Fable are heavy on usage, Sonnet and Haiku aren't",
        Assistant.heavyModel("claude-opus-5-5") && Assistant.heavyModel("claude-fable-5-1") && !Assistant.heavyModel("claude-sonnet-5-5") && !Assistant.heavyModel("claude-haiku-5-5"))
     ok("xhigh and max effort are heavy, high isn't", Assistant.heavyEffort("max") && Assistant.heavyEffort("xhigh") && !Assistant.heavyEffort("high") && !Assistant.heavyEffort(""))

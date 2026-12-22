@@ -3,6 +3,12 @@
 What changed in each release of Simeon, newest first: the notes as published on GitHub (samueltruscott/getsimeon).
 From v2026.10.13.5 on, each release's notes; before that, Simeon wasn't released on GitHub yet, so the weeks before are summed up at the end.
 
+## v2026.12.23 (23 December 2026)
+
+**Always Claude's newest Sonnet, on the Mac.** Simeon now checks which models your Claude Code has each time he starts a plan, an update, flashcards or a summary. When Claude Code gets a newer Sonnet, like Sonnet 5.6, the next job uses it straight away, even if Simeon has been open for days. There's nothing to choose, and a model you've picked in Advanced is still the one used there.
+
+**Fixed: an older Sonnet when Claude Code couldn't be read.** If Simeon couldn't tell which models your copy of Claude Code has, he used Sonnet 5.5. Now he asks Claude Code for its newest Sonnet instead.
+
 ## v2026.12.21 (21 December 2026)
 
 **Simeon's got his Christmas hat on.** Until 31 December, Simeon wears a Santa hat wherever you see him: on your study page, as he runs about, in the Mac app, in the menu bar, on Windows, and on his Dock icon while Simeon is open. On 1 January it comes off by itself, with no update needed.
