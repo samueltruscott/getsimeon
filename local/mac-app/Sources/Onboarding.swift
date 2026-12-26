@@ -1,10 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// The first time Simeon opens: three steps, as short as they can be. Hello, the AI that reads the course (picked,
-/// installed and signed in there), then Canvas: Log in to Canvas closes the walk-through on the build screen with the
-/// Canvas sign-in open, so the first plan is the next thing. Their name and the rest come later, on the home screen.
-/// Skippable from the start; Help → Getting Started with Simeon brings it back.
+/// The first time Simeon opens: one screen, two steps. 1, the AI that reads the course (picked, installed, signed in, its
+/// training off). 2, Canvas: log in, choose the course, Build my plan, and it's building. Everything else (their name, their
+/// hours, the exam season) waits on the home screen for when they come back. A step that's done folds to one line, so the
+/// next one is what's left. Skippable; Help → Getting Started with Simeon brings it back.
 ///
 /// It only shows on a fresh install. A copy that already has plans (an update, or the
 /// owner's own) is marked as onboarded without being shown it.
@@ -13,146 +13,186 @@ struct OnboardingView: View {
     let checking: Bool
     let bin: String?
     let signedIn: Bool
+    /// Canvas, asked for from here: signing in opens over this screen, and the courses are listed on it (CanvasJob.inline).
+    @ObservedObject var canvas: CanvasJob
     let recheck: () -> Void
-    /// Done: build or not, and anything to focus on (optional, may be "").
-    let finish: (_ build: Bool, _ focus: String) -> Void
+    /// Done: true with a course chosen, to get and build.
+    let finish: (_ build: Bool) -> Void
 
-    @State var step = ShotHook.step ?? 0   // where it opens: the first page, but for a picture of another
-    @State private var wasNotReady = false   // seen not ready on the connect page: ready later moves on by itself
-    @State private var readyAtStart = false  // an assistant was already installed and signed in: the connect page is skipped
-    @State private var termsSeen = 0         // bumped when the card below is answered, so the page looks again
+    @State private var wasNotReady = false   // seen not ready here: signed in just now, so the training switch opens too
+    @State private var changing = false      // Change pressed on a step that was done: the three choices again
+    @State private var termsSeen = 0         // bumped when the card below is answered, so the screen looks again
     @AppStorage("canvasHost") private var canvasHost = "sse.instructure.com"
     @AppStorage("canvasSchool") private var canvasSchool = "Stockholm School of Economics\tsse.instructure.com"   // name, tab, its host
-    private let last = 2
-    private let connectStep = 1
     private var who: Assistant { Assistant(rawValue: assistantRaw) ?? .claude }
-    private var ready: Bool { bin != nil && signedIn }
-    /// Understood, and training off (AITerms): asked on the connect page once it's ready, not at the first build.
+    private var ready: Bool { !checking && bin != nil && signedIn }
+    /// Understood, and training off (AITerms): asked here once it's ready, not at the first build.
     private var termsDone: Bool { _ = termsSeen; return AITerms.done(who) }
+    private var connected: Bool { ready && termsDone && !changing }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
                 Spacer()
-                if step < last {
-                    Button(tr("Skip", "Hoppa över", "Overslaan")) { finish(false, "") }.buttonStyle(QuietButtonStyle())
-                }
+                Button(tr("Skip", "Hoppa över", "Overslaan")) { finish(false) }.buttonStyle(QuietButtonStyle())
             }
             .frame(height: 28)
-            .padding(.horizontal, 18).padding(.top, 40)
-            // centred in the space there is; scrolls only when a page needs more
+            .padding(.horizontal, 18).padding(.top, 34)
+            // centred in the space there is; scrolls only when it needs more
             GeometryReader { g in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        page.id(step).transition(.opacity)
+                    VStack(alignment: .leading, spacing: 14) {
+                        hello
+                        step(1, done: connected, open: true,
+                             title: connected ? tr("\(who.name) is connected", "\(who.name) är anslutet", "\(who.name) is verbonden")
+                                              : tr("Connect your AI", "Anslut din AI", "Verbind je AI"),
+                             line: connected ? (who.local ? tr("Your course stays on this Mac.", "Din kurs stannar på den här Macen.", "Je cursus blijft op deze Mac.")
+                                                          : tr("Training is off.", "Träning är avstängd.", "Training staat uit."))
+                                             : tr("I use it to read your course, on your own account.",
+                                                  "Jag använder den för att läsa din kurs, på ditt eget konto.",
+                                                  "Ik gebruik hem om je cursus te lezen, op je eigen account.")) { connect }
+                        step(2, done: false, open: connected,
+                             title: tr("Log in to Canvas and choose your course", "Logga in på Canvas och välj din kurs", "Log in op Canvas en kies je cursus"),
+                             line: tr("Then I start building your plan. You can leave me to it.", "Sedan börjar jag bygga din plan. Du kan göra annat under tiden.",
+                                      "Daarna begin ik aan je plan. Je kunt intussen iets anders doen.")) { course }
                     }
-                    .frame(maxWidth: 500, alignment: .leading)
-                    .padding(.horizontal, 28).padding(.vertical, 12)
-                    .frame(maxWidth: .infinity, minHeight: g.size.height - 40)
-                    .padding(.bottom, 40)
+                    .frame(maxWidth: 520, alignment: .leading)
+                    .padding(.horizontal, 24).padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, minHeight: g.size.height)
                 }
             }
-            footer
         }
         .background(Backdrop())
+        .animation(.easeOut(duration: 0.2), value: connected)
         // back from Terminal or a browser, having installed or signed in: look again
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            if step == connectStep && !ready { recheck() }
+            if !ready { recheck() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .simeonSignedIn)) { _ in
-            if step == connectStep { recheck() }
-        }
-        // installed and signed in while on this page: on to Canvas, nothing to press, once training is off.
-        // Signed in in the browser just now, the training switch opens there too, while they're in it.
+        .onReceive(NotificationCenter.default.publisher(for: .simeonSignedIn)) { _ in recheck() }
+        // Signed in in the browser just now: the training switch opens there too, while they're in it.
         .onChange(of: checking) { _, now in
-            guard !now, step == connectStep else { return }
+            guard !now else { return }
             if !ready { wasNotReady = true; return }
             guard wasNotReady else { return }
             wasNotReady = false
-            if termsDone { next() } else if !who.local { NSWorkspace.shared.open(Training.settingsURL(who)) }
+            if !termsDone && !who.local { NSWorkspace.shared.open(Training.settingsURL(who)) }
         }
         .task { await pickFirst() }
     }
 
-    @ViewBuilder private var page: some View {
-        switch step {
-        case 0: hello
-        case 1: connect
-        default: course
-        }
-    }
-
-    // MARK: - the pages
+    // MARK: - the screen
 
     /// Who he is, in a sentence.
     private var hello: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SimeonBob().padding(.bottom, 10)
-            heading(tr("Hi, I'm Simeon.", "Hej, jag är Simeon.", "Hoi, ik ben Simeon."))
-            body(tr("I turn your Canvas course into a plan, a day at a time, up to the exam.",
-                    "Jag gör om din Canvas-kurs till en plan, en dag i taget, fram till tentan.",
-                    "Ik maak van je Canvas-cursus een plan, dag voor dag, tot het tentamen."))
+        HStack(spacing: 16) {
+            SimeonBob(pixel: 3)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(tr("Hi, I'm Simeon.", "Hej, jag är Simeon.", "Hoi, ik ben Simeon.")).font(Theme.font(24, .medium)).foregroundStyle(Theme.text)
+                Text(tr("Two steps, and I'll turn your course into a plan up to the exam.",
+                        "Två steg, så gör jag om din kurs till en plan fram till tentan.",
+                        "Twee stappen, en ik maak van je cursus een plan tot het tentamen."))
+                    .font(Theme.font(14)).foregroundStyle(Theme.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
+        .padding(.bottom, 6)
     }
 
-    /// The AI that reads the course: the three as choices, whether it's ready, and the one button that installs and signs in.
-    private var connect: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            heading(tr("What AI do you have access to?", "Vilken AI har du tillgång till?", "Tot welke AI heb je toegang?"))
-            body(tr("I use it to read your course, on your own account.",
-                    "Jag använder den för att läsa din kurs, på ditt eget konto.",
-                    "Ik gebruik hem om je cursus te lezen, op je eigen account."))
-            HStack(alignment: .top, spacing: 10) {
-                choice(.claude, tr("A Claude plan", "Ett Claude-abonnemang", "Een Claude-abonnement"))
-                choice(.codex, tr("A ChatGPT plan", "Ett ChatGPT-abonnemang", "Een ChatGPT-abonnement"))
-                choice(.ollama, tr("Neither: free, on this Mac", "Inget: gratis, på den här Macen", "Geen van beide: gratis, op deze Mac"))
+    /// One of the two: its number (a tick once done), its title and line, and what there is to do under them while it's open.
+    private func step<C: View>(_ n: Int, done: Bool, open: Bool, title: String, line: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                ZStack {
+                    Circle().fill(done ? Theme.good : open ? Theme.accent : Theme.stroke2)
+                    if done { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white) }
+                    else { Text("\(n)").font(Theme.font(13, .semibold)).foregroundStyle(open ? Color.white : Theme.secondary) }
+                }
+                .frame(width: 26, height: 26)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Theme.font(16, .medium)).foregroundStyle(Theme.text)
+                    Text(line).font(Theme.font(12.5)).foregroundStyle(Theme.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if done { Button(tr("Change", "Ändra", "Wijzigen")) { changing = true }.buttonStyle(QuietButtonStyle()) }
             }
-            .padding(.top, 4)
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Circle().fill(checking ? Theme.secondary : ready ? Theme.good : Theme.warn).frame(width: 8, height: 8)
-                    Text(checking ? tr("Checking…", "Kontrollerar…", "Controleren…")
-                         : ready ? tr("\(who.name) is ready, \(who.onAccount).", "\(who.name) är redo, \(who.onAccount).", "\(who.name) is klaar, \(who.onAccount).")
-                         : bin == nil ? tr("\(who.name) isn't on this Mac yet.", "\(who.name) finns inte på den här Macen än.", "\(who.name) staat nog niet op deze Mac.")
-                         : tr("\(who.name) is here. Sign in once, and it's ready.", "\(who.name) finns här. Logga in en gång, så är det klart.", "\(who.name) is er. Log één keer in, dan is hij klaar."))
-                        .font(Theme.font(13.5, .medium)).foregroundStyle(Theme.text)
-                    Spacer(minLength: 0)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(tr("Step \(n) of 2", "Steg \(n) av 2", "Stap \(n) van 2"))
+            if open && !done { content() }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .panel(radius: Look.glass ? 18 : 14, stroke: Theme.cardStroke)
+        .opacity(open ? 1 : 0.6)
+    }
+
+    /// The AI that reads the course: the three as choices, whether it's ready, the one button that installs and signs in,
+    /// and once it is, turning training off.
+    private var connect: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !ready || changing {
+                HStack(alignment: .top, spacing: 10) {
+                    choice(.claude, tr("A Claude plan", "Ett Claude-abonnemang", "Een Claude-abonnement"))
+                    choice(.codex, tr("A ChatGPT plan", "Ett ChatGPT-abonnemang", "Een ChatGPT-abonnement"))
+                    choice(.ollama, tr("Neither: free, on this Mac", "Inget: gratis, på den här Macen", "Geen van beide: gratis, op deze Mac"))
+                }
+            }
+            HStack(spacing: 8) {
+                Circle().fill(checking ? Theme.secondary : ready ? Theme.good : Theme.warn).frame(width: 8, height: 8)
+                Text(checking ? tr("Checking…", "Kontrollerar…", "Controleren…")
+                     : ready ? tr("\(who.name) is ready, \(who.onAccount).", "\(who.name) är redo, \(who.onAccount).", "\(who.name) is klaar, \(who.onAccount).")
+                     : bin == nil ? tr("\(who.name) isn't on this Mac yet.", "\(who.name) finns inte på den här Macen än.", "\(who.name) staat nog niet op deze Mac.")
+                     : tr("\(who.name) is here. Sign in once, and it's ready.", "\(who.name) finns här. Logga in en gång, så är det klart.", "\(who.name) is er. Log één keer in, dan is hij klaar."))
+                    .font(Theme.font(13.5, .medium)).foregroundStyle(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if ready && !changing {
+                    Button(tr("Change", "Ändra", "Wijzigen")) { changing = true }.buttonStyle(QuietButtonStyle())
+                } else {
                     Button { recheck() } label: { Image(systemName: "arrow.clockwise") }
                         .buttonStyle(QuietButtonStyle()).disabled(checking)
                         .help(tr("Recheck", "Kontrollera igen", "Opnieuw controleren"))
                 }
-                if !checking && bin == nil {
-                    InstallGuide(who: who, size: 12.5, compact: true)
-                } else if !checking, let bin, !signedIn {
-                    SignInGuide(who: who, bin: bin, size: 12.5)
-                } else if !checking, ready, !termsDone {
-                    termsCard
-                }
             }
-            .padding(14)
-            .background(Theme.bg.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.cardStroke))
+            if !checking && bin == nil {
+                InstallGuide(who: who, size: 12.5, compact: true)
+            } else if !checking, let bin, !signedIn {
+                SignInGuide(who: who, bin: bin, size: 12.5)
+            } else if ready, !termsDone, !changing {
+                termsCard
+            }
         }
     }
 
-    /// Canvas: which one, and the button that signs in there and goes straight on to the first plan.
-    private var course: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            heading(tr("Log in to Canvas.", "Logga in på Canvas.", "Log in op Canvas."))
-            body(tr("Pick the course with your next exam, and I'll start on the plan as soon as it's in.",
-                    "Välj kursen med din nästa tenta, så börjar jag på planen så fort den är inne.",
-                    "Kies de cursus met je volgende tentamen, dan begin ik aan het plan zodra hij binnen is."))
-            if readyAtStart && step == last {
-                HStack(spacing: 8) {
-                    Self.icon(who).resizable().frame(width: 18, height: 18)
-                    Text(tr("\(who.name) is ready, \(who.onAccount).", "\(who.name) är redo, \(who.onAccount).", "\(who.name) is klaar, \(who.onAccount)."))
-                        .font(Theme.font(12.5)).foregroundStyle(Theme.secondary)
-                    Button(tr("Change", "Ändra", "Wijzigen")) { withAnimation(.easeOut(duration: 0.15)) { step = connectStep } }
-                        .buttonStyle(QuietButtonStyle())
-                }
+    /// Canvas: which school's, then the courses there, and the one button that gets the course and builds.
+    @ViewBuilder private var course: some View {
+        switch canvas.inline ? canvas.exporter?.phase : nil {
+        case .ready?:
+            if let ex = canvas.exporter { CoursePick(ex: ex, build: { finish(true) }, other: { canvas.drop() }) }
+        case .starting?, .signIn?, .exporting?, .done?:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(tr("Opening Canvas…", "Öppnar Canvas…", "Canvas openen…")).font(Theme.font(12.5)).foregroundStyle(Theme.secondary)
             }
-            SchoolPicker(host: $canvasHost, school: $canvasSchool) { go() }
-                .padding(.top, 12)
+        case .failed(let why)?:
+            schoolAndLogin(why)
+        case nil:
+            schoolAndLogin(nil)
+        }
+    }
+
+    private func schoolAndLogin(_ why: String?) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SchoolPicker(host: $canvasHost, school: $canvasSchool)
+            if let why {
+                Text(why).font(Theme.font(12)).foregroundStyle(Theme.bad).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+            Button(tr("Log in to Canvas", "Logga in på Canvas", "Log in op Canvas")) {
+                canvasHost = Self.host(canvasHost)
+                canvas.open(host: canvasHost, course: nil, for: .build, inline: true)
+            }
+            .buttonStyle(PrimaryButtonStyle())
         }
     }
 
@@ -164,66 +204,21 @@ struct OnboardingView: View {
         return h.isEmpty ? "sse.instructure.com" : h
     }
 
-    private func go() {
-        canvasHost = Self.host(canvasHost)
-        finish(true, "")  // no focus asked here: no plan has been chosen yet
-    }
-
     // MARK: - the parts
-
-    private var footer: some View {
-        HStack(spacing: 10) {
-            // how far through: a bar a step, lit up to here
-            HStack(spacing: 6) {
-                ForEach(0...last, id: \.self) { i in
-                    Capsule().fill(i <= step ? Theme.accent : Theme.stroke2).frame(width: 22, height: 4)
-                }
-            }
-            .accessibilityElement().accessibilityLabel(tr("Step \(step + 1) of \(last + 1)", "Steg \(step + 1) av \(last + 1)", "Stap \(step + 1) van \(last + 1)"))
-            Spacer()
-            if step > 0 {
-                Button(tr("Back", "Tillbaka", "Terug")) { withAnimation(.easeOut(duration: 0.15)) { step -= 1 } }
-                    .buttonStyle(SoftButtonStyle())
-            }
-            if step < last {
-                if step == connectStep && !ready {
-                    Button(tr("Later", "Senare", "Later")) { next() }.buttonStyle(SoftButtonStyle())
-                } else {
-                    Button(step == 0 ? tr("Get started", "Kom igång", "Aan de slag") : tr("Continue", "Fortsätt", "Verder")) { next() }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .keyboardShortcut(.defaultAction)
-                }
-            } else {
-                Button(tr("Not now", "Inte nu", "Niet nu")) { finish(false, "") }.buttonStyle(SoftButtonStyle())
-                Button(tr("Log in to Canvas", "Logga in på Canvas", "Log in op Canvas")) { go() }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(.horizontal, 28).padding(.vertical, 18)
-        .overlay(alignment: .top) { Divider().overlay(Theme.cardStroke) }
-    }
-
-    private func next() {
-        guard step < last else { return }
-        let skip = step == 0 && readyAtStart && ready && termsDone   // nothing to do on the connect page
-        withAnimation(.easeOut(duration: 0.15)) { step += skip ? 2 : 1 }
-        if step == connectStep { recheck() }
-    }
 
     /// One of the three assistants, as a tile to pick: its app's icon (its name is the tooltip and what VoiceOver says),
     /// and whose plan it goes with.
     private func choice(_ a: Assistant, _ line: String) -> some View {
         let on = who == a
-        return Button { assistantRaw = a.rawValue; recheck() } label: {
+        return Button { assistantRaw = a.rawValue; changing = false; recheck() } label: {
             VStack(spacing: 8) {
-                Self.icon(a).resizable().interpolation(.high).frame(width: 52, height: 52)
+                Self.icon(a).resizable().interpolation(.high).frame(width: 44, height: 44)
                     .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
                 Text(line).font(Theme.font(12)).foregroundStyle(on ? Theme.text : Theme.secondary)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 8).padding(.vertical, 14)
+            .padding(.horizontal, 8).padding(.vertical, 12)
             .panel(radius: Look.glass ? 16 : 12, stroke: on ? Theme.accent : Theme.cardStroke)
             .overlay(RoundedRectangle(cornerRadius: Look.glass ? 16 : 12, style: .continuous).strokeBorder(Theme.accent.opacity(on ? 1 : 0), lineWidth: 2))
             .contentShape(Rectangle())
@@ -253,22 +248,39 @@ struct OnboardingView: View {
             Text(who.local ? tr("One thing before I read your course", "En sak innan jag läser din kurs", "Eén ding voordat ik je cursus lees")
                            : tr("Last thing: turn off training", "Sista saken: stäng av träning", "Laatste ding: zet training uit"))
                 .font(Theme.font(13.5, .semibold)).foregroundStyle(Theme.text)
-            Text(AITerms.points(who)).font(Theme.font(12)).foregroundStyle(Theme.secondary).lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(who.local ? tr("Your course stays on this Mac: nothing is sent to an AI company.",
+                                "Din kurs stannar på den här Macen: inget skickas till ett AI-företag.",
+                                "Je cursus blijft op deze Mac: er wordt niets naar een AI-bedrijf gestuurd.")
+                           : tr("Your course goes to \(who.company), under your account. So that it isn't used to train their models, turn this off: \(Training.switchName(who)).",
+                                "Din kurs går till \(who.company), under ditt konto. För att den inte ska användas för att träna deras modeller, stäng av det här: \(Training.switchName(who)).",
+                                "Je cursus gaat naar \(who.company), onder je account. Zet dit uit, zodat hij niet wordt gebruikt om hun modellen te trainen: \(Training.switchName(who))."))
+                .font(Theme.font(12.5)).foregroundStyle(Theme.text).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+            Text(tr("The course isn't yours to share, AI can be wrong, and your school's rules on AI are yours to follow.",
+                    "Kursen är inte din att dela, AI kan ha fel, och din skolas regler om AI är dina att följa.",
+                    "De cursus is niet van jou om te delen, AI kan zich vergissen, en de regels van je school over AI zijn aan jou om te volgen."))
+                .font(Theme.font(12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+            DisclosureGroup {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(AITerms.points(who)).font(Theme.font(12)).foregroundStyle(Theme.secondary).lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(tr("Read the terms…", "Läs villkoren…", "Lees de voorwaarden…")) { NSWorkspace.shared.open(AITerms.termsURL) }
+                        .buttonStyle(QuietButtonStyle())
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+            } label: {
+                Text(tr("All of it", "Allt i sin helhet", "Alles")).font(Theme.font(12)).foregroundStyle(Theme.secondary)
+            }
             HStack(spacing: 8) {
                 Button(who.local ? tr("I understand", "Jag förstår", "Ik begrijp het")
                                  : tr("I understand, and training is off", "Jag förstår, och träning är avstängd", "Ik begrijp het, en training staat uit")) {
                     AITerms.understood(who)
                     termsSeen += 1
-                    next()
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 if !who.local {
                     Button(tr("Open the setting", "Öppna inställningen", "Open de instelling")) { NSWorkspace.shared.open(Training.settingsURL(who)) }
                         .buttonStyle(SoftButtonStyle())
                 }
-                Button(tr("Read the terms…", "Läs villkoren…", "Lees de voorwaarden…")) { NSWorkspace.shared.open(AITerms.termsURL) }
-                    .buttonStyle(QuietButtonStyle())
             }
         }
         .padding(12)
@@ -276,8 +288,8 @@ struct OnboardingView: View {
         .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 10))
     }
 
-    /// At the start: an assistant already installed and signed in is picked, and the connect page skipped (if training
-    /// is off too). Otherwise the one whose chat app is on this Mac (the Claude or ChatGPT app) is picked to start with.
+    /// At the start: an assistant already installed and signed in is picked, so step 1 is done already (if training is off
+    /// too). Otherwise the one whose chat app is on this Mac (the Claude or ChatGPT app) is picked to start with.
     private func pickFirst() async {
         let current = who
         let custom = { (a: Assistant) in UserDefaults.standard.string(forKey: a == .claude ? "claudePath" : "codexPath") ?? "" }
@@ -289,23 +301,38 @@ struct OnboardingView: View {
         }.value
         if let found {
             assistantRaw = found.rawValue
-            readyAtStart = true
         } else if !Assistant.claude.chatApp && Assistant.codex.chatApp {
             assistantRaw = Assistant.codex.rawValue
         }
         recheck()
     }
+}
 
-    private func heading(_ s: String) -> some View {
-        Text(s).font(Theme.font(28, .medium)).foregroundStyle(Theme.text)
-            .fixedSize(horizontal: false, vertical: true)
+/// The courses, listed on the walk-through once signed in (nearest exam first, mapper.js), and Build my plan.
+private struct CoursePick: View {
+    @ObservedObject var ex: CanvasExporter
+    let build: () -> Void
+    let other: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker(tr("Which course?", "Vilken kurs?", "Welke cursus?"), selection: $ex.pick) {
+                ForEach(ex.courses) { c in Text(c.label).tag(c.id) }
+            }
+            .labelsHidden()
+            if let first = ex.courses.first, first.id == ex.pick, let d = CanvasCourse.day(first.exam) {
+                Text(tr("Picked: the course with the nearest exam on Canvas, \(CanvasCourse.short(d)). The plan runs up to it.",
+                        "Vald: kursen med närmast tenta på Canvas, \(CanvasCourse.short(d)). Planen går fram till den.",
+                        "Gekozen: de cursus met het eerstvolgende tentamen op Canvas, \(CanvasCourse.short(d)). Het plan loopt tot dan."))
+                    .font(Theme.font(12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                Button(tr("Build my plan", "Bygg min plan", "Maak mijn plan"), action: build)
+                    .buttonStyle(PrimaryButtonStyle()).disabled(ex.pick.isEmpty).keyboardShortcut(.defaultAction)
+                Button(tr("Another school", "En annan skola", "Een andere school"), action: other).buttonStyle(QuietButtonStyle())
+            }
+        }
     }
-
-    private func body(_ s: String) -> some View {
-        Text(s).font(Theme.font(15)).foregroundStyle(Theme.secondary).lineSpacing(2.5)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
 }
 
 /// Which school's Canvas: Stockholm School of Economics to start with (Simeon starts there), shown by name. Change
@@ -315,7 +342,6 @@ struct OnboardingView: View {
 struct SchoolPicker: View {
     @Binding var host: String
     @Binding var school: String
-    var submit: () -> Void = {}
     @State private var changing = false
     @State private var query = ""
     @State private var found: [School] = []

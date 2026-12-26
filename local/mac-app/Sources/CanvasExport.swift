@@ -499,6 +499,9 @@ final class CanvasJob: ObservableObject {
     var exporting: Bool { if case .exporting = exporter?.phase { return true }; return false }
     var failure: String? { if case .failed(let why) = exporter?.phase, wasStarted { return why }; return nil }
     private var wasStarted = false
+    /// Asked for from the walk-through: Canvas loads out of sight, the sheet is only for signing in, and the courses are
+    /// listed on the walk-through itself.
+    @Published private(set) var inline = false
     var progress: String { exporter?.progress ?? "" }
     /// What the last export couldn't get from Canvas, worded (ExportProblems); nil when it was whole.
     @Published var missing: String?
@@ -506,7 +509,7 @@ final class CanvasJob: ObservableObject {
 
     /// The sheet, for a new course (or the one a plan came from). While an export is
     /// running it's that one; a fresh one otherwise.
-    func open(host: String, course: String?, for t: Target, auto: Bool = false) {
+    func open(host: String, course: String?, for t: Target, auto: Bool = false, inline: Bool = false) {
         if exporting { return }
         exporter?.cancel()
         missing = nil
@@ -515,17 +518,32 @@ final class CanvasJob: ObservableObject {
         exporter = ex
         target = t
         self.course = course
+        self.inline = inline
         wasStarted = false
         watch = ex.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.changed() }
         }
-        showSheet = true
+        showSheet = !inline
     }
 
-    /// The sheet closed. Without an export under way, that's the end of it.
+    /// The sheet closed. Without an export under way, that's the end of it (but for the walk-through's, which closes
+    /// by itself once signed in: the courses are listed there).
     func sheetClosed() {
         showSheet = false
+        if inline, let p = exporter?.phase {
+            switch p {
+            case .starting, .signIn: break            // closed by hand, before the courses came
+            default: return
+            }
+        }
         if !exporting && !wasStarted { exporter?.cancel(); exporter = nil; watch = nil }
+    }
+
+    /// The walk-through's Canvas let go of, before an export: another school, or Skip.
+    func drop() {
+        guard !exporting else { return }
+        showSheet = false
+        exporter?.cancel(); exporter = nil; watch = nil; wasStarted = false; inline = false
     }
 
     func stop() {
@@ -538,6 +556,13 @@ final class CanvasJob: ObservableObject {
     private func changed() {
         objectWillChange.send()
         guard let ex = exporter else { return }
+        if inline {
+            switch ex.phase {
+            case .signIn: if !showSheet { showSheet = true }
+            case .ready, .failed: if showSheet { showSheet = false }
+            default: break
+            }
+        }
         if exporting && !wasExporting {
             wasExporting = true; wasStarted = true
             showSheet = false                          // on with it, in the background

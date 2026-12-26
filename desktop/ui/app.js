@@ -15,7 +15,7 @@ const S = {
   tab: "general",
   err: "",
   canvas: { host: "", phase: "", courses: [], pick: "", text: "", path: "" },
-  ob: 0,               // the walk-through's page
+  obChange: false,     // the walk-through: step 1's Change pressed, the three assistants again
   imp: null,           // the student's own plans, back from a recovery code, being asked about
 };
 const $ = s => document.querySelector(s);
@@ -91,9 +91,9 @@ async function load() {
   applyLook();
   // a computer where the app sets Simeon up itself (Windows): his folder, his Python, the study page
   S.setup = await call("setup_state").catch(() => null);
-  if (S.setup && S.setup.canSetUp && !S.setup.ready) { S.screen = "setup"; render(); return }
+  if (S.setup && S.setup.canSetUp && !S.setup.ready) { S.screen = "setup"; render(); setupGo(); return }   // by itself: nothing to press before the walk-through
   // the stand-in only (bridge.js): ?screen=build and the like, for screenshots
-  if (!simeon.real) { const q = new URLSearchParams(location.search); if (q.get("screen")) S.screen = q.get("screen"); if (q.get("tab")) S.tab = q.get("tab"); if (q.get("ob")) S.ob = +q.get("ob") }
+  if (!simeon.real) { const q = new URLSearchParams(location.search); if (q.get("screen")) S.screen = q.get("screen"); if (q.get("tab")) S.tab = q.get("tab"); }
   S.job = await call("job_state");
   S.todayPage = await call("today");
   S.timeShare = await call("time_share").catch(() => null);
@@ -144,7 +144,7 @@ simeon.on("canvas", e => {
   if (e.phase === "closed" && c.phase !== "exporting" && c.phase !== "done") { c.phase = ""; c.text = ""; S.buildOnArrival = false; S.updWait = "" }
   // an Update's course comes first: the walk-through's flag never turns it into a new plan
   if (e.phase === "done") { c.phase = "done"; c.path = e.path; c.exam = pickedExam(); c.missing = exportMissing(e.problems); if (c.missing) toast(c.missing, 15000); if (S.updWait) { S.buildOnArrival = false; return updateOnArrival() } if (S.buildOnArrival) return buildOnArrival() }
-  if (S.screen === "canvas" || (S.screen === "update" && !S.updChange)) render();
+  if (S.screen === "canvas" || S.screen === "welcome" || (S.screen === "update" && !S.updChange)) render();
 });
 /** Straight from the walk-through: the course is in, so the plan starts.
     The AI terms are still asked first; not connected yet, it waits on the build screen for Build my plan. */
@@ -210,7 +210,7 @@ simeon.on("plans", () => call("list_plans").then(p => { S.plans = p; render() })
 simeon.on("tray", a => {
   if (a === "settings") return go("settings");
   if (a === "bug") return act("bug");
-  if (a === "ask") { go("home"); const i = app.querySelector("textarea, input[type=text]"); if (i) i.focus(); return }
+  if (a === "ask") { S.askHere = true; go("home"); const i = app.querySelector("[data-form=chat] input"); if (i) i.focus(); return }
   if (["build", "update", "cards"].includes(a) && !(S.job && S.job.running)) { S.flow = newFlow(a); go(a) }
 });
 simeon.on("mini-settings", () => trayRefresh());
@@ -387,7 +387,8 @@ function setupView() {
   } else if (busy) {
     body = `<h1 class="obh">${tr("Setting Simeon up…", "Installerar Simeon…", "Simeon instellen…")}</h1>
       <p class="obb">${esc(st.text || tr("Starting…", "Startar…", "Starten…"))}</p>
-      <div class="bar setupbar"><i></i></div>`;
+      <div class="bar setupbar"><i></i></div>
+      <p class="obs">${tr("What I need to read your courses, in a folder called Simeon in your user folder. A few minutes, once.", "Det jag behöver för att läsa dina kurser, i en mapp som heter Simeon i din användarmapp. Några minuter, en gång.", "Wat ik nodig heb om je cursussen te lezen, in een map met de naam Simeon in je gebruikersmap. Een paar minuten, één keer.")}</p>`;
   } else {
     body = `<h1 class="obh">${tr("Let's set Simeon up", "Nu installerar vi Simeon", "Laten we Simeon instellen")}</h1>
       <p class="obb">${tr("He downloads what he needs to read your courses and make your plans, into a folder called Simeon in your user folder. It takes a few minutes, once. Your plans stay in that folder, and he keeps it up to date himself.",
@@ -541,6 +542,8 @@ function hoursLine() {
 
 /** "What do you want to do today?": the turns so far, then the line (homeChat). */
 function homeChat() {
+  // off for a cleaner home screen (Settings → General), as on the Mac; the tray's Ask Simeon shows it all the same
+  if (!(S.info.settings || {}).homeChatOn && !S.askHere) return "";
   const turns = S.chat.q ? `<div class="turns"><div class="me">${esc(S.chat.q)}</div>
     <div class="him"><canvas class="simeon"></canvas><div>${S.chat.busy ? `<span class="mut">${tr("Simeon is thinking…", "Simeon tänker…", "Simeon denkt na…")}</span>` : chatAnswer(S.chat.a || "")}</div></div></div>` : "";
   return `${turns}<form class="chat" data-form="chat"><input type="text" name="q" placeholder="${tr("What do you want to do today?", "Vad vill du göra i dag?", "Wat wil je vandaag doen?")}" ${S.chat.busy ? "disabled" : ""} aria-label="${tr("What do you want to do today?", "Vad vill du göra i dag?", "Wat wil je vandaag doen?")}">
@@ -577,7 +580,24 @@ function seasonRowsList() {
   const d = ss.dates || {}, today = isoOf(new Date());
   const plans = page.filter(r => r.plan).map(r => Object.assign({}, r, { date: d[r.id] || r.date }));
   const own = (ss.exams || []).filter(e => !e.date || e.date >= today).map(e => ({ id: e.id, name: e.name, colour: "", date: e.date || "", plan: false, state: "", mins: 0 }));
-  return plans.concat(own).sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || a.name.localeCompare(b.name));
+  // a plan added here that the page's summary hasn't got yet (just built, or it was hidden)
+  const there = new Set(page.map(r => r.id)), behind = seasonBehind(), hide = ss.hide || {}, names = ss.names || {};
+  const added = (S.plans || []).filter(p => !there.has(p.id) && !behind.has(p.id) && !(ss.gone || []).includes(p.id) && hide[p.id] !== true && (hide[p.id] === false || d[p.id]))
+    .map(p => { const e = d[p.id] || p.exam || ""; return { id: p.id, name: names[p.id] || p.name, colour: "", date: e >= today ? e : "", plan: true, state: "", mins: 0, own: 0 } });
+  return plans.concat(added, own).sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || a.name.localeCompare(b.name));
+}
+const seasonBehind = () => new Set(((S.today && S.today.seasonPast) || []).map(p => p.id));
+/** The plans that can be added to the season (SeasonShare.addable): not on it, not behind you (Bring back is for those), not
+ *  deleted. One just built is here until the study page has been open; a hidden one until it's added. */
+function seasonAddable() {
+  const on = new Set(seasonRowsList().map(r => r.id)), behind = seasonBehind(), gone = (S.seasonShare || {}).gone || [];
+  return (S.plans || []).filter(p => !on.has(p.id) && !behind.has(p.id) && !gone.includes(p.id));
+}
+/** A plan there is, put on the season: shown (`hide` false), with its exam's date if there's one still to come. */
+async function seasonAddPlan(p, date) {
+  const v = date || (p.exam >= isoOf(new Date()) ? p.exam : "");
+  S.ssHid = null; S.seasonSaid = tr(`${p.name} is on your exam season`, `${p.name} finns nu i din tentaperiod`, `${p.name} staat nu in je tentamenperiode`);
+  await seasonSet({ dates: v ? { [p.id]: v } : {}, plans: { hide: { [p.id]: false } } });
 }
 function seasonCard() {
   const rows = seasonRowsList();
@@ -755,9 +775,10 @@ function putBack() {
 
 /** The home screen with no exams on the season yet: the way into it, on the page (SeasonSetupCard in TodayViews.swift). */
 function seasonSetup(first) {
+  const plan = seasonAddable().length > 0;
   return `<div class="seasonsetup"><span class="seasonic">${icon("calendar", 18)}</span>
     <div class="grow"><b>${tr("Set up this exam season", "Lägg upp den här tentaperioden", "Stel deze tentamenperiode in")}</b>
-      <span>${tr("Write down your exams. You can build their plans whenever you're ready.", "Skriv upp dina tentor. Du kan bygga planerna när du är redo.", "Schrijf je tentamens op. Je kunt de plannen maken wanneer je er klaar voor bent.")}</span></div>
+      <span>${plan ? tr("Add the plan you have, and write down your other exams.", "Lägg till planen du har, och skriv upp dina andra tentor.", "Voeg het plan toe dat je hebt, en schrijf je andere tentamens op.") : tr("Write down your exams. You can build their plans whenever you're ready.", "Skriv upp dina tentor. Du kan bygga planerna när du är redo.", "Schrijf je tentamens op. Je kunt de plannen maken wanneer je er klaar voor bent.")}</span></div>
     <button class="btn${first ? " primary" : ""}" data-act="seasonSheet">${tr("Set up", "Lägg upp", "Instellen")}</button></div>`;
 }
 function seasonRowsNow() { return seasonRowsList().length > 0 }
@@ -776,7 +797,9 @@ function seasonAsk(id, name, past) {
       <button class="btn small quiet" data-act="ssAskNo"${S.ssDeleting ? " disabled" : ""}>${tr("Cancel", "Avbryt", "Annuleren")}</button></div></div>`;
 }
 function seasonSheet() {
-  const rows = seasonRowsList(), today = isoOf(new Date());
+  const rows = seasonRowsList(), today = isoOf(new Date()), more = seasonAddable();
+  const addRow = p => `<div class="ssrow"><span class="grow"><span>${esc(p.name)}</span><small class="mut">${esc((p.exam >= today && countdown(p.exam)) || tr("No date yet", "Inget datum än", "Nog geen datum"))}</small></span>
+      <button class="btn small" data-ssaddplan="${esc(p.id)}" aria-label="${esc(tr(`Add ${p.name}`, `Lägg till ${p.name}`, `${p.name} toevoegen`))}">${tr("Add", "Lägg till", "Toevoegen")}</button></div>`;
   const row = r => `<div class="ssrow"><i style="background:${esc(r.colour || "var(--line)")}"></i>
       <span class="grow">${S.ssNaming === r.id
         ? `<input type="text" maxlength="80" value="${esc(r.name)}" data-ssname="${esc(r.id)}" aria-label="${tr("Name", "Namn", "Naam")}">`
@@ -788,7 +811,8 @@ function seasonSheet() {
   return `<div class="scrim"><div class="sheet season" role="dialog" aria-label="${tr("This exam season", "Den här tentaperioden", "Deze tentamenperiode")}"><div class="sheetbody">
     <h3 style="margin-top:0">${tr("This exam season", "Den här tentaperioden", "Deze tentamenperiode")}</h3>
     <p class="mut small">${tr("Write down your exams. You can build their plans whenever you're ready.", "Skriv upp dina tentor. Du kan bygga planerna när du är redo.", "Schrijf je tentamens op. Je kunt de plannen maken wanneer je er klaar voor bent.")}</p>
-    ${rows.length ? rows.map(row).join("") : `<p class="mut small">${tr("Nothing on it yet.", "Inget på den än.", "Er staat nog niets op.")}</p>`}
+    ${rows.length ? rows.map(row).join("") : more.length ? "" : `<p class="mut small">${tr("Nothing on it yet.", "Inget på den än.", "Er staat nog niets op.")}</p>`}
+    ${more.length ? `<div class="ssplans"><b>${tr("Add a plan you have", "Lägg till en plan du har", "Een plan toevoegen dat je hebt")}</b>${more.map(addRow).join("")}</div>` : ""}
     ${seasonPastHTML()}
     <form class="ssadd" data-form="season"><b>${tr("Add an exam", "Lägg till en tenta", "Een tentamen toevoegen")}</b>
       <div class="row"><input type="text" name="name" style="flex:1" placeholder="${tr("The exam, as you'd call it", "Tentan, som du kallar den", "Het tentamen, zoals jij het noemt")}">
@@ -898,22 +922,24 @@ function doMore() {
  *  button), and the example plan for a look around first (firstHome in ContentView.swift). */
 function firstRun() {
   const name = (S.info.name || "").trim(), c = S.conn, connected = !!(c && c.path && c.signedIn !== false);
+  const making = !!(S.job && S.job.running && S.job.kind === "build") || (S.buildOnArrival && S.canvas.phase === "exporting");   // the walk-through's plan, on its way
   const step = (done, next, h, line, btn) => `<div class="ststep${done ? " done" : ""}${next ? " next" : ""}"><span class="tick">${done ? icon("check", 12) : ""}</span>
     <div class="grow"><b>${h}</b>${line && !done ? `<span>${line}</span>` : ""}</div>${done ? "" : btn || ""}</div>`;
   return `<div class="wrap home">${topBar("", false)}
     ${countsCard()}
     <div class="homebody first">
     <div class="hello"><canvas class="simeon bob"></canvas><div><h1>${name ? tr(`Welcome, ${esc(name)}.`, `Välkommen, ${esc(name)}.`, `Welkom, ${esc(name)}.`) : tr("Welcome to Simeon.", "Välkommen till Simeon.", "Welkom bij Simeon.")}</h1>
-      <p>${connected ? tr("One thing left before we start: your first course.", "En sak kvar innan vi börjar: din första kurs.", "Nog één ding voordat we beginnen: je eerste cursus.") : tr("Two things left before we start.", "Två saker kvar innan vi börjar.", "Nog twee dingen voordat we beginnen.")}</p></div></div>
+      <p>${making ? tr("Your first plan is on its way.", "Din första plan är på väg.", "Je eerste plan is onderweg.") : connected ? tr("One thing left before we start: your first course.", "En sak kvar innan vi börjar: din första kurs.", "Nog één ding voordat we beginnen: je eerste cursus.") : tr("Two things left before we start.", "Två saker kvar innan vi börjar.", "Nog twee dingen voordat we beginnen.")}</p></div></div>
     <div class="sthead"><span>${tr("GETTING STARTED", "KOM IGÅNG", "AAN DE SLAG")}</span><span>${tr(`${connected ? 2 : 1} of 3 done`, `${connected ? 2 : 1} av 3 klara`, `${connected ? 2 : 1} van 3 klaar`)}</span></div>
     <div class="stlist">
       ${step(true, false, tr("Meet Simeon", "Träffa Simeon", "Maak kennis met Simeon"))}
       ${step(connected, false, tr(`Connect ${who()}`, `Anslut ${who()}`, `Verbind ${who()}`), tr("So he can read your course", "Så att han kan läsa din kurs", "Zodat hij je cursus kan lezen"),
         c ? connectButton(c, "btn") : `<button class="btn" disabled>${tr("Checking…", "Kontrollerar…", "Controleren…")}</button>`)}
-      ${step(false, true, tr("Build your first plan", "Bygg din första plan", "Maak je eerste plan"), tr("Pick a course and an exam date, then leave it running.", "Välj en kurs och ett tentadatum, och låt det sedan gå.", "Kies een cursus en een tentamendatum, en laat het dan lopen."),
+      ${making ? step(false, true, tr("Your first plan is being built", "Din första plan byggs", "Je eerste plan wordt gemaakt"), tr("I'll tell you when it's ready. Your exams can go in meanwhile.", "Jag säger till när den är klar. Dina tentor kan du lägga in under tiden.", "Ik laat het weten als het klaar is. Je tentamens kun je intussen invullen."),
+        S.canvas.phase === "exporting" ? `<button class="btn" data-go="canvas">${tr("Show", "Visa", "Tonen")}</button>` : "") : step(false, true, tr("Build your first plan", "Bygg din första plan", "Maak je eerste plan"), tr("Pick a course and an exam date, then leave it running.", "Välj en kurs och ett tentadatum, och låt det sedan gå.", "Kies een cursus en een tentamendatum, en laat het dan lopen."),
         `<button class="btn primary" data-go="build">${icon("plus", 14)}${tr("Build a plan", "Bygg en plan", "Maak een plan")}</button>`)}
     </div>
-    ${seasonRowsNow() ? seasonCard() : seasonSetup(false)}
+    ${seasonRowsNow() ? seasonCard() : seasonSetup(making)}
     <div class="trycard"><div class="grow"><b>${tr("Not sure yet? Look around first.", "Osäker än? Titta runt först.", "Nog niet zeker? Kijk eerst rond.")}</b>
       <span>${tr("An example plan, a week in, with its exam a few weeks off.", "En exempelplan, en vecka in, med tentan om några veckor.", "Een voorbeeldplan, een week op weg, met het tentamen over een paar weken.")}</span></div>
       <button class="btn" data-act="demo">${tr("Try the example", "Prova exemplet", "Probeer het voorbeeld")}</button></div>
@@ -1196,11 +1222,15 @@ const trainURL = () => trainWho() === "codex" ? "https://chatgpt.com/#settings/D
  *  training is off. Open the setting and Read the terms leave it open, so the job waits. Ollama has no training. */
 const AI_TERMS = "2026-10-16";
 const needsTerms = () => (S.info.settings || {}).aiTermsAccepted !== AI_TERMS || !((S.conn && S.conn.local) || trainOff());
+/** Where the training switch is, in the assistant's own settings. */
+function trainWhere() {
+  return trainWho() === "codex" ? tr("Settings → Data controls → Improve the model for everyone", "Inställningar → Datakontroller → Förbättra modellen för alla", "Instellingen → Gegevensbeheer → Het model voor iedereen verbeteren")
+    : tr("Settings → Privacy → Help improve Claude", "Inställningar → Integritet → Hjälp till att förbättra Claude", "Instellingen → Privacy → Help Claude te verbeteren");
+}
 /** What it means, said plainly: the sheet's words, and the walk-through's card (onboarding's AI page). */
 function termsList() {
   const codex = trainWho() === "codex", company = codex ? "OpenAI" : "Anthropic", product = codex ? "ChatGPT" : "Claude", who = (S.conn && S.conn.name) || "Claude Code", local = S.conn && S.conn.local;
-  const where = codex ? tr("Settings → Data controls → Improve the model for everyone", "Inställningar → Datakontroller → Förbättra modellen för alla", "Instellingen → Gegevensbeheer → Het model voor iedereen verbeteren")
-    : tr("Settings → Privacy → Help improve Claude", "Inställningar → Integritet → Hjälp till att förbättra Claude", "Instellingen → Privacy → Help Claude te verbeteren");
+  const where = trainWhere();
   const li = t => `<li>${t}</li>`;
   return `<ul class="terms">
       ${(S.conn && S.conn.local) ? li(tr("<b>Your course stays on this computer.</b> Ollama runs the model here, so nothing is sent to an AI company.", "<b>Din kurs stannar på den här datorn.</b> Ollama kör modellen här, så inget skickas till ett AI-företag.", "<b>Je cursus blijft op deze computer.</b> Ollama draait het model hier, dus er wordt niets naar een AI-bedrijf gestuurd.")) : ""}
@@ -1500,11 +1530,11 @@ const pickedExam = () => { const c = S.canvas, x = (c.courses || []).find(x => x
  *  Change searches Canvas's own public list of schools (school_search: only the name typed goes), and a school picked
  *  fills in its address. Its address can still be typed. */
 let schoolAsk = 0;
-function schoolPicker(c) {
+function schoolPicker(c, first) {
   const sch = S.school || (S.school = { changing: false, typing: false, q: "", found: null });
   const saved = String((S.info.settings || {}).canvasSchool || "Stockholm School of Economics\tsse.instructure.com").split("\t");
   const name = saved.length === 2 && saved[1] === c.host ? saved[0] : "";
-  const open = `<button class="btn primary" style="flex:none">${tr("Open Canvas", "Öppna Canvas", "Canvas openen")}</button>`;
+  const open = `<button class="btn primary" style="flex:none">${first ? tr("Log in to Canvas", "Logga in på Canvas", "Log in op Canvas") : tr("Open Canvas", "Öppna Canvas", "Canvas openen")}</button>`;
   if (!sch.changing) return `<p class="small mut" style="margin:0 0 6px">${tr("Your school", "Din skola", "Je school")}</p>
     <form class="row" data-form="canvas" style="flex-wrap:nowrap"><input type="hidden" name="host" value="${esc(c.host)}">
       <div class="grow"><b>${esc(name || c.host)}</b>${name ? `<div class="small mut">${esc(c.host)}</div>` : ""}</div>
@@ -1543,9 +1573,13 @@ function wireSchool() {
 }
 
 function canvasView() {
+  return `<div class="wrap">${topBar(tr("Get a course from Canvas", "Hämta en kurs från Canvas", "Een cursus van Canvas halen"), true)}<div class="card">${canvasBody(false)}</div></div>`;
+}
+/** Where Canvas has got to: the school, signing in, which course, the course coming down. `first`: on the walk-through,
+ *  where the course chosen is got and built at once (obBuild). */
+function canvasBody(first) {
   const c = S.canvas;
   if (!c.host) c.host = (S.info.settings && S.info.settings.canvasHost) || "sse.instructure.com";
-  const title = tr("Get a course from Canvas", "Hämta en kurs från Canvas", "Een cursus van Canvas halen");
   let body;
   if (c.phase === "done") {
     body = `<h3>${tr("Got it", "Klart", "Gelukt")}</h3><p class="mut">${tr("Kept in Documents › Simeon:", "Sparad i Dokument › Simeon:", "Bewaard in Documenten › Simeon:")} <b>${esc(base(c.path))}</b></p>
@@ -1561,68 +1595,74 @@ function canvasView() {
       ${tr("Every page and file, a few at a time so Canvas isn't rushed. A big course takes a few minutes. You can carry on with anything.", "Varje sida och fil, några i taget så att Canvas inte stressas. En stor kurs tar några minuter. Du kan göra annat under tiden.", "Elke pagina en elk bestand, een paar tegelijk zodat Canvas niet wordt opgejaagd. Een grote cursus duurt een paar minuten. Je kunt gewoon verder met iets anders.")}</p>`;
   } else if (c.phase === "ready") {
     // a dropdown, as the Mac app's Picker: however many courses, the button stays beside it
-    body = `<h3>${tr("Which course?", "Vilken kurs?", "Welke cursus?")}</h3>
-      <div class="row" style="flex-wrap:nowrap"><select data-course style="flex:1;min-width:0">${c.courses.map(x => `<option value="${esc(x.id)}" ${x.id === c.pick ? "selected" : ""}>${esc(x.name)}${x.term ? ` · ${esc(x.term)}` : ""}${x.exam ? " · " + tr("exam", "tenta", "tentamen") + " " + esc(shortDay(x.exam)) : ""}</option>`).join("")}</select>
-      <button class="btn primary" data-act="canvasExport" style="flex:none" ${c.pick ? "" : "disabled"}>${tr("Get this course", "Hämta den här kursen", "Deze cursus ophalen")}</button></div>
+    body = `${first ? "" : `<h3>${tr("Which course?", "Vilken kurs?", "Welke cursus?")}</h3>`}
+      <div class="row" style="flex-wrap:nowrap"><select data-course aria-label="${tr("Which course?", "Vilken kurs?", "Welke cursus?")}" style="flex:1;min-width:0">${c.courses.map(x => `<option value="${esc(x.id)}" ${x.id === c.pick ? "selected" : ""}>${esc(x.name)}${x.term ? ` · ${esc(x.term)}` : ""}${x.exam ? " · " + tr("exam", "tenta", "tentamen") + " " + esc(shortDay(x.exam)) : ""}</option>`).join("")}</select>
+      <button class="btn primary" data-act="${first ? "obBuild" : "canvasExport"}" style="flex:none" ${c.pick ? "" : "disabled"}>${first ? tr("Build my plan", "Bygg min plan", "Maak mijn plan") : tr("Get this course", "Hämta den här kursen", "Deze cursus ophalen")}</button></div>
+      ${first ? `<p class="small" style="margin:10px 0 0"><a data-act="obSchool">${tr("Another school", "En annan skola", "Een andere school")}</a></p>` : ""}
       ${c.courses[0] && c.courses[0].id === c.pick && c.courses[0].exam ? `<p class="small mut" style="margin-top:10px">${tr(`Picked: the course with the nearest exam on Canvas, ${esc(shortDay(c.courses[0].exam))}. The plan runs up to it.`, `Vald: kursen med närmast tenta på Canvas, ${esc(shortDay(c.courses[0].exam))}. Planen går fram till den.`, `Gekozen: de cursus met het eerstvolgende tentamen op Canvas, ${esc(shortDay(c.courses[0].exam))}. Het plan loopt tot dan.`)}</p>` : ""}`;
   } else {
-    body = schoolPicker(c);
+    body = schoolPicker(c, first);
     body += `
       ${c.phase === "opening" ? `<p class="small mut" style="margin-top:12px">${tr("Opening Canvas…", "Öppnar Canvas…", "Canvas openen…")}</p>` : ""}
       ${c.phase === "signin" ? `<p class="small" style="margin-top:12px">${tr("Sign in in the Canvas window, then come back and press", "Logga in i Canvas-fönstret, kom sedan tillbaka och tryck på", "Log in in het Canvas-venster, kom dan terug en kies")} <a data-act="canvasCourses">${tr("Show my courses", "Visa mina kurser", "Mijn cursussen tonen")}</a>.</p>` : ""}
       ${c.phase === "failed" ? `<p class="small" style="color:var(--bad);margin-top:12px">${esc(c.text)}</p>` : ""}`;
   }
-  return `<div class="wrap">${topBar(title, true)}<div class="card">${body}</div></div>`;
+  return body;
 }
 
-// ---------- the walk-through, in the homepage's words (Onboarding.swift)
+// ---------- the walk-through: one screen, two steps (Onboarding.swift)
 
-function obPages() {
-  const H = t => `<h1 class="obh">${t}</h1>`, B = t => `<p class="obb">${t}</p>`;
-  return [
-    () => `<div class="obbob"><canvas class="simeon bob"></canvas></div>${H(tr("Hi, I'm Simeon.", "Hej, jag är Simeon.", "Hoi, ik ben Simeon."))}
-      ${B(tr("I turn your Canvas course into a plan, a day at a time, up to the exam.", "Jag gör om din Canvas-kurs till en plan, en dag i taget, fram till tentan.", "Ik maak van je Canvas-cursus een plan, dag voor dag, tot het tentamen."))}`,
-    () => {
-      const c = S.conn, who = (S.info.settings || {}).assistant || "claude", ready = c && c.path && c.signedIn !== false;
-      const say = !c ? tr("Checking…", "Kontrollerar…", "Controleren…")
-        : ready && c.local ? tr("Ollama is ready, on this computer.", "Ollama är redo, på den här datorn.", "Ollama is klaar, op deze computer.")
-        : ready ? tr(`${c.name} is ready, on your ${c.account} account.`, `${c.name} är redo, på ditt ${c.account}-konto.`, `${c.name} is klaar, op je ${c.account}-account.`)
-        : c.local ? tr("Ollama isn't set up yet.", "Ollama är inte installerat än.", "Ollama is nog niet ingesteld.")
-        : !c.path ? tr(`${c.name} isn't on this computer yet.`, `${c.name} finns inte på den här datorn än.`, `${c.name} staat nog niet op deze computer.`)
-        : tr(`${c.name} is here. Sign in once, and it's ready.`, `${c.name} finns här. Logga in en gång, så är det klart.`, `${c.name} is er. Log één keer in, dan is hij klaar.`);
-      // the app's own icon, its name the tooltip and what a screen reader says (Onboarding.swift's tiles)
-      const choice = (v, h, line) => `<button data-v="${v}" class="obchoice obtile${who === v ? " on" : ""}" aria-pressed="${who === v}" title="${h}" aria-label="${h}, ${line}"><img src="assistants/${v === "codex" ? "chatgpt" : v}.png" alt=""><span>${line}</span></button>`;
-      return `${H(tr("What AI do you have access to?", "Vilken AI har du tillgång till?", "Tot welke AI heb je toegang?"))}
-        ${B(tr("I use it to read your course, on your own account.", "Jag använder den för att läsa din kurs, på ditt eget konto.", "Ik gebruik hem om je cursus te lezen, op je eigen account."))}
-        <div class="obchoices obtiles" data-seg="assistant">
-          ${choice("claude", "Claude Code", tr("A Claude plan", "Ett Claude-abonnemang", "Een Claude-abonnement"))}
-          ${choice("codex", "ChatGPT Codex", tr("A ChatGPT plan", "Ett ChatGPT-abonnemang", "Een ChatGPT-abonnement"))}
-          ${choice("ollama", "Ollama", tr("Neither: free, on this computer", "Inget: gratis, på den här datorn", "Geen van beide: gratis, op deze computer"))}
-        </div>
-        <div class="obconn"><div class="row" style="flex-wrap:nowrap"><span class="status ${!c ? "" : ready ? "good" : "warn"}"><i></i></span><span class="grow" style="font-size:13.5px">${say}</span>
-          <button class="btn quiet" data-act="recheck" title="${tr("Recheck", "Kontrollera igen", "Opnieuw controleren")}">${icon("update", 13)}</button></div>
-          ${c && !ready ? (c.local || c.path ? installGuide(c) : `<div class="row" style="margin-top:10px;flex-wrap:nowrap">${connectButton(c, "btn primary")}<span class="small mut">${S.inst && S.inst.stage ? "" : tr("About a minute, nothing to type. I'll notice when you're signed in.", "Ungefär en minut, inget att skriva. Jag märker när du är inloggad.", "Ongeveer een minuut, niets te typen. Ik merk het als je bent ingelogd.")}</span></div>
-            <details class="small mut" style="margin-top:10px"><summary>${tr("Other ways", "Andra sätt", "Andere manieren")}</summary>${installGuide(c)}</details>`) : ""}
-          ${c && ready && needsTerms() ? obTermsCard(c) : ""}</div>`;
-    },
-    () => `${H(tr("Log in to Canvas.", "Logga in på Canvas.", "Log in op Canvas."))}
-      ${S.obReady && S.conn && S.conn.path ? `<p class="small mut" style="margin:6px 0 0"><img src="assistants/${S.conn.assistant === "codex" ? "chatgpt" : S.conn.assistant}.png" alt="" style="width:16px;height:16px;vertical-align:-3px;margin-right:6px">${tr(`${esc(S.conn.name)} is ready.`, `${esc(S.conn.name)} är redo.`, `${esc(S.conn.name)} is klaar.`)} <a data-act="obBack">${tr("Change", "Ändra", "Wijzigen")}</a></p>` : ""}
-      ${B(tr("Pick the course with your next exam, and I'll start on the plan as soon as it's in.", "Välj kursen med din nästa tenta, så börjar jag på planen så fort den är inne.", "Kies de cursus met je volgende tentamen, dan begin ik aan het plan zodra hij binnen is."))}`,
-  ];
+/** Step 1's state: installed and signed in, and then the terms understood with training off. */
+const obReady = () => !!(S.conn && S.conn.path && S.conn.signedIn !== false);
+const obConnected = () => obReady() && !needsTerms() && !S.obChange;
+
+/** One of the two: its number (a tick once done), its title and line, and what there is to do under them while it's open. */
+function obStep(n, done, open, title, line, body) {
+  return `<section class="obstep${done ? " done" : ""}${open ? "" : " later"}" aria-label="${tr(`Step ${n} of 2`, `Steg ${n} av 2`, `Stap ${n} van 2`)}">
+    <div class="obhead"><span class="obnum2">${done ? icon("check", 12) : n}</span><div class="grow"><b>${title}</b><span>${line}</span></div>
+      ${done ? `<button class="btn quiet" data-act="obChange">${tr("Change", "Ändra", "Wijzigen")}</button>` : ""}</div>
+    ${open && !done ? `<div class="obdo">${body}</div>` : ""}</section>`;
+}
+
+/** Step 1: the three as choices, whether it's ready, the one button that installs and signs in, then training off. */
+function obConnect() {
+  const c = S.conn, who = (S.info.settings || {}).assistant || "claude", ready = obReady();
+  const say = !c ? tr("Checking…", "Kontrollerar…", "Controleren…")
+    : ready && c.local ? tr("Ollama is ready, on this computer.", "Ollama är redo, på den här datorn.", "Ollama is klaar, op deze computer.")
+    : ready ? tr(`${c.name} is ready, on your ${c.account} account.`, `${c.name} är redo, på ditt ${c.account}-konto.`, `${c.name} is klaar, op je ${c.account}-account.`)
+    : c.local ? tr("Ollama isn't set up yet.", "Ollama är inte installerat än.", "Ollama is nog niet ingesteld.")
+    : !c.path ? tr(`${c.name} isn't on this computer yet.`, `${c.name} finns inte på den här datorn än.`, `${c.name} staat nog niet op deze computer.`)
+    : tr(`${c.name} is here. Sign in once, and it's ready.`, `${c.name} finns här. Logga in en gång, så är det klart.`, `${c.name} is er. Log één keer in, dan is hij klaar.`);
+  // the app's own icon, its name the tooltip and what a screen reader says (Onboarding.swift's tiles)
+  const choice = (v, h, line) => `<button data-v="${v}" class="obchoice obtile${who === v ? " on" : ""}" aria-pressed="${who === v}" title="${h}" aria-label="${h}, ${line}"><img src="assistants/${v === "codex" ? "chatgpt" : v}.png" alt=""><span>${line}</span></button>`;
+  return `${!ready || S.obChange ? `<div class="obchoices obtiles" data-seg="assistant">
+      ${choice("claude", "Claude Code", tr("A Claude plan", "Ett Claude-abonnemang", "Een Claude-abonnement"))}
+      ${choice("codex", "ChatGPT Codex", tr("A ChatGPT plan", "Ett ChatGPT-abonnemang", "Een ChatGPT-abonnement"))}
+      ${choice("ollama", "Ollama", tr("Neither: free, on this computer", "Inget: gratis, på den här datorn", "Geen van beide: gratis, op deze computer"))}</div>` : ""}
+    <div class="row" style="flex-wrap:nowrap"><span class="status ${!c ? "" : ready ? "good" : "warn"}"><i></i></span><span class="grow" style="font-size:13.5px">${say}</span>
+      ${ready && !S.obChange ? `<button class="btn quiet" data-act="obChange">${tr("Change", "Ändra", "Wijzigen")}</button>`
+        : `<button class="btn quiet" data-act="recheck" title="${tr("Recheck", "Kontrollera igen", "Opnieuw controleren")}">${icon("update", 13)}</button>`}</div>
+    ${c && !ready ? (c.local || c.path ? installGuide(c) : `<div class="row" style="margin-top:10px;flex-wrap:nowrap">${connectButton(c, "btn primary")}<span class="small mut">${S.inst && S.inst.stage ? "" : tr("About a minute, nothing to type. I'll notice when you're signed in.", "Ungefär en minut, inget att skriva. Jag märker när du är inloggad.", "Ongeveer een minuut, niets te typen. Ik merk het als je bent ingelogd.")}</span></div>
+      <details class="small mut" style="margin-top:10px"><summary>${tr("Other ways", "Andra sätt", "Andere manieren")}</summary>${installGuide(c)}</details>`) : ""}
+    ${ready && needsTerms() && !S.obChange ? obTermsCard(c) : ""}`;
 }
 
 /** Signed in: what it means, and turning training off, here rather than as a sheet at the first build (Onboarding.swift's
  *  termsCard). The switch was opened in the browser they signed in with (watchSignIn); Open the setting opens it again. */
 function obTermsCard(c) {
-  return `<div class="note small" style="margin-top:12px;text-align:left"><b style="font-size:13.5px">${c.local ? tr("One thing before I read your course", "En sak innan jag läser din kurs", "Eén ding voordat ik je cursus lees") : tr("Last thing: turn off training", "Sista saken: stäng av träning", "Laatste ding: zet training uit")}</b>
-    ${termsList()}
+  const codex = trainWho() === "codex", company = codex ? "OpenAI" : "Anthropic";
+  return `<div class="note obterms"><b>${c.local ? tr("One thing before I read your course", "En sak innan jag läser din kurs", "Eén ding voordat ik je cursus lees") : tr("Last thing: turn off training", "Sista saken: stäng av träning", "Laatste ding: zet training uit")}</b>
+    <p>${c.local ? tr("Your course stays on this computer: nothing is sent to an AI company.", "Din kurs stannar på den här datorn: inget skickas till ett AI-företag.", "Je cursus blijft op deze computer: er wordt niets naar een AI-bedrijf gestuurd.")
+      : tr(`Your course goes to ${company}, under your account. So that it isn't used to train their models, turn this off: <b>${trainWhere()}</b>.`, `Din kurs går till ${company}, under ditt konto. För att den inte ska användas för att träna deras modeller, stäng av det här: <b>${trainWhere()}</b>.`, `Je cursus gaat naar ${company}, onder je account. Zet dit uit, zodat hij niet wordt gebruikt om hun modellen te trainen: <b>${trainWhere()}</b>.`)}</p>
+    <p class="mut">${tr("The course isn't yours to share, AI can be wrong, and your school's rules on AI are yours to follow.", "Kursen är inte din att dela, AI kan ha fel, och din skolas regler om AI är dina att följa.", "De cursus is niet van jou om te delen, AI kan zich vergissen, en de regels van je school over AI zijn aan jou om te volgen.")}</p>
+    <details class="mut"><summary>${tr("All of it", "Allt i sin helhet", "Alles")}</summary>${termsList()}
+      <p><a data-act="aiTermsRead">${tr("Read the terms…", "Läs villkoren…", "Lees de voorwaarden…")}</a></p></details>
     <div class="row"><button class="btn primary" data-act="obTermsYes">${c.local ? tr("I understand", "Jag förstår", "Ik begrijp het") : tr("I understand, and training is off", "Jag förstår, och träning är avstängd", "Ik begrijp het, en training staat uit")}</button>
-      ${c.local ? "" : `<button class="btn" data-act="trainOpen">${tr("Open the setting", "Öppna inställningen", "Open de instelling")}</button>`}
-      <button class="btn quiet" data-act="aiTermsRead">${tr("Read the terms…", "Läs villkoren…", "Lees de voorwaarden…")}</button></div></div>`;
+      ${c.local ? "" : `<button class="btn" data-act="trainOpen">${tr("Open the setting", "Öppna inställningen", "Open de instelling")}</button>`}</div></div>`;
 }
 
-/** The walk-through's start: an assistant already installed and signed in is picked, and its page skipped once training
- *  is off too; else Codex, when only ChatGPT's app is here (ready_assistant). Asked once, while hello is showing. */
+/** The walk-through's start: an assistant already installed and signed in is picked, so step 1 is done once training
+ *  is off too; else Codex, when only ChatGPT's app is here (ready_assistant). Asked once. */
 let obLooked = false;
 function obPickFirst() {
   if (obLooked) return;
@@ -1632,7 +1672,6 @@ function obPickFirst() {
     if (r.pick && r.pick !== ((S.info.settings || {}).assistant || "claude")) {
       await call("set_setting", { key: "assistant", value: r.pick }); S.info = await call("app_info");
     }
-    S.obReady = !!r.ready;
     S.conn = await call("connection", { fresh: true }).catch(() => S.conn);
     render();
   }).catch(() => {});
@@ -1640,18 +1679,18 @@ function obPickFirst() {
 
 function welcome() {
   obPickFirst();
-  const pages = obPages(), i = Math.min(S.ob, pages.length - 1), last = i === pages.length - 1;
-  const ready = S.conn && S.conn.path && S.conn.signedIn !== false;
-  return `<div class="ob">
-    <div class="obtop">${last ? "" : `<button class="btn quiet" data-act="obDone">${tr("Skip", "Hoppa över", "Overslaan")}</button>`}</div>
-    <div class="obpage"><div class="obinner">${pages[i]()}</div></div>
-    <div class="obfoot">
-      <div class="bars" aria-label="${tr(`Step ${i + 1} of ${pages.length}`, `Steg ${i + 1} av ${pages.length}`, `Stap ${i + 1} van ${pages.length}`)}">${pages.map((_, k) => `<i class="${k <= i ? "on" : ""}"></i>`).join("")}</div>
-      <div class="row" style="justify-content:flex-end">${i ? `<button class="btn" data-act="obBack">${tr("Back", "Tillbaka", "Terug")}</button>` : ""}
-        ${last ? `<button class="btn" data-act="obDone">${tr("Not now", "Inte nu", "Niet nu")}</button><button class="btn primary" data-act="obBuild">${tr("Log in to Canvas", "Logga in på Canvas", "Log in op Canvas")}</button>`
-        : i === 1 && !ready ? `<button class="btn" data-act="obNext">${tr("Later", "Senare", "Later")}</button>`
-        : `<button class="btn primary" data-act="obNext">${i ? tr("Continue", "Fortsätt", "Verder") : tr("Get started", "Kom igång", "Aan de slag")}</button>`}</div>
-    </div></div>`;
+  const c = S.conn, on = obConnected();
+  return `<div class="ob one">
+    <div class="obtop"><button class="btn quiet" data-act="obDone">${tr("Skip", "Hoppa över", "Overslaan")}</button></div>
+    <div class="obpage"><div class="obinner">
+      <div class="hello obhi"><canvas class="simeon bob"></canvas><div><h1>${tr("Hi, I'm Simeon.", "Hej, jag är Simeon.", "Hoi, ik ben Simeon.")}</h1>
+        <p>${tr("Two steps, and I'll turn your course into a plan up to the exam.", "Två steg, så gör jag om din kurs till en plan fram till tentan.", "Twee stappen, en ik maak van je cursus een plan tot het tentamen.")}</p></div></div>
+      ${obStep(1, on, true, on ? tr(`${esc(c.name)} is connected`, `${esc(c.name)} är anslutet`, `${esc(c.name)} is verbonden`) : tr("Connect your AI", "Anslut din AI", "Verbind je AI"),
+        on ? (c.local ? tr("Your course stays on this computer.", "Din kurs stannar på den här datorn.", "Je cursus blijft op deze computer.") : tr("Training is off.", "Träning är avstängd.", "Training staat uit."))
+           : tr("I use it to read your course, on your own account.", "Jag använder den för att läsa din kurs, på ditt eget konto.", "Ik gebruik hem om je cursus te lezen, op je eigen account."), on ? "" : obConnect())}
+      ${obStep(2, false, on, tr("Log in to Canvas and choose your course", "Logga in på Canvas och välj din kurs", "Log in op Canvas en kies je cursus"),
+        tr("Then I start building your plan. You can leave me to it.", "Sedan börjar jag bygga din plan. Du kan göra annat under tiden.", "Daarna begin ik aan je plan. Je kunt intussen iets anders doen."), on ? canvasBody(true) : "")}
+    </div></div></div>`;
 }
 
 // ---------- the student's own plans, back from a recovery code
@@ -1837,6 +1876,7 @@ function settingsBody(tab) {
       <input type="text" data-setting="profileName" value="${esc(S.info.name || "")}" maxlength="40" style="max-width:300px"></div>
       <div class="field"><span class="lab">${tr("Language", "Språk", "Taal")}</span><div class="seg" data-seg="language">
         ${[["auto", tr("Auto", "Auto", "Auto")], ["en", "English"], ["sv", "Svenska"], ["nl", "Nederlands"]].map(([v, l]) => `<button data-v="${v}" class="${(st.language || "auto") === v ? "on" : ""}">${l}</button>`).join("")}</div></div>
+      <label class="check field"><input type="checkbox" data-homechat ${st.homeChatOn ? "checked" : ""}><span>${tr("Chat with Simeon on the home screen", "Chatta med Simeon på startskärmen", "Chatten met Simeon op het startscherm")}</span></label>
       <label class="check field"><input type="checkbox" data-login ${S.login ? "checked" : ""}><span>${tr("Open Simeon when you log in", "Öppna Simeon när du loggar in", "Simeon openen als je inlogt")}</span></label>
       <div class="field"><span class="lab">${tr("Updates", "Uppdateringar", "Updates")}</span><div class="row" style="flex-wrap:nowrap">
         <span class="grow small" data-upd>${S.upd ? updLine() : ""}</span>
@@ -1913,6 +1953,7 @@ function sfAlso() {
     [tr("Theme", "Tema", "Thema"), tr("dark mode night appearance", "mörkt läge natt utseende", "donkere modus nacht weergave")],
     [tr("Accent", "Accentfärg", "Accentkleur"), tr("colour color", "färg", "kleur")],
     [tr("Text size", "Textstorlek", "Tekstgrootte"), tr("bigger smaller zoom", "större mindre zooma", "groter kleiner zoomen")],
+    [tr("Chat with Simeon on the home screen", "Chatta med Simeon på startskärmen", "Chatten met Simeon op het startscherm"), tr("ask talk what do you want to do", "fråga prata vad vill du göra", "vragen praten wat wil je doen")],
     [tr("Open Simeon when you log in", "Öppna Simeon när du loggar in", "Simeon openen als je inlogt"), tr("startup start automatically", "start automatiskt", "opstarten automatisch")],
     [tr("Simeon works through", "Simeon arbetar genom", "Simeon werkt via"), tr("assistant claude codex chatgpt ollama subscription ai", "assistent claude codex chatgpt ollama abonnemang ai", "assistent claude codex chatgpt ollama abonnement ai")],
     [tr("Backups", "Säkerhetskopior", "Back-ups"), tr("backup restore save", "backup återställ spara", "backup herstellen opslaan")],
@@ -2287,14 +2328,16 @@ function wire() {
     S.ssDeleting = ""; S.ssAsk = "";
     S.seasonShare = await call("season_share").catch(() => S.seasonShare); todayHere(); render();
   });
+  app.querySelectorAll("[data-ssaddplan]").forEach(b => b.onclick = () => { const p = seasonAddable().find(x => x.id === b.dataset.ssaddplan); if (p) seasonAddPlan(p) });
   app.querySelectorAll("[data-ssx]").forEach(b => b.onclick = async () => { const ex = await seasonBase(); seasonSet({ exams: ex.filter(e => e.id !== b.dataset.ssx) }) });
   const sf = app.querySelector("[data-form=season]");
   if (sf) sf.onsubmit = async e => {
     e.preventDefault();
     const name = sf.name.value.trim(), date = sf.date.value && sf.date.value >= isoOf(new Date()) ? sf.date.value : "";
     if (!name) { S.seasonSaid = tr("Write the exam's name first", "Skriv tentans namn först", "Schrijf eerst de naam van het tentamen"); render(); return }
-    const p = seasonMatch(name, seasonRowsList().filter(r => r.plan));
+    const p = seasonMatch(name, seasonRowsList().filter(r => r.plan)), mine = !p && seasonMatch(name, seasonAddable());
     if (p) { S.seasonSaid = tr(`That's ${p.name}, already on the list`, `Det är ${p.name}, som redan finns på listan`, `Dat is ${p.name}, al op de lijst`); if (date && date !== p.date) await seasonSet({ dates: { [p.id]: date } }); else render(); }
+    else if (mine) await seasonAddPlan(mine, date);      // a plan there is, by its name
     else {
       S.seasonSaid = "";
       const id = "x" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -2333,7 +2376,7 @@ function wire() {
     await call("set_setting", { key, value: b.dataset.v });
     S.info = await call("app_info");
     if (key === "language") LANG = S.info.lang;
-    if (key === "assistant") { S.conn = null; render(); S.conn = await call("connection", { fresh: true }) }
+    if (key === "assistant") { S.obChange = false; S.conn = null; render(); S.conn = await call("connection", { fresh: true }) }
     applyLook(); render();
   });
   app.querySelectorAll("[data-pref] button").forEach(b => b.onclick = async () => {
@@ -2373,6 +2416,8 @@ function wire() {
     mo.oninput = () => { app.querySelector("[data-miniopacitysays]").textContent = mo.value + " %" };
     mo.onchange = async () => { await call("set_setting", { key: "edgeOpacity", value: +mo.value / 100 }); S.info = await call("app_info") };
   }
+  const hc = app.querySelector("[data-homechat]");
+  if (hc) hc.onchange = async () => { S.askHere = false; await call("set_setting", { key: "homeChatOn", value: hc.checked }); S.info = await call("app_info"); render() };
   const li = app.querySelector("[data-login]");
   if (li) li.onchange = async () => { await call("set_login_item", { on: li.checked }).catch(() => {}); S.login = await call("login_item").catch(() => false); render() };
   app.querySelectorAll("[data-setting]").forEach(el => el.onchange = async () => {
@@ -2490,8 +2535,8 @@ function watchSignIn() {
     clearInterval(signInWatch); signInWatch = null; removeEventListener("focus", look);
     S.conn = c; opening = 0;
     if (S.inst) { S.inst = null; call("install_do", { what: "stop" }).catch(() => {}) }
-    // signed in during the walk-through: on to Canvas, once training is off; the switch opens in the browser they're in
-    if (S.screen === "welcome" && S.ob === 1) { if (!needsTerms()) S.ob = 2; else if (!c.local) call("open_url", { url: trainURL() }) }
+    // signed in during the walk-through: the training switch opens in the browser they're in
+    if (S.screen === "welcome" && needsTerms() && !c.local) call("open_url", { url: trainURL() });
     render(); renderJob();
     call("come_forward").catch(() => {});
     toast(tr(`Signed in to ${c.name}`, `Inloggad i ${c.name}`, `Ingelogd bij ${c.name}`));
@@ -2525,7 +2570,7 @@ async function act(a, el) {
     case "aiTermsNo": S.aiTerms = false; render(); break;
     case "ssAskNo": S.ssAsk = ""; render(); break;
     case "ssUnhide": { const h = S.ssHid; S.ssHid = null; if (h) await seasonSet({ plans: { hide: { [h.id]: false } } }); break }
-    case "seasonSheet": S.seasonSheet = true; S.seasonSaid = ""; S.ssHid = null; S.ssAsk = S.ssNaming = ""; S.more = false; render(); { const n = app.querySelector("[data-form=season] [name=name]"); if (n && !seasonRowsList().length) n.focus() } break;
+    case "seasonSheet": S.seasonSheet = true; S.seasonSaid = ""; S.ssHid = null; S.ssAsk = S.ssNaming = ""; S.more = false; render(); { const n = app.querySelector("[data-form=season] [name=name]"); if (n && !seasonRowsList().length && !seasonAddable().length) n.focus() } break;
     case "seasonDone": S.seasonSheet = false; render(); break;
     case "seasonMore": S.seasonSheet = false; render(); call("open_study", { plan: "season", page: "edit" }); break;
     case "bringYes": {
@@ -2589,7 +2634,7 @@ async function act(a, el) {
     case "setupGo": setupGo(); break;
     case "setupPython": call("setup_install_python"); break;
     case "pythonOrg": call("open_url", { url: "https://www.python.org/downloads/windows/" }); break;
-    case "tour": S.ob = 0; go("welcome"); break;
+    case "tour": S.obChange = false; go("welcome"); break;
     case "impCancel": if (S.imp && /incoming-/.test(S.imp.file)) call("import_dismiss", { file: S.imp.file }); S.imp = null; go("home"); break;
     case "impRestore": {
       const m = S.imp; m.phase = "adding"; render();
@@ -2598,23 +2643,19 @@ async function act(a, el) {
       S.plans = await call("list_plans").catch(() => S.plans); render(); break;
     }
     case "impOpen": call("open_study", { plan: S.imp.id || null, page: "dash" }); S.imp = null; go("home"); break;
-    case "obNext": {
-      const ready = S.conn && S.conn.path && S.conn.signedIn !== false;
-      S.ob += S.ob === 0 && S.obReady && ready && !needsTerms() ? 2 : 1;   // nothing to do on the AI page
-      render(); break;
-    }
+    case "obChange": S.obChange = true; render(); break;
+    case "obSchool": S.canvas = { host: S.canvas.host, phase: "", courses: [], pick: "", text: "", path: "" }; render(); break;
     case "obTermsYes":
       await call("set_setting", { key: "aiTermsAccepted", value: AI_TERMS });
       if (!(S.conn && S.conn.local)) await call("set_setting", { key: "trainingOffConfirmed." + trainWho(), value: new Date().toISOString().slice(0, 10) });
-      S.info = await call("app_info"); if (S.ob === 1) S.ob = 2; render(); break;
+      S.info = await call("app_info"); render(); break;
     case "more": S.more = !S.more; render(); break;
     case "demo": call("open_url", { url: "https://getsimeon.com/demo" }); break;
-    case "obBack": S.ob = Math.max(0, S.ob - 1); render(); break;
     case "obDone": case "obBuild":
-      await call("set_setting", { key: "onboarded", value: true }); S.info = await call("app_info"); S.ob = 0;
-      // Log in to Canvas: straight to the Canvas sign-in, and the plan built as soon as the course is in
-      if (a === "obBuild") S.buildOnArrival = true;
-      go(a === "obBuild" ? "canvas" : "home"); break;
+      await call("set_setting", { key: "onboarded", value: true }); S.info = await call("app_info"); S.obChange = false;
+      if (a === "obDone") { go("home"); break }
+      // Build my plan: the course chosen on its way, and the plan built as soon as it's in
+      S.buildOnArrival = true; go("canvas"); return act("canvasExport");
     case "canvasCourses": loadCourses(); break;
     case "schoolChange": S.school = { changing: true, typing: false, q: "", found: null }; render(); break;
     case "schoolType": S.school.typing = true; render(); break;

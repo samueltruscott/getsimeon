@@ -3,6 +3,18 @@
 What changed in each release of Simeon, newest first: the notes as published on GitHub (samueltruscott/getsimeon).
 From v2026.10.13.5 on, each release's notes; before that, Simeon wasn't released on GitHub yet, so the weeks before are summed up at the end.
 
+## v2026.12.26 (26 December 2026)
+
+**Getting started is one screen, two steps.** On the Mac and on Windows, connect your AI and turn training off, then log in to Canvas and choose your course. Press Build my plan and Simeon gets the course and starts building by himself. Your name, your hours and your exam season can wait until you come back.
+
+**Add a plan you have to your exam season.** When you set up This exam season in the app, any plan that isn't on it yet is listed there, including the one Simeon has just built. Press Add and it's on, with its exam date if it has one.
+
+**While your first plan is being built, the home screen says so.** In place of Build a plan, it tells you the plan is on its way, and you can put your exams in meanwhile.
+
+**A cleaner home screen on Windows.** The "What do you want to do today?" line is off to start with, as on the Mac. Turn it on in Settings → General, Chat with Simeon on the home screen.
+
+**Simeon sets himself up on Windows.** The first time he opens, he starts downloading what he needs straight away, with no button to press first.
+
 ## v2026.12.23 (23 December 2026)
 
 **Always Claude's newest Sonnet, on the Mac.** Simeon now checks which models your Claude Code has each time he starts a plan, an update, flashcards or a summary. When Claude Code gets a newer Sonnet, like Sonnet 5.6, the next job uses it straight away, even if Simeon has been open for days. There's nothing to choose, and a model you've picked in Advanced is still the one used there.

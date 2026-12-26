@@ -526,6 +526,18 @@ ok("…and Undo puts it back, its name too", SeasonShare.rows(ssOlder, today: "2
 SeasonShare.set(exams: SeasonShare.exams, gone: ["be705"], pageAt: 6_000)
 let s5 = await call("GET", "/season", origin: "null")
 ok("…deleted, it leaves the list and the page is told", (s5.json["gone"] as? [String]) == ["be705"] && !SeasonShare.rows(ssOlder, today: "2026-12-02").contains { $0.id == "be705" })
+// a plan just built: the page hasn't said so yet, so the season's sheet offers it (Add a plan you have)
+let built = [SeasonShare.Plan(id: "new1", name: "Corporate Finance", exam: "2027-01-20"), SeasonShare.Plan(id: "be705", name: "Macro", exam: "")]
+ok("a plan just built can be added to the season, one deleted can't",
+   SeasonShare.addable(ssOlder, plans: built, today: "2026-12-02").map(\.id) == ["new1"]
+   && SeasonShare.addable(nil, plans: built, today: "2026-12-02").map(\.id) == ["new1"])
+SeasonShare.set(exams: SeasonShare.exams, dates: ["new1": "2027-01-21"], hide: ["new1": false], pageAt: 6_000)
+let grown = SeasonShare.rows(ssOlder, plans: built, today: "2026-12-02")
+ok("…added, it's on the list with its date, and not offered again",
+   grown.contains { $0.id == "new1" && $0.plan && $0.date == "2027-01-21" && $0.name == "Corporate Finance" }
+   && SeasonShare.addable(ssOlder, plans: built, today: "2026-12-02").isEmpty)
+SeasonShare.set(exams: SeasonShare.exams, hide: ["new1": true], pageAt: 6_000)
+ok("…and hidden, it can be added again", SeasonShare.addable(ssOlder, plans: built, today: "2026-12-02").map(\.id) == ["new1"])
 SeasonShare.set(exams: SeasonShare.exams, pageAt: SeasonShare.at)
 ok("…and none of it is sent again once the page has taken it", SeasonShare.names.isEmpty && SeasonShare.hide.isEmpty && SeasonShare.gone.isEmpty)
 ok("a date the page has taken isn't sent again over a newer one changed there", (SeasonShare.current["dates"] as? [String: String] ?? [:]).isEmpty)

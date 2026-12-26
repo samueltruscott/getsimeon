@@ -135,7 +135,9 @@ p1.mode = 'usual';
   ok('reminders follow the schedule: none on a date you\'re away', on.length > 0 && !on.some(r => [iso(day(2)), iso(day(3))].includes(iso(new Date(r.at)))), on.length + ' reminders');
   ok('…the schedule chooses the days, whatever the reminder days say', new Set(on.map(r => new Date(r.at).getDay())).size > 1, on.length + ' reminders');
   const far = on.filter(r => A.remIso(new Date(r.at)) >= iso(day(2)));
-  ok('…today and tomorrow name the work; further on they don\'t', on.some(r => /: /.test(r.body)) && far.every(r => !/\d+ (question|day \d)/.test(r.body) && !r.body.includes('Day ')), JSON.stringify(far[0]));
+  // a shared reminder has a line for every plan on this computer: only c1's own is read here
+  const mine = r => r.plan ? r.body : r.body.split('\n').filter(l => l.startsWith(c1.code + ' ')).join('\n');
+  ok('…today and tomorrow name the work; further on they don\'t', on.some(r => /: /.test(mine(r))) && far.every(r => !/\d+ (question|day \d)/.test(mine(r)) && !mine(r).includes('Day ')), JSON.stringify(far[0]));
   A.S.time = { none: true, at: 'y' };
   const noHours = A.remSchedule(NOW).filter(r => [iso(day(2)), iso(day(3))].includes(iso(new Date(r.at))));
   ok('…and on the assumed time, still none on a date you\'re away', noHours.length === 0);

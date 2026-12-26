@@ -109,7 +109,7 @@ fn set_setting(app: tauri::AppHandle, key: String, value: Value) -> Result<(), S
         k if k.starts_with("edge") => minisimeon::valid(k, &value).unwrap_or(false),
         "assistant" => matches!(value.as_str(), Some("claude" | "codex" | "ollama")),
         "language" => matches!(value.as_str(), Some("auto" | "en" | "sv" | "nl")),
-        "askEnabled" | "backupsEnabled" | "onboarded" | "remindersEnabled" => value.is_boolean(),
+        "askEnabled" | "backupsEnabled" | "onboarded" | "remindersEnabled" | "homeChatOn" => value.is_boolean(),
         "profileName" => value.as_str().map(|s| s.chars().count() <= 40).unwrap_or(false),
         "model" | "effort" | "binPath" | "pythonPath" | "simeonRoot" => value.is_string(),
         "lastExport" | "lastExamDate" => value.is_string(),
@@ -465,7 +465,7 @@ fn install_assistant() -> Result<(), String> {
 }
 
 /// The walk-through's start (Onboarding.swift's pickFirst): an assistant already installed and signed in (the chosen
-/// one first), so the AI page can be skipped; else, with only ChatGPT's app here, Codex to start with. {ready, pick}.
+/// one first), so step 1 is done already; else, with only ChatGPT's app here, Codex to start with. {ready, pick}.
 #[tauri::command]
 async fn ready_assistant() -> Value {
     tauri::async_runtime::spawn_blocking(|| {

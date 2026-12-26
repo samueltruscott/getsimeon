@@ -253,15 +253,15 @@ struct ContentView: View {
                 .background(EdgeTabWindowHook())   // closing the window with miniSimeon on tucks it away
             if showOnboarding {
                 OnboardingView(assistantRaw: $assistantRaw, checking: checkingClaude, bin: claudeBin,
-                               signedIn: claudeSignedIn, recheck: { findClaude() }) { build, focus in
+                               signedIn: claudeSignedIn, canvas: canvasJob, recheck: { findClaude() }) { build in
                     onboarded = true
                     Counts.once("onboarded")
                     withAnimation(.easeOut(duration: 0.2)) {
                         showOnboarding = false
-                        // Log in to Canvas: the build screen, with the Canvas sign-in already open on it
-                        // and the plan built as soon as the course is in, with anything they asked it to focus on
-                        if build { screen = .build; highlightBuild = false; notes = focus; buildOnArrival = true
-                                   canvasJob.open(host: canvasHost, course: nil, for: .build) }
+                        // Build my plan: the course chosen there on its way, and the plan built as soon as it's in
+                        if build { screen = .build; highlightBuild = false; notes = ""; buildOnArrival = true
+                                   if let ex = canvasJob.exporter { Task { await ex.export() } } }
+                        else { canvasJob.drop() }
                     }
                 }
                 .transition(.opacity)
@@ -275,7 +275,7 @@ struct ContentView: View {
             }
             }
             // a course on its way from Canvas: its web view carries on here, out of sight
-            if let ex = canvasJob.exporter, canvasJob.exporting, !canvasJob.showSheet {
+            if let ex = canvasJob.exporter, canvasJob.exporting || canvasJob.inline, !canvasJob.showSheet {
                 CanvasWebView(webView: ex.webView, focus: false)
                     .frame(width: 2, height: 2).opacity(0.01)
                     .allowsHitTesting(false).accessibilityHidden(true)
@@ -290,7 +290,7 @@ struct ContentView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: work.running)
-        .sheet(isPresented: $canvasJob.showSheet, onDismiss: { canvasJob.sheetClosed(); if !canvasJob.exporting { buildOnArrival = false } }) {
+        .sheet(isPresented: $canvasJob.showSheet, onDismiss: { canvasJob.sheetClosed(); if !canvasJob.exporting && !canvasJob.inline { buildOnArrival = false } }) {
             if let ex = canvasJob.exporter {
                 CanvasSheet(ex: ex, course: canvasJob.course) { canvasJob.sheetClosed() }
             }
@@ -560,7 +560,7 @@ struct ContentView: View {
         }
     }
 
-    /// Screenshots only (SIMEON_SHOT_SCREEN): open on that screen (build, build-model, build-aim, building, update, cards, changelog, settings-<tab>).
+    /// Screenshots only (SIMEON_SHOT_SCREEN): open on that screen (build, build-model, build-aim, building, update, cards, welcome, welcome-canvas, season, changelog, settings-<tab>).
     private func shotOpen() {
         switch ShotHook.screen {
         case "build", "build-model", "build-aim": screen = .build
@@ -575,7 +575,11 @@ struct ContentView: View {
             // plans have been read, so the step loads its topics
             shotCards(tries: 60)
         case "changelog": DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showChangelog = true }
-        case "welcome": showOnboarding = true          // the walk-through, on SIMEON_SHOT_STEP's page
+        case "welcome": showOnboarding = true          // the walk-through
+        case "welcome-canvas":                         // …with Log in to Canvas pressed
+            showOnboarding = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { canvasJob.open(host: canvasHost, course: nil, for: .build, inline: true) }
+        case "season": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { showSeason = true }
         case let t? where t.hasPrefix("settings"):
             settingsTab = t.contains("-") ? String(t.split(separator: "-")[1]) : "general"
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showSettings = true }
@@ -596,7 +600,8 @@ struct ContentView: View {
                 Text(profileName.isEmpty ? tr("Welcome to Simeon.", "Välkommen till Simeon.", "Welkom bij Simeon.")
                                          : tr("Welcome, \(profileName).", "Välkommen, \(profileName).", "Welkom, \(profileName)."))
                     .font(Theme.font(24, .medium)).foregroundStyle(Theme.text)
-                Text(connected ? tr("One thing left before we start: your first course.", "En sak kvar innan vi börjar: din första kurs.",
+                Text(firstPlanOnItsWay ? tr("Your first plan is on its way.", "Din första plan är på väg.", "Je eerste plan is onderweg.")
+                     : connected ? tr("One thing left before we start: your first course.", "En sak kvar innan vi börjar: din första kurs.",
                                     "Nog één ding voordat we beginnen: je eerste cursus.")
                                : tr("Two things left before we start.", "Två saker kvar innan vi börjar.", "Nog twee dingen voordat we beginnen."))
                     .font(Theme.font(14)).foregroundStyle(Theme.secondary)
@@ -624,6 +629,13 @@ struct ContentView: View {
             }
             Divider().overlay(Theme.cardStroke)
             // one way in: the student's own course (a plan is built from it, never handed on: docs/features.md, Why there's no sharing)
+            if firstPlanOnItsWay {
+                StartStep(done: false, next: true, title: tr("Your first plan is being built", "Din första plan byggs", "Je eerste plan wordt gemaakt"),
+                          line: tr("I'll tell you when it's ready. Your exams can go in meanwhile.", "Jag säger till när den är klar. Dina tentor kan du lägga in under tiden.",
+                                   "Ik laat het weten als het klaar is. Je tentamens kun je intussen invullen.")) {
+                    Button(tr("Show", "Visa", "Tonen")) { screen = .build }.buttonStyle(SoftButtonStyle())
+                }
+            } else {
             StartStep(done: false, next: true, title: tr("Build your first plan", "Bygg din första plan", "Maak je eerste plan"),
                       line: tr("Pick a course and an exam date, then leave it running.", "Välj en kurs och ett tentadatum, och låt det sedan gå.",
                                "Kies een cursus en een tentamendatum, en laat het dan lopen.")) {
@@ -632,12 +644,13 @@ struct ContentView: View {
                 }
                 .buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
             }
+            }
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.radius.card, style: .continuous))
         .panel()
         .frame(maxWidth: 560).padding(.top, 10)
         if homeSeasonOn {
-            SeasonSetupCard(first: false, enabled: true) { showSeason = true }
+            SeasonSetupCard(first: firstPlanOnItsWay, enabled: true) { showSeason = true }
                 .frame(maxWidth: 560).padding(.top, 12)
         }
         HStack(spacing: 14) {
@@ -686,7 +699,7 @@ struct ContentView: View {
             SeasonCard(rows: seasonRows, time: today?.time, open: { openSimeon(hash: "#/\($0.id)/dash") }, build: { seasonBuild($0) }, edit: { showSeason = true })
                 .frame(maxWidth: 560).padding(.top, hasToday ? 14 : 24)
         } else {
-            SeasonSetupCard(first: todayEmpty, enabled: true) { showSeason = true }
+            SeasonSetupCard(first: todayEmpty, enabled: true, plan: !seasonAddable.isEmpty) { showSeason = true }
                 .frame(maxWidth: 560).padding(.top, hasToday ? 14 : 24)
         }
         if homeChatOn { homeChat.frame(maxWidth: 560).padding(.top, 22) }
@@ -725,9 +738,12 @@ struct ContentView: View {
     /// No exams on This exam season: Set up this exam season shows instead of its card.
     private var seasonEmpty: Bool { seasonRows.isEmpty }
     /// This exam season's rows: the page's summary, with what was set up here since on top (SeasonShare.rows).
-    private var seasonRows: [TodaySummary.SeasonRow] { _ = seasonTick; return SeasonShare.rows(today) }
+    private var seasonRows: [TodaySummary.SeasonRow] { _ = seasonTick; return SeasonShare.rows(today, plans: planBriefs) }
+    /// The plans there are that aren't on the season's list: just built (the page hasn't said so yet), or hidden.
+    private var seasonAddable: [SeasonShare.Plan] { _ = seasonTick; return SeasonShare.addable(today, plans: planBriefs) }
+    private var planBriefs: [SeasonShare.Plan] { plans.map { SeasonShare.Plan(id: $0.id, name: $0.name, exam: $0.exam) } }
     private var seasonSheet: some View {
-        SeasonSheet(rows: seasonRows, past: SeasonShare.past(today), pageAt: today?.seasonAt ?? 0,
+        SeasonSheet(rows: seasonRows, addable: seasonAddable, past: SeasonShare.past(today), pageAt: today?.seasonAt ?? 0,
                     build: { r in showSeason = false; seasonBuild(r) },
                     delete: { id, done in
                         let root = simeonRoot, py = pythonPath
@@ -1025,13 +1041,34 @@ struct ContentView: View {
 
     // MARK: - the builder
 
+    /// Straight from the walk-through: the course is on its way from Canvas, and the plan starts by itself when it's in.
+    private var arriving: Bool { buildOnArrival && canvasJob.exporting }
+    /// The first plan is being made: the course on its way, or the build itself.
+    private var firstPlanOnItsWay: Bool { arriving || claude.isRunning }
+    private var arrivingCard: some View {
+        HStack(alignment: .center, spacing: 16) {
+            SimeonBob(pixel: 3)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(tr("Getting your course…", "Hämtar din kurs…", "Je cursus ophalen…")).font(Theme.font(17, .medium)).foregroundStyle(Theme.text)
+                Text(tr("Your plan starts by itself as soon as it's in. You can close the window or do something else: I'll tell you when it's ready.",
+                        "Din plan startar av sig själv så fort den är inne. Du kan stänga fönstret eller göra något annat: jag säger till när den är klar.",
+                        "Je plan begint vanzelf zodra hij binnen is. Je kunt het venster sluiten of iets anders doen: ik laat het weten als het klaar is."))
+                    .font(Theme.font(13)).foregroundStyle(Theme.secondary)
+                if !canvasJob.progress.isEmpty { Text(canvasJob.progress).font(Theme.font(12)).foregroundStyle(Theme.secondary) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading).panel()
+    }
+
     private var builder: some View {
         ZStack(alignment: .top) {
             ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     header
-                    if !usesAssistant { localNotice } else if !(claude.isRunning || claude.report != nil) { modeSwitch(quickToo: true) }
+                    if !usesAssistant { localNotice } else if !(claude.isRunning || claude.report != nil || arriving) { modeSwitch(quickToo: true) }
 
                     if usesAssistant {
                         if !seasonExam.isEmpty && !claude.isRunning && claude.report == nil { seasonExamNote }
@@ -1050,6 +1087,8 @@ struct ContentView: View {
                                 if let m = missingAfter { missingCard(m) }
                                 if !remindOffered && reminders.allowed == nil { remindOffer }
                             }
+                        } else if arriving {
+                            arrivingCard
                         } else {
                             ForEach(Array(buildSteps.enumerated()), id: \.element) { i, s in
                                 flowCard(s, number: i + 1).id(s)

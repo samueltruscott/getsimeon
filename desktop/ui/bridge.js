@@ -14,6 +14,7 @@
   // ?theme=light|dark, ?counts=yes, ?screen=build…: for screenshots of the stand-in
   const Q = new URLSearchParams(location.search);
   const settings = { assistant: "claude", counts: Q.get("counts") || undefined };
+  if (Q.get("terms") === "yes") { settings.aiTermsAccepted = "2026-10-16"; settings["trainingOffConfirmed.claude"] = "2026-10-16" }
   let job = Q.get("job") === "running"
     ? { running: true, kind: "build", step: 3, of: 8, stepLabel: "Finding the past papers", log: ["Ready — Opus 5.5", "== Reading the course"], estimate: 1800, started: Date.now() - 300000, canContinue: false }
     : Q.get("job") === "done" ? { running: false, kind: "build", report: "Your plan covers all 14 lectures and the five past papers.\nTwo readings were behind a login: add them under Your own files.", plan: "fin101", log: [] }
@@ -47,15 +48,15 @@
   let remindShare = Q.get("remind") === "none" ? { at: 0, remind: {} } : { at: 1, remind: { on: true, via: "app", times: ["18:00"], pause: "", say: { step: true, left: true, exam: true } } };
   let restoreAsk = null;
   // the season as set up on the home screen (season_share), kept here for the preview
-  let seasonShare = { at: 0, exams: [{ id: "xlaw", name: "Business Law 1", date: iso(14) }], done: {} };
+  let seasonShare = Q.get("today") === "0" ? { at: 0, exams: [], done: {} } : { at: 0, exams: [{ id: "xlaw", name: "Business Law 1", date: iso(14) }], done: {} };
   const answers = {
     app_info: () => ({ lang: settings.language && settings.language !== "auto" ? settings.language : (navigator.language || "en").slice(0, 2), platform: "preview", root: "/Users/you/Simeon", release: null, assistant: settings.assistant,
       serverError: null, answered: 0, name: "Alex", prefs: { at: 0, theme: Q.get("theme") || "auto" }, settings, port: 8765,
       counts: { ask: !settings.counts, on: settings.counts === "yes", can: true } }),
     counts_choose: a => { settings.counts = a.yes ? "yes" : "no" },
     connection: () => ({ assistant: settings.assistant, name: settings.assistant === "codex" ? "ChatGPT Codex" : "Claude Code",
-      account: settings.assistant === "codex" ? "ChatGPT" : "Claude", path: settings.assistant === "codex" ? null : "/Users/you/.local/bin/claude",
-      version: "2.1.300", signedIn: true, installCommand: "irm https://claude.ai/install.ps1 | iex; claude auth login",
+      account: settings.assistant === "codex" ? "ChatGPT" : "Claude", path: settings.assistant === "codex" || Q.get("conn") === "none" ? null : "/Users/you/.local/bin/claude",
+      version: "2.1.300", signedIn: Q.get("signedin") !== "0", installCommand: "irm https://claude.ai/install.ps1 | iex; claude auth login",
       signInHint: "Sign in with your Claude account (Pro or Max) and press Authorize.",
       models: [{ id: "claude-opus-5-5", name: "Opus 5.5", about: "the most careful reader" }, { id: "claude-sonnet-5-5", name: "Sonnet 5.5", about: "faster, usually enough" }], everyday: "" }),
     set_setting: a => { settings[a.key] = a.value },
@@ -76,7 +77,7 @@
     restore_state: () => ({ days: [0, -1, -2, -3].map(iso), ask: restoreAsk, done: null }),
     restore_ask: a => { restoreAsk = a.day ? { day: a.day, at: Date.now() } : null; return true },
     list_plans: () => Q.get("plans") === "0" ? [] : plans,
-    today: () => Q.get("plans") === "0" ? null : today,
+    today: () => Q.get("plans") === "0" || Q.get("today") === "0" ? null : today,     // today=0: a plan just built, the page never opened
     plan_missing: () => ({ items: [{ what: "Reading list, week 3", why: "restricted" }, { what: "Exam 2023 (on the course website)", why: "elsewhere" }] }),
     newest_export: () => "/Users/you/Downloads/Simeon - Example Accounting Course.zip",
     pick_file: () => "/Users/you/Downloads/Simeon - Corporate Finance.zip",

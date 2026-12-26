@@ -13,10 +13,9 @@ enum ShotHook {
         return h
     }
 
-    /// For screenshots only: SIMEON_SHOT_SCREEN opens the window on build (or building, one under way), update or cards, and
-    /// SIMEON_SHOT_STEP the walk-through on that page.
+    /// For screenshots only: SIMEON_SHOT_SCREEN opens the window on build (or building, one under way), update, cards or
+    /// welcome (the walk-through).
     static var screen: String? { active ? ProcessInfo.processInfo.environment["SIMEON_SHOT_SCREEN"] : nil }
-    static var step: Int? { active ? ProcessInfo.processInfo.environment["SIMEON_SHOT_STEP"].flatMap(Int.init) : nil }
 
     /// Taking screenshots: hover effects stay off, wherever the pointer happens to be.
     static var active: Bool { ProcessInfo.processInfo.environment["SIMEON_SHOTS"] != nil }

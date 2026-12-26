@@ -375,6 +375,7 @@ ol.steps { padding-left: 18px; margin: 8px 0; font-size: 12.5px } ol.steps li { 
 .coverrow > div:first-child { margin-bottom: 6px }
 .coverrow .row { margin-top: 6px; align-items: center }
 .settings input[type=date], .settings input[type=time], .settings input[type=number], .settings select { width: auto; flex: none }
+.ssplans { margin-top: 12px }
 .ssadd { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line) }
 .sheet.settings { width: min(640px, calc(var(--vw, 100vw) - 40px)); height: min(580px, calc(var(--vh, 100vh) - 40px)) }
 .settingsmain { display: flex; flex: 1; min-height: 0 }
@@ -411,9 +412,20 @@ ol.steps { padding-left: 18px; margin: 8px 0; font-size: 12.5px } ol.steps li { 
 .sheetbody .field > .lab { font-size: 11.5px; color: var(--ink) }
 .sheetfoot { display: flex; justify-content: flex-end; padding: 12px 16px; border-top: 1px solid var(--line) }
 
-/* the walk-through (Onboarding.swift): no card, a page at a time, the dots in the foot */
+/* the walk-through (Onboarding.swift): one screen, its two steps as cards; the first-run setup is on .ob too */
+.obhi { margin: 0 0 4px } .obhi p { margin: 4px 0 0 }
+.obstep { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px }
+.obstep.later { opacity: .6 }
+.obhead { display: flex; align-items: center; gap: 12px }
+.obhead b { display: block; font-weight: 500; font-size: 16px } .obhead .grow > span { display: block; font-size: 12.5px; color: var(--mut); margin-top: 2px }
+.obnum2 { width: 26px; height: 26px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 600; background: var(--acc); color: #fff }
+.obstep.later .obnum2 { background: var(--line2); color: var(--mut) } .obstep.done .obnum2 { background: var(--good, #2F8A52) }
+.ob .btn { white-space: nowrap; margin-top: 0; margin-bottom: 0; align-self: center }
+.obterms { margin-top: 10px; font-size: 12.5px } .obterms > b { font-weight: 500; font-size: 13.5px } .obterms p { margin: 6px 0 } .obterms .row { margin-top: 10px }
+.obdo { margin-top: 14px } .obdo .obtiles { margin: 0 0 12px }
 #app:has(.ob) { padding: 0 }
 .ob { min-height: var(--vh, 100vh); display: flex; flex-direction: column; background: var(--bg) }
+.ob.one .obtop { margin-top: 16px } .ob.one .obpage { padding-bottom: 56px }
 .obtop { height: 28px; margin: 40px 18px 0; display: flex; justify-content: flex-end }
 .obpage { flex: 1; display: flex; align-items: center; justify-content: center; padding: 12px 28px 40px }
 .obinner { width: 100%; max-width: 500px; display: grid; gap: 14px }
@@ -422,10 +434,6 @@ ol.steps { padding-left: 18px; margin: 8px 0; font-size: 12.5px } ol.steps li { 
 .obh { font-size: 28px }
 .obb { font-size: 15px; color: var(--mut); line-height: 1.45; margin: 0 }
 .obs { font-size: 13px; color: var(--mut); margin: 3px 0 0 }
-.obrow { display: flex; gap: 12px; align-items: flex-start }
-.obrow b { font-weight: 500; font-size: 15px; display: block } .obrow b.sm { font-size: 14px }
-.obn { width: 26px; height: 26px; border-radius: 50%; background: var(--soft); color: var(--acc); display: grid; place-items: center; font-size: 13px; flex: none }
-.obname { display: grid; gap: 7px; padding-top: 12px } .obname > span { font-size: 12.5px; color: var(--mut) }
 .obchoices { display: grid; gap: 8px; margin-top: 4px }
 .obchoice { display: flex; align-items: center; gap: 12px; text-align: left; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; cursor: pointer }
 .obchoice:hover { border-color: var(--line2) } .obchoice:active { transform: scale(.99) }
@@ -433,17 +441,7 @@ ol.steps { padding-left: 18px; margin: 8px 0; font-size: 12.5px } ol.steps li { 
 .obchoice > i { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 1.5px solid var(--line2); box-sizing: border-box }
 .obchoice.on > i { border: 5px solid var(--acc) }
 .obchoice b { display: block; font-weight: 500; font-size: 14.5px } .obchoice b + span { display: block; font-size: 12.5px; color: var(--mut); margin-top: 2px }
-.obnotes { display: flex; gap: 18px; flex-wrap: wrap } .obnote { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--mut) }
-.obstages { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 14px; margin-top: 10px }
-.obstages > div { padding: 14px; border-left: 1px solid var(--line) } .obstages > div:first-child { border-left: 0 }
-.obstages b { display: block; font-weight: 500; font-size: 14px; margin-top: 6px }
-.obnum { font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace; font-size: 11.5px; color: var(--acc) }
-@media (max-width: 560px) { .obstages { grid-template-columns: 1fr } .obstages > div { border-left: 0; border-top: 1px solid var(--line) } .obstages > div:first-child { border-top: 0 } }
-.obconn { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px }
 .seg.wide { display: flex } .seg.wide button { flex: 1 }
-.obfoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 18px 28px; border-top: 1px solid var(--line) }
-.bars { display: flex; gap: 6px } .bars i { width: 22px; height: 4px; border-radius: 2px; background: var(--line2) } .bars i.on { background: var(--acc) }
-.dots { display: flex; gap: 6px } .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line2) } .dots i.on { background: var(--acc) }
 
 .setupbar { height: 5px; border-radius: 3px; background: var(--soft); overflow: hidden; position: relative }
 .setupbar i { position: absolute; top: 0; bottom: 0; width: 35%; border-radius: 3px; background: var(--acc); animation: slide 1.4s ease-in-out infinite }
@@ -547,6 +545,6 @@ ul.terms b { font-weight: 500 }
 /* the walk-through's AI page: each assistant as its app's icon (Onboarding.swift's tiles) */
 .obtiles { grid-template-columns: repeat(3, 1fr) }
 .obtile { flex-direction: column; justify-content: flex-start; text-align: center; gap: 8px; padding: 14px 8px }
-.obtile img { width: 52px; height: 52px; filter: drop-shadow(0 1px 3px rgba(0,0,0,.12)) }
+.obtile img { width: 44px; height: 44px; filter: drop-shadow(0 1px 3px rgba(0,0,0,.12)) }
 .obtile > span { font-size: 12px; color: var(--mut) } .obtile.on > span { color: var(--ink) }
 .obtile.on { box-shadow: 0 0 0 1px var(--acc) inset }

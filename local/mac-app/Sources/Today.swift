@@ -463,9 +463,23 @@ enum SeasonShare {
         if take(j) { DispatchQueue.main.async { NotificationCenter.default.post(name: TimeShare.movedHere, object: nil) } }
     }
 
+    /// A plan as the app lists it from its folder: what a plan the page hasn't said anything about yet is known by.
+    struct Plan: Equatable, Identifiable { let id: String; let name: String; let exam: String }
+
+    /// Added to the season here, with the page still to say so: put on the list (shown, `hide` false), or its exam moved.
+    private nonisolated static func added(_ p: Plan) -> Bool { hide[p.id] != true && (hide[p.id] == false || dates[p.id] != nil) && !gone.contains(p.id) }
+
+    /// The plans that can be added to the season (Add a plan you have): not on it, not behind you (Bring back is for those),
+    /// not deleted. One just built is here until the study page has been open; a hidden one until it's added.
+    nonisolated static func addable(_ summary: TodaySummary?, plans: [Plan], today: String = TodayStore.iso(Date())) -> [Plan] {
+        let on = Set(rows(summary, plans: plans, today: today).map(\.id)), behind = Set((summary?.seasonPast ?? []).map(\.id)), g = gone
+        return plans.filter { !on.contains($0.id) && !behind.contains($0.id) && !g.contains($0.id) }
+    }
+
     /// The rows to show: the page's summary, or, when something was set up here since (newer than its seasonAt), the plans
     /// from the summary with any dates moved here and the exams written down as kept here, the nearest first, as seasonRows.
-    nonisolated static func rows(_ summary: TodaySummary?, today: String = TodayStore.iso(Date())) -> [TodaySummary.SeasonRow] {
+    /// A plan added here that the summary hasn't got yet is a row too, from `plans`.
+    nonisolated static func rows(_ summary: TodaySummary?, plans known: [Plan] = [], today: String = TodayStore.iso(Date())) -> [TodaySummary.SeasonRow] {
         let page = summary?.season ?? []
         guard at > (summary?.seasonAt ?? 0) else { return page }
         let d = dates, n = names, h = hide, g = gone
@@ -475,7 +489,12 @@ enum SeasonShare {
         let own = exams.filter { $0.date.isEmpty || $0.date >= today }.map {
             TodaySummary.SeasonRow(id: $0.id, name: $0.name, colour: "", date: $0.date, plan: false, state: "", mins: 0)
         }
-        return (plans + own).sorted { a, b in
+        let there = Set(page.map(\.id)), behind = Set((summary?.seasonPast ?? []).map(\.id))
+        let new = known.filter { !there.contains($0.id) && !behind.contains($0.id) && added($0) }.map { p in
+            let e = d[p.id] ?? p.exam
+            return TodaySummary.SeasonRow(id: p.id, name: n[p.id] ?? p.name, colour: "", date: e >= today ? e : "", plan: true, state: "", mins: 0)
+        }
+        return (plans + new + own).sorted { a, b in
             let x = a.date.isEmpty ? "9999" : a.date, y = b.date.isEmpty ? "9999" : b.date
             return x != y ? x < y : a.name.localizedCompare(b.name) == .orderedAscending
         }

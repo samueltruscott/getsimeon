@@ -97,7 +97,7 @@ the engine, or by hand.
 ## Where it's got to
 
 Done (Phase 3 of the plan, and the start of 4):
-- the home screen: hello, today's widgets from the study page, the streak, the chat line, Get the most out of Simeon
+- the home screen: hello, today's widgets from the study page, the streak, the chat line (off until it's turned on in Settings → General), Get the most out of Simeon
   the first-run screen
 - Build a plan, Update a plan, Make flashcards: a card at a time, an Overview, then in the background with the
   bar along the bottom (clock-driven, steps, details, Stop), the report, Open my study plan
@@ -109,7 +109,7 @@ Done (Phase 3 of the plan, and the start of 4):
 - Canvas export in its own window, with mapper.js unchanged (checked on a Mac against a test site; not yet
   against a real Canvas)
 - keeping awake while a job runs; Claude Code found wherever it's installed, the Claude app's own copy included
-- the walk-through on a fresh install (Getting started brings it back), in the homepage's words
+- the walk-through on a fresh install, one screen with two steps as the Mac's (Getting started brings it back)
 - restoring plans from a recovery code, through src/import_plan.py, with the progress handed over to the page
   (plans aren't shared any more, since October 2026: an older shared page that asks is told so, /import's 410)
 

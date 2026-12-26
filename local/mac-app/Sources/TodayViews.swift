@@ -350,6 +350,7 @@ extension Color {
 struct SeasonSetupCard: View {
     let first: Bool     // the one orange thing, when nothing else on the screen is
     let enabled: Bool
+    var plan = false    // there's a plan to add to it
     let open: () -> Void
 
     var body: some View {
@@ -362,9 +363,12 @@ struct SeasonSetupCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(tr("Set up this exam season", "Lägg upp den här tentaperioden", "Stel deze tentamenperiode in"))
                     .font(Theme.font(14.5, .medium)).foregroundStyle(Theme.text)
-                Text(tr("Write down your exams. You can build their plans whenever you're ready.",
-                        "Skriv upp dina tentor. Du kan bygga planerna när du är redo.",
-                        "Schrijf je tentamens op. Je kunt de plannen maken wanneer je er klaar voor bent."))
+                Text(plan ? tr("Add the plan you have, and write down your other exams.",
+                               "Lägg till planen du har, och skriv upp dina andra tentor.",
+                               "Voeg het plan toe dat je hebt, en schrijf je andere tentamens op.")
+                          : tr("Write down your exams. You can build their plans whenever you're ready.",
+                               "Skriv upp dina tentor. Du kan bygga planerna när du är redo.",
+                               "Schrijf je tentamens op. Je kunt de plannen maken wanneer je er klaar voor bent."))
                     .font(Theme.font(12.5)).foregroundStyle(Theme.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -728,6 +732,7 @@ extension View {
 /// asks: Hide (its marks kept, with Undo, `hide`) or Delete (its folder to the Bin, as the page's Delete, then `gone`).
 struct SeasonSheet: View {
     let rows: [TodaySummary.SeasonRow]
+    var addable: [SeasonShare.Plan] = []     // plans that aren't on it yet: one just built, or hidden
     var past: [TodaySummary.PastRow] = []
     let pageAt: Double
     let build: (TodaySummary.SeasonRow) -> Void
@@ -828,11 +833,35 @@ struct SeasonSheet: View {
         if let p = SeasonShare.match(n, rows.filter(\.plan)) {
             if !v.isEmpty && v != p.date { move(p, to: date) }
             said = tr("That's \(p.name), already on the list", "Det är \(p.name), som redan finns på listan", "Dat is \(p.name), al op de lijst")
+        } else if let r = SeasonShare.match(n, addable.map { TodaySummary.SeasonRow(id: $0.id, name: $0.name, colour: "", date: $0.exam, plan: true, state: "", mins: 0) }),
+                  let p = addable.first(where: { $0.id == r.id }) {
+            addPlan(p, on: !v.isEmpty ? v : p.exam >= Self.day.string(from: today) ? p.exam : "")      // a plan there is, by its name
         } else {
             SeasonShare.set(exams: SeasonShare.base().exams + [SeasonShare.Exam(id: SeasonShare.newID(), name: String(n.prefix(80)), date: v, at: Self.day.string(from: Date()))], pageAt: pageAt)
             said = ""
         }
         name = ""; hasDate = false; nameFocus = true
+    }
+
+    /// A plan there is, put on the season: shown (`hide` false), with its exam's date if there's one.
+    private func addPlan(_ p: SeasonShare.Plan, on v: String) {
+        SeasonShare.set(exams: SeasonShare.base().exams, dates: v.isEmpty ? [:] : [p.id: v], hide: [p.id: false], pageAt: pageAt)
+        hid = nil
+        said = tr("\(p.name) is on your exam season", "\(p.name) finns nu i din tentaperiod", "\(p.name) staat nu in je tentamenperiode")
+    }
+    private func addRow(_ p: SeasonShare.Plan) -> some View {
+        let d = p.exam >= Self.day.string(from: today) ? Self.day.date(from: p.exam) : nil
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(p.name).font(Theme.font(13.5)).foregroundStyle(Theme.text).lineLimit(1)
+                Text(d == nil ? tr("No date yet", "Inget datum än", "Nog geen datum") : TodayStrip.countdown(p.exam) ?? p.exam)
+                    .font(Theme.font(11.5)).foregroundStyle(Theme.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Button(tr("Add", "Lägg till", "Toevoegen")) { addPlan(p, on: d == nil ? "" : p.exam) }.buttonStyle(SoftButtonStyle())
+                .accessibilityLabel(tr("Add \(p.name)", "Lägg till \(p.name)", "\(p.name) toevoegen"))
+        }
+        .padding(.vertical, 4)
     }
 
     private func finish(_ r: TodaySummary.SeasonRow) {
@@ -949,11 +978,16 @@ struct SeasonSheet: View {
             .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 14)
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
-                    if rows.isEmpty {
+                    if rows.isEmpty && addable.isEmpty {
                         Text(tr("Nothing on it yet.", "Inget på den än.", "Er staat nog niets op."))
                             .font(Theme.font(12.5)).foregroundStyle(Theme.secondary).padding(.vertical, 6)
                     }
                     ForEach(rows) { row($0) }
+                    if !addable.isEmpty {
+                        Text(tr("Add a plan you have", "Lägg till en plan du har", "Een plan toevoegen dat je hebt"))
+                            .font(Theme.font(12.5, .medium)).foregroundStyle(Theme.secondary).padding(.top, rows.isEmpty ? 0 : 10)
+                        ForEach(addable) { addRow($0) }
+                    }
                     if !past.isEmpty {
                         DisclosureGroup(isExpanded: $showPast) {
                             VStack(alignment: .leading, spacing: 4) { ForEach(past) { pastRow($0) } }.padding(.top, 6)
@@ -1002,6 +1036,6 @@ struct SeasonSheet: View {
         }
         .frame(width: 600)
         .background(Backdrop())
-        .onAppear { if rows.isEmpty { nameFocus = true } }
+        .onAppear { if rows.isEmpty && addable.isEmpty { nameFocus = true } }
     }
 }
